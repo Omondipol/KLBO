@@ -1,0 +1,6 @@
+{
+  "name": "KLBA Registry",
+  "description": "Livestock registration, pedigree certification, milk recording, and billing system for the Kenya Livestock Breeders Association.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

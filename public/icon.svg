@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="96" fill="#14231D"/>
+  <path d="M256 76L396 124V248C396 341.5 335.8 416.8 256 444C176.2 416.8 116 341.5 116 248V124L256 76Z" fill="#1F6E4A" stroke="#D9E6DF" stroke-width="14"/>
+  <path d="M180 210C180 186 196 168 212 162C204 180 206 194 218 202H294C306 194 308 180 300 162C316 168 332 186 332 210C332 232 316 244 298 248L286 306C282 326 270 338 256 338C242 338 230 326 226 306L214 248C196 244 180 232 180 210Z" fill="#F3F6F4"/>
+  <circle cx="238" cy="242" r="8" fill="#14231D"/>
+  <circle cx="274" cy="242" r="8" fill="#14231D"/>
+  <path d="M242 302C242 294 248 288 256 288C264 288 270 294 270 302C270 310 264 316 256 316C248 316 242 310 242 302Z" fill="#1F6E4A"/>
+  <text x="256" y="392" text-anchor="middle" fill="#F3F6F4" font-family="sans-serif" font-size="38" font-weight="700" letter-spacing="6">KLBA</text>
+</svg>
