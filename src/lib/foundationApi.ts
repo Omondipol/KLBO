@@ -1945,7 +1945,7 @@ export const foundationApi = {
     );
   },
   getLearnPages() {
-    return request<{ pages: LearnPage[] }>('/api/learn');
+    return request<{ pages: LearnPage[]; breeds?: Breed[]; gradingOverview?: LearnPage }>('/api/learn');
   },
   async downloadLearnPdf(id: string, breedName: string) {
     const headers = new Headers();

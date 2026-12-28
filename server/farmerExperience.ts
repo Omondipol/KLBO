@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import PDFDocument from 'pdfkit';
-import type { Animal, Farm, LearnPage, LearnPageSection } from '../src/domain/types';
+import type { Animal, Breed, Farm, LearnPage, LearnPageSection } from '../src/domain/types';
+import {
+  BREED_GRADING_SYSTEMS,
+  getBreedVisualProfile,
+  getGradingSystemForBreed,
+  resolveGradingSystemKey,
+} from '../src/domain/breedGradingSystems';
 import type { KlbaDatabase } from './seed';
 import { farmHasDairyAnimals, isDairyBreed } from './milkRecording';
 
@@ -61,7 +67,7 @@ const FEATURED_BREED_GUIDES: BreedGuideSeed[] = [
   {
     match: (p) => p.breedName.toLowerCase().includes('jersey') || p.breedId.toLowerCase().includes('jersey'),
     priority: 3,
-    imageUrl: '/assets/learn/jersey.jpg',
+    imageUrl: '/assets/learn/jersey_cow.jpg',
     title: 'Jersey Breed Guide — Rating, Verification & Field Inspection',
     summary:
       'Jersey cattle are compact, feed-efficient dairy animals celebrated for high butterfat and protein milk composition, early maturity, and strong adaptability to Kenyan smallholder and commercial farms.',
@@ -95,25 +101,251 @@ function buildSectionsFromPage(page: LearnPage): LearnPageSection[] {
   return sections;
 }
 
+function formatPurposeLabel(purpose: string, species?: string): string {
+  if (species === 'pig') return 'Non-Dairy (Pork & Bacon)';
+  if (species === 'chicken') return 'Non-Dairy (Meat & Eggs)';
+  if (species === 'sheep') return 'Non-Dairy (Meat, Wool & Dual-Purpose)';
+  if (purpose === 'dairy') return 'Dairy (Specialized Milk)';
+  if (purpose === 'beef') return 'Beef (Meat)';
+  if (purpose === 'both') return 'Dual-Purpose (Milk & Meat)';
+  return 'Unclassified';
+}
+
+function buildPurposeGradingNotes(breed: Pick<Breed, 'name' | 'species' | 'purpose'>): string {
+  const purposeLabel = formatPurposeLabel(breed.purpose, breed.species);
+  const sys = getGradingSystemForBreed(breed);
+
+  const stageLines = sys.stages
+    .map((s) => `• ${s.tier} (${s.bloodFraction}) — ${s.label}: ${s.rule} [Gate: ${s.gate}]`)
+    .join('\n');
+
+  const disqualifierLines = sys.disqualifiers.map((d) => `• ${d}`).join('\n');
+
+  return [
+    `Official Classification: ${purposeLabel}`,
+    `Grading System: ${sys.name} (${sys.registryBody})`,
+    `Notification Window: ${sys.notificationWindow}`,
+    `Milk Recording: ${sys.milkRecordingNote}`,
+    '',
+    `Official Stages for ${breed.name}:`,
+    stageLines,
+    '',
+    'Key Disqualifiers / Watch-outs:',
+    disqualifierLines,
+  ].join('\n');
+}
+
+function buildChecklistForBreed(breedName: string, species: string | undefined, purpose: string): string {
+  if (species === 'chicken') {
+    return [
+      '• Clear flock/band identification matching the registration record.',
+      '• Accurate strain classification (Indigenous Kienyeji, Improved KALRO KC1–KC3 / Kuroiler / Rainbow Rooster, Layer, or Broiler).',
+      '• Healthy plumage, alert posture, clean vent, and sound legs.',
+      '• 2 to 8 GPS- and time-stamped farm photos confirming housing and flock records.',
+    ].join('\n');
+  }
+  if (species === 'pig') {
+    return [
+      '• Permanent ear notch, tattoo, or ear tag matching the submitted record.',
+      '• Breed type confirmation (Large White, Landrace, Duroc, Hampshire, Large Black, or Wessex Saddleback).',
+      '• Strong topline, sound feet and legs, good body length, and healthy coat.',
+      '• 2 to 8 GPS- and time-stamped farm photos captured at the farm.',
+    ].join('\n');
+  }
+  if (species === 'sheep') {
+    return [
+      '• Clear ear tag or tattoo matching the registration application.',
+      '• Correct type confirmation: Hair meat (Dorper, Red Maasai, Blackhead Persian), Wool (Merino, Corriedale), or Dual (Romney Marsh, Hampshire Down).',
+      '• Conformation, coat/fleece quality, teeth soundness, and healthy condition.',
+      '• 2 to 8 GPS- and time-stamped farm photos taken at the farm.',
+    ].join('\n');
+  }
+  if (species === 'goat') {
+    return [
+      '• Readable ear tag or tattoo matching the application.',
+      '• Correct line confirmation: Dairy (Saanen, Toggenburg, German Alpine, Anglo-Nubian), Meat (Boer, Galla, Small East African), or Fiber (Angora).',
+      '• Udder soundness (for dairy lines), straight legs, healthy hooves, and parasite-free condition.',
+      '• 2 to 8 GPS- and time-stamped photos captured on site.',
+    ].join('\n');
+  }
+  if (purpose === 'dairy') {
+    return [
+      `• Clear permanent ear tag matching the ${breedName} application.`,
+      '• Strong dairy wedge frame, clean neckline, and correct coat/breed markings.',
+      '• Well-attached udder, proper teat placement, and strong feet/legs for grazing or zero-grazing.',
+      '• 2 to 8 GPS- and time-stamped photos captured on site.',
+    ].join('\n');
+  }
+  if (purpose === 'both') {
+    return [
+      `• Clear permanent ear tag matching the ${breedName} application.`,
+      '• Balanced dual-purpose conformation showing both sturdy carcass muscling and functional milking capacity.',
+      '• Correct coat markings, sound feet/legs, and healthy udder/reproductive structure.',
+      '• 2 to 8 GPS- and time-stamped photos captured on site.',
+    ].join('\n');
+  }
+  return [
+    `• Clear permanent ear tag matching the ${breedName} application.`,
+    '• Muscular beef frame, level back, deep chest, and strong legs/hooves for ranch or feedlot conditions.',
+    '• Breed-standard coat colour, heat/tick resilience, and sound reproductive traits.',
+    '• 2 to 8 GPS- and time-stamped photos captured on site.',
+  ].join('\n');
+}
+
 /**
- * Returns Learn pages enriched with complete default content for Boran, Friesian, and Jersey
- * (without overwriting edits saved by IT Admin or CEO).
+ * Generates an official overview Learn page illustrating the full KSB/KLBA grading-up
+ * ladder and all classified breeds by official production purpose.
+ */
+export function buildGradingOverviewLearnPage(db: KlbaDatabase): LearnPage {
+  const dairy = db.breeds.filter((b) => b.purpose === 'dairy');
+  const beefNonDairy = db.breeds.filter((b) => b.purpose === 'beef');
+  const dual = db.breeds.filter((b) => b.purpose === 'both');
+
+  const formatList = (list: typeof db.breeds) =>
+    list.map((b) => `• ${b.name} (${b.code}, ${b.species}) — ${b.description}`).join('\n');
+
+  const page: LearnPage = {
+    id: 'lp-grading-overview',
+    breedId: 'all-breeds',
+    breedName: 'Official Grading & Purposes',
+    title: 'Official Kenya Stud Book Grading Ladder & Breed Purpose Classification',
+    summary:
+      'Complete reference illustrating how animals advance through Pool, Foundation, Purebred, and Pedigree tiers under the Kenya Stud Book (KLBA), alongside the official production-purpose classification of all 26 registered breeds in Kenya (KLBA, KAGRC, Ministry of Agriculture & Livestock Development, and KALRO).',
+    gradingNotes: [
+      'Kenya Stud Book upgrades livestock over successive generations through top-crossing with verified Pedigree sires plus mandatory physical inspection:',
+      '• Tier 1 — Pool (Commercial / Entry): Unrecorded or crossbred stock matching basic breed traits. Eligible to start grading up with a registered herd prefix and permanent ID.',
+      '• Tier 2 — Foundation: First official Stud Book breeding register. Reached via Pool × Pedigree Sire (plus inspection) or Foundation × Foundation.',
+      '• Tier 3 — Purebred (Appendix / Intermediate): Reached via Foundation × Pedigree Sire with verified parentage, ear tag identity, and physical breed inspection.',
+      '• Tier 4 — Pedigree (Full Stud Book Status): Top tier receiving full Pedigree certificates. Reached via Purebred × Pedigree Sire or Pedigree × Pedigree.',
+    ].join('\n'),
+    verificationSteps: [
+      '1. Register your farm & obtain an official KLBA Herd Prefix / Herd Number.',
+      '2. Identify every animal permanently (ear tag, ear notch, tattoo, or brand).',
+      '3. Keep accurate birth dates, mating/service records, and AI receipts detailing the Pedigree sire.',
+      '4. First animals on a new farm trigger an automatic regional inspector visit; later animals undergo office desk review.',
+      '5. On approval, K numbers and Herd Book numbers are assigned automatically; farmers download certificates once paid.',
+      '6. Integration with Dairy Recording Service of Kenya (DRSK) tracks milk yields, fat %, and protein % for eligible dairy & dual-purpose animals.',
+    ].join('\n'),
+    inspectorChecklist: [
+      '• Permanent ear tag / tattoo / brand matches the submitted registration.',
+      '• Physical conformation, coat colour, and frame match the claimed breed standard.',
+      '• Health, reproductive soundness, feet/legs, and udder attachment meet breed guidelines.',
+      '• Minimum 2 to 8 clear, live GPS- and time-stamped photos captured on the farm.',
+    ].join('\n'),
+    upgradePath: [
+      '• Pool + Pedigree Sire → Foundation',
+      '• Foundation + Foundation → Foundation',
+      '• Foundation + Pedigree Sire → Purebred',
+      '• Purebred + Pedigree Sire → Pedigree',
+      '• Pedigree + Pedigree → Pedigree',
+      '',
+      'Animals never skip required generations or move downward during automatic upgrades. When an upgrade increases the registration class fee, only the difference above your first payment is invoiced.',
+    ].join('\n'),
+    sections: [
+      {
+        heading: '1. Why Different Breeds Have Different Grading Systems',
+        body: Object.values(BREED_GRADING_SYSTEMS)
+          .map(
+            (sys) =>
+              `• ${sys.name} (${sys.registryBody}): ${sys.stages.map((s) => `${s.tier} [${s.bloodFraction}]`).join(' → ')}. Notification: ${sys.notificationWindow}`
+          )
+          .join('\n'),
+      },
+      {
+        heading: `2. Dairy Breeds (${dairy.length}) — Milk Recording Eligible`,
+        body: formatList(dairy),
+      },
+      {
+        heading: `3. Beef & Non-Dairy Breeds (${beefNonDairy.length}) — Excluded from Milk Recording`,
+        body: formatList(beefNonDairy),
+      },
+      {
+        heading: `4. Dual-Purpose Breeds (${dual.length}) — Milk & Meat (Milk Recording Eligible)`,
+        body: formatList(dual),
+      },
+      {
+        heading: '5. Mandatory Registration & Inspection Requirements',
+        body: [
+          '• Official Herd Prefix & unique Herd Number issued by Kenya Stud Book.',
+          '• Permanent identification within the approved window (ear tags, tattoos, ear notches, or brands).',
+          '• Strict 30-day birth notification from end of birth month for Boran and Sahiwal calves.',
+          '• Whole-litter ear-notching for pigs; active Flock Register for goats and sheep; batch/hatch log for poultry.',
+          '• Accurate service/AI receipts proving Pedigree sire lineage for grading-up advancement.',
+          '• Physical breed inspection by an accredited KLBA/BCBS/DGAK inspector for new farms and class upgrades.',
+          '• Optional/recommended DRSK milk & butterfat/protein recording for dairy and dual-purpose females.',
+        ].join('\n'),
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'system',
+  };
+  return page;
+}
+
+/**
+ * Returns Learn pages enriched with complete official content for Boran, Friesian, and Jersey
+ * FIRST (preserving featured ordering), followed by ALL other registered breeds classified
+ * according to official KSB/KLBA/KAGRC/KALRO standards (without overwriting IT Admin edits).
  */
 export function getRichLearnPages(db: KlbaDatabase): LearnPage[] {
   const existing = db.learnPages ?? [];
+  const breedById = new Map(db.breeds.map((b) => [b.id, b]));
+  const breedByName = new Map(db.breeds.map((b) => [b.name.toLowerCase(), b]));
+
   const enriched = existing.map((raw) => {
     const seed = FEATURED_BREED_GUIDES.find((g) => g.match(raw));
+    const matchedBreed =
+      breedById.get(raw.breedId) ?? breedByName.get(raw.breedName.toLowerCase());
+    const purpose = matchedBreed?.purpose ?? 'unknown';
+    const species = matchedBreed?.species;
+    const purposeLabel = formatPurposeLabel(purpose, species);
+    const breedInfo: Pick<Breed, 'name' | 'species' | 'purpose'> = {
+      name: matchedBreed?.name ?? raw.breedName,
+      species: species ?? 'cattle',
+      purpose,
+    };
+    const gradingSystemKey = resolveGradingSystemKey(breedInfo);
+    const gradingSystem = getGradingSystemForBreed(breedInfo);
+    const visualProfile = getBreedVisualProfile(breedInfo);
+
     const page: LearnPage = {
       ...raw,
-      title: raw.title || seed?.title || `${raw.breedName} Breed Guide`,
-      summary: raw.summary || seed?.summary || `${raw.breedName} registration and verification guide.`,
-      gradingNotes: raw.gradingNotes || seed?.gradingNotes || '',
-      upgradePath: raw.upgradePath || seed?.upgradePath || '',
-      verificationSteps: raw.verificationSteps || seed?.verificationSteps || DEFAULT_VERIFICATION_STEPS,
-      inspectorChecklist: raw.inspectorChecklist || seed?.inspectorChecklist || DEFAULT_INSPECTOR_CHECKLIST,
-      imageUrl: raw.imageUrl || seed?.imageUrl,
+      breedId: matchedBreed?.id ?? raw.breedId,
+      breedName: matchedBreed?.name ?? raw.breedName,
+      breedCode: matchedBreed?.code,
+      species,
+      purpose,
+      milkEligible: isDairyBreed(matchedBreed),
+      gradingSystemKey,
+      gradingSystem,
+      visualProfile,
+      title: raw.title || seed?.title || `${raw.breedName} — ${purposeLabel} Guide`,
+      summary:
+        raw.summary ||
+        seed?.summary ||
+        matchedBreed?.description ||
+        `${raw.breedName} official registration and verification guide.`,
+      gradingNotes:
+        raw.gradingNotes ||
+        seed?.gradingNotes ||
+        buildPurposeGradingNotes(breedInfo),
+      upgradePath:
+        raw.upgradePath ||
+        seed?.upgradePath ||
+        gradingSystem.crossingRules
+          .map((c) => `• ${c.dam} + ${c.sire} → ${c.result} (${c.note})`)
+          .join('\n'),
+      verificationSteps:
+        raw.verificationSteps || seed?.verificationSteps || DEFAULT_VERIFICATION_STEPS,
+      inspectorChecklist:
+        raw.inspectorChecklist ||
+        seed?.inspectorChecklist ||
+        buildChecklistForBreed(raw.breedName, species, purpose),
+      imageUrl:
+        raw.imageUrl === '/assets/learn/jersey.jpg'
+          ? visualProfile.photoUrl
+          : raw.imageUrl || seed?.imageUrl || visualProfile.photoUrl,
     };
-    // If seeded content is still very short (legacy stub), upgrade the displayed default gracefully
     if (seed && (!raw.updatedBy || raw.updatedBy === 'system') && raw.summary.length < 90) {
       page.title = seed.title;
       page.summary = seed.summary;
@@ -132,17 +364,34 @@ export function getRichLearnPages(db: KlbaDatabase): LearnPage[] {
         seed.priority === 1 ? 'boran' : seed.priority === 2 ? 'friesian' : 'jersey';
       const breedName =
         seed.priority === 1 ? 'Boran' : seed.priority === 2 ? 'Friesian' : 'Jersey';
+      const matchedBreed = breedByName.get(breedName.toLowerCase());
+      const breedInfo: Pick<Breed, 'name' | 'species' | 'purpose'> = {
+        name: matchedBreed?.name ?? breedName,
+        species: matchedBreed?.species ?? 'cattle',
+        purpose: matchedBreed?.purpose ?? (slug === 'boran' ? 'beef' : 'dairy'),
+      };
+      const gradingSystemKey = resolveGradingSystemKey(breedInfo);
+      const gradingSystem = getGradingSystemForBreed(breedInfo);
+      const visualProfile = getBreedVisualProfile(breedInfo);
+
       const fallback: LearnPage = {
         id: `lp-${slug}`,
-        breedId: `b-${slug}`,
-        breedName,
+        breedId: matchedBreed?.id ?? `b-${slug}`,
+        breedName: breedInfo.name,
+        breedCode: matchedBreed?.code,
+        species: breedInfo.species,
+        purpose: breedInfo.purpose,
+        milkEligible: isDairyBreed(matchedBreed),
+        gradingSystemKey,
+        gradingSystem,
+        visualProfile,
         title: seed.title,
         summary: seed.summary,
         gradingNotes: seed.gradingNotes,
         upgradePath: seed.upgradePath,
         verificationSteps: seed.verificationSteps,
         inspectorChecklist: seed.inspectorChecklist,
-        imageUrl: seed.imageUrl,
+        imageUrl: seed.imageUrl || visualProfile.photoUrl,
         updatedAt: new Date().toISOString(),
         updatedBy: 'system',
       };
@@ -151,10 +400,53 @@ export function getRichLearnPages(db: KlbaDatabase): LearnPage[] {
     }
   }
 
+  // Automatically include official Learn guides for ALL remaining breeds in db.breeds
+  const coveredBreedIds = new Set(enriched.map((p) => p.breedId));
+  const coveredNames = new Set(enriched.map((p) => p.breedName.toLowerCase()));
+  for (const b of db.breeds) {
+    if (coveredBreedIds.has(b.id) || coveredNames.has(b.name.toLowerCase())) continue;
+    const purposeLabel = formatPurposeLabel(b.purpose, b.species);
+    const gradingSystemKey = resolveGradingSystemKey(b);
+    const gradingSystem = getGradingSystemForBreed(b);
+    const visualProfile = getBreedVisualProfile(b);
+    const rulesSummary = gradingSystem.crossingRules
+      .map((r) => `• ${r.dam} + ${r.sire} → ${r.result} (${r.note})`)
+      .join('\n');
+
+    const generated: LearnPage = {
+      id: `lp-${b.id}`,
+      breedId: b.id,
+      breedName: b.name,
+      breedCode: b.code,
+      species: b.species,
+      purpose: b.purpose,
+      milkEligible: isDairyBreed(b),
+      gradingSystemKey,
+      gradingSystem,
+      visualProfile,
+      title: `${b.name} (${b.code}) — ${purposeLabel}`,
+      summary: b.description,
+      gradingNotes: buildPurposeGradingNotes(b),
+      upgradePath: `${gradingSystem.name} crossing rules for ${b.name}:\n${rulesSummary}\n\nRequest a class upgrade once verified parentage or breed inspection supports moving higher. Only the fee difference above your initial payment is invoiced.`,
+      verificationSteps: DEFAULT_VERIFICATION_STEPS,
+      inspectorChecklist: buildChecklistForBreed(b.name, b.species, b.purpose),
+      imageUrl: visualProfile.photoUrl,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'system',
+    };
+    generated.sections = buildSectionsFromPage(generated);
+    enriched.push(generated);
+  }
+
   return enriched.sort((a, b) => {
     const pa = FEATURED_BREED_GUIDES.find((g) => g.match(a))?.priority ?? 99;
     const pb = FEATURED_BREED_GUIDES.find((g) => g.match(b))?.priority ?? 99;
     if (pa !== pb) return pa - pb;
+    // After featured Boran/Friesian/Jersey, group Dairy -> Dual-Purpose -> Beef/Non-Dairy
+    const purposeOrder = (p?: string) =>
+      p === 'dairy' ? 1 : p === 'both' ? 2 : p === 'beef' ? 3 : 4;
+    const po = purposeOrder(a.purpose) - purposeOrder(b.purpose);
+    if (po !== 0) return po;
     return a.breedName.localeCompare(b.breedName);
   });
 }

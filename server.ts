@@ -116,6 +116,7 @@ import {
 } from './server/adminExecutive';
 import {
   buildFarmerHomeSummary,
+  buildGradingOverviewLearnPage,
   canFarmerEditAnimalField,
   generateLearnPagePdfBuffer,
   getRichLearnPages,
@@ -6058,13 +6059,21 @@ app.put('/api/breeds/:id', requireAuth, requireRoles('it_admin', 'ceo'), async (
 
 app.get('/api/learn', requireAuth, (_req: AuthedRequest, res) => {
   const db = readDb();
-  res.json({ pages: getRichLearnPages(db) });
+  res.json({
+    pages: getRichLearnPages(db),
+    breeds: db.breeds,
+    gradingOverview: buildGradingOverviewLearnPage(db),
+  });
 });
 
 app.get('/api/learn/:id/pdf', requireAuth, async (req: AuthedRequest, res) => {
   const db = readDb();
-  const pages = getRichLearnPages(db);
-  const page = pages.find((p) => p.id === req.params.id || p.breedId === req.params.id);
+  const page =
+    req.params.id === 'lp-grading-overview' || req.params.id === 'grading-overview'
+      ? buildGradingOverviewLearnPage(db)
+      : getRichLearnPages(db).find(
+          (p) => p.id === req.params.id || p.breedId === req.params.id
+        );
   if (!page) {
     res.status(404).json({ error: 'Learn page not found.' });
     return;

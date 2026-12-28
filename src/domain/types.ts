@@ -708,6 +708,52 @@ export interface NotificationItem {
   createdAt: string;
 }
 
+export type GradingSystemKey =
+  | 'dairy_blood_fraction'
+  | 'boran_beef_society'
+  | 'sahiwal_tropical_dual'
+  | 'continental_british_beef'
+  | 'composite_beef'
+  | 'european_dual_purpose'
+  | 'heritage_sanga'
+  | 'dgak_goats'
+  | 'ksb_sheep_flock'
+  | 'ksb_swine_litter'
+  | 'kalro_poultry_strain';
+
+export interface GradingStage {
+  tier: string;
+  bloodFraction: string;
+  label: string;
+  rule: string;
+  gate: string;
+}
+
+export interface BreedGradingSystem {
+  key: GradingSystemKey;
+  name: string;
+  shortLabel: string;
+  registryBody: string;
+  notificationWindow: string;
+  milkRecordingNote: string;
+  keyTraits: string[];
+  disqualifiers: string[];
+  stages: GradingStage[];
+  crossingRules: Array<{ dam: string; sire: string; result: string; note: string }>;
+}
+
+export interface BreedVisualProfile {
+  photoUrl?: string;
+  photoAlt?: string;
+  coatPrimary: string;
+  coatSecondary?: string;
+  accentColor: string;
+  pattern: 'spotted' | 'solid' | 'white_face' | 'black_head' | 'gradient' | 'poultry' | 'pig';
+  silhouette: 'dairy_cow' | 'zebu_cow' | 'beef_bull' | 'dual_cow' | 'longhorn' | 'goat' | 'sheep' | 'pig' | 'chicken';
+  origin: string;
+  keyMarkings: string;
+}
+
 export interface LearnPageSection {
   heading: string;
   body: string;
@@ -717,6 +763,13 @@ export interface LearnPage {
   id: string;
   breedId: string;
   breedName: string;
+  breedCode?: string;
+  species?: BreedSpecies;
+  purpose?: BreedPurpose;
+  milkEligible?: boolean;
+  gradingSystemKey?: GradingSystemKey;
+  gradingSystem?: BreedGradingSystem;
+  visualProfile?: BreedVisualProfile;
   title: string;
   summary: string;
   gradingNotes: string;

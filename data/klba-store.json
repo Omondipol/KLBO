@@ -63,7 +63,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "emailVerified": true,
-      "lastLoginAt": "2026-12-28T13:05:57.312Z"
+      "lastLoginAt": "2026-12-28T13:40:18.573Z"
     },
     {
       "id": "u-staff-milk",
@@ -3266,6 +3266,28 @@
   ],
   "creditNotes": [],
   "auditLog": [
+    {
+      "id": "aud-1798465218573-c27623",
+      "time": "2026-12-28T13:40:18.573Z",
+      "timestamp": "2026-12-28T13:40:18.573Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
     {
       "id": "aud-1798463157312-8f6001",
       "time": "2026-12-28T13:05:57.312Z",
