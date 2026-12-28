@@ -356,6 +356,8 @@ export function FarmVerificationsPage({
                       readOnly
                       lat={String(selected.farm.locationCoords.lat)}
                       lng={String(selected.farm.locationCoords.lng)}
+                      county={selected.farm.county}
+                      placeLabel={selected.farm.name}
                       onChange={() => undefined}
                       label={`GPS Coordinates (${selected.farm.locationCoords.lat.toFixed(5)}, ${selected.farm.locationCoords.lng.toFixed(5)})`}
                     />

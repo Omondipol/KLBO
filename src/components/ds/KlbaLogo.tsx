@@ -1,8 +1,7 @@
 /**
- * Single source of truth for the KLBA logo.
- * Replace this path with "/klba-logo.png" once the official PNG is placed in /public/klba-logo.png.
+ * Single source of truth for the official KLBA logo.
  */
-export const KLBA_LOGO_SRC = '/src/assets/images/klba_logo_1798083752442.jpg';
+export const KLBA_LOGO_SRC = '/assets/aistudio/image_a2245cda.png';
 
 interface KlbaLogoProps {
   size?: number;

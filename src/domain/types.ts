@@ -48,6 +48,39 @@ export interface User {
   emailVerified?: boolean;
   createdAt: string;
   legacyId?: string;
+  /** Set when a farmer submits an automated account deletion request. */
+  deletionRequestedAt?: string | null;
+  deletionStatus?: AccountDeletionStatus | null;
+  deletionScheduledFor?: string | null;
+  deletedAt?: string | null;
+}
+
+export type AccountDeletionStatus = 'pending' | 'completed' | 'cancelled';
+
+export interface AccountDeletionRequest {
+  id: string;
+  userId: string;
+  farmerId?: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+  userRegion: string;
+  userRole: UserRole;
+  reason: string;
+  status: AccountDeletionStatus;
+  requestedAt: string;
+  scheduledFor: string;
+  completedAt?: string;
+  processedBy?: string;
+  processedByName?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelledByName?: string;
+  cancellationReason?: string;
+  anonymizedAt?: string;
+  farmCount?: number;
+  animalCount?: number;
+  unpaidInvoiceCount?: number;
 }
 
 export type FarmerAccountType = 'individual' | 'company' | 'cooperative' | 'dealer';
@@ -170,12 +203,29 @@ export interface Animal {
   flaggedForStaff?: boolean;
   flagReason?: string;
   certificateNeedsNewVersion?: boolean;
+  /** Payment lock: true when registration invoice is paid, false if reversed; overrideable only by accountant or CEO. */
+  certificateReleased?: boolean;
+  certificateReleasedOverride?: boolean;
+  certificateReleasedOverrideBy?: string;
+  certificateReleasedOverrideByName?: string;
+  certificateReleasedOverrideAt?: string;
+  certificateReleasedOverrideReason?: string;
+  /** Original Breeder / 1st owner — preserved permanently even after transfer of ownership. */
+  breederFarmerId?: string;
+  breederName?: string;
+  breederAddress?: string;
+  currentOwnerName?: string;
+  currentOwnerAddress?: string;
+  transferredAt?: string;
   status: AnimalStatus;
   verificationRoute: VerificationRoute;
   firstPaymentAmount: number;
   createdAt: string;
   verifiedAt?: string;
   verifiedBy?: string;
+  verifiedByName?: string;
+  /** Shared batch identifier for animals registered at the same time (allows paying them together). */
+  registrationBatchId?: string;
   legacyId?: string;
 }
 
@@ -195,14 +245,29 @@ export interface ClassHistoryEntry {
 
 export interface NumberCounters {
   kNumberSeq: number;
+  /** Sequential counter used with settings.kNumberStartOffset for K{YY}{6-digit} numbers */
+  kNumberStartApplied?: number;
   herdNumberSeq?: number;
   appRefSeq?: number;
   regNumberSeqByBreed: Record<string, number>;
+  /** Separate herd book sequence counter per animal class */
+  herdBookSeqByClass?: Record<AnimalClass, number>;
   invoiceSeq: number;
   receiptSeq: number;
   creditNoteSeq: number;
   regCertSeq: number;
   lactCertSeq: number;
+  registrationBatchSeq?: number;
+}
+
+export interface VerificationPhoto {
+  id: string;
+  storedFile?: string;
+  dataUrl?: string;
+  mimeType: string;
+  sizeBytes: number;
+  capturedAt: string;
+  gps: { lat: number; lng: number } | null;
 }
 
 export interface VerificationRequest {
@@ -210,17 +275,51 @@ export interface VerificationRequest {
   animalId: string;
   farmId: string;
   route: VerificationRoute;
-  status: 'pending' | 'approved' | 'rejected' | 'escalated';
+  status: 'pending' | 'needs_information' | 'approved' | 'rejected' | 'escalated';
   assignedStaffId?: string;
+  assignedStaffName?: string;
+  visitDate?: string;
   requestedBy: string;
   requestedAt: string;
   completedAt?: string;
   completedBy?: string;
+  completedByName?: string;
   gps?: { lat: number; lng: number };
   photos: string[];
+  structuredPhotos?: VerificationPhoto[];
   notes: string;
   escalationReason?: string;
+  rejectionReason?: string;
+  infoRequestNote?: string | null;
+  infoRequestedBy?: string | null;
+  infoRequestedByName?: string | null;
+  infoRequestedAt?: string | null;
+  confirmedBreedId?: string;
+  confirmedSex?: Sex;
+  confirmedEarTag?: string;
+  confirmedClass?: AnimalClass;
 }
+
+export interface CorrectionRequest {
+  id: string;
+  animalId: string;
+  animalName: string;
+  currentKNumber: string | null;
+  currentRegNumber: string | null;
+  requestedField: 'kNumber' | 'regNumber' | 'both' | 'other';
+  proposedValue: string;
+  reason: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedByRole: UserRole;
+  requestedAt: string;
+  status: 'pending' | 'removed';
+  removedBy?: string;
+  removedByName?: string;
+  removedAt?: string;
+}
+
+export type LactationStartCode = 'calving' | 'abortion' | 'other';
 
 export interface Lactation {
   id: string;
@@ -228,11 +327,44 @@ export interface Lactation {
   farmId: string;
   lactationNumber: number;
   calvingDate: string;
+  startCode?: LactationStartCode;
+  calvingHerd?: string;
   endDate?: string;
+  terminationCode?: string;
   status: 'active' | 'ended';
   unresolvedFlags: boolean;
   flagReason?: string;
   legacyId?: string;
+}
+
+export interface LabTestDay {
+  id: string;
+  farmId: string;
+  herdNumber: string;
+  date: string;
+  type: 'official' | 'owner_sampler' | 'check' | 'other';
+  recordedBy: string;
+  recordedByName: string;
+  createdAt: string;
+}
+
+export interface MilkLabResult {
+  testDayId?: string;
+  testDayType?: string;
+  amYield?: number;
+  pmYield?: number;
+  daysYield?: number;
+  fatPercent: number;
+  fatKg?: number;
+  proteinPercent: number;
+  proteinKg?: number;
+  cellCount: number;
+  lactose: number;
+  sampleNumber: string;
+  testGroup?: string;
+  recordedBy: string;
+  recordedByName?: string;
+  recordedAt: string;
 }
 
 export interface MilkEntry {
@@ -244,20 +376,18 @@ export interface MilkEntry {
   morningYield: number;
   eveningYield: number;
   totalYield: number;
+  warning?: string;
   notes: string;
   source: 'farmer_reported' | 'milk_recorder';
   verified: boolean;
   verifiedBy?: string;
+  verifiedByName?: string;
   verifiedAt?: string;
-  labResult?: {
-    fatPercent: number;
-    proteinPercent: number;
-    cellCount: number;
-    lactose: number;
-    sampleNumber: string;
-    recordedBy: string;
-    recordedAt: string;
-  };
+  editedBy?: string;
+  editedByName?: string;
+  editedAt?: string;
+  editReason?: string;
+  labResult?: MilkLabResult;
   flagged: boolean;
   flagReason?: string;
   createdBy: string;
@@ -285,18 +415,34 @@ export interface Certificate {
   snapshotOwnerName: string;
   snapshotSex: Sex;
   snapshotBirthDate: string;
+  snapshotHerdNumber?: string | null;
   snapshotDamKNumber: string | null;
+  snapshotDamName?: string | null;
   snapshotSireKNumber: string | null;
+  snapshotSireName?: string | null;
+  snapshotBreederName?: string;
+  snapshotBreederAddress?: string;
+  snapshotOwnerAddress?: string;
+  supersededByCertId?: string;
+  supersededByVersion?: number;
   qrPayload: string;
   lactationId?: string;
+  lactationNumber?: number;
+  calvingDate?: string;
+  daysInMilk?: number;
+  totalYield?: number;
   avgDailyYield?: number;
+  avgFatPercent?: number | null;
+  avgProteinPercent?: number | null;
   verifiedRecordsCount?: number;
   needsNewVersion?: boolean;
+  pdfFile?: string;
 }
 
 export interface CertificateLogEntry {
   id: string;
   certificateId: string;
+  certificateNumber?: string;
   action: 'view' | 'print' | 'download' | 'edit' | 'issue' | 'supersede';
   actorId: string;
   actorName: string;
@@ -305,24 +451,93 @@ export interface CertificateLogEntry {
   note?: string;
 }
 
+export interface OwnershipTransferAnimalSnapshot {
+  animalId: string;
+  herdNumber: string;
+  kNumber: string;
+  name: string;
+  earTag: string;
+  sex: Sex;
+  regNumber: string;
+  grade: AnimalClass;
+  breederName: string;
+  breederAddress: string;
+  previousOwnerName: string;
+  previousOwnerAddress: string;
+}
+
+export interface OwnershipTransfer {
+  id: string;
+  letterNumber: string;
+  transferDate: string;
+  previousOwnerName: string;
+  previousOwnerAddress: string;
+  newOwnerFarmerId?: string;
+  newOwnerFarmId?: string;
+  newOwnerName: string;
+  newOwnerAddress: string;
+  breederName: string;
+  breederAddress: string;
+  animalIds: string[];
+  animals: OwnershipTransferAnimalSnapshot[];
+  invoiceId?: string;
+  invoiceNumber?: string;
+  transferFeeKes?: number;
+  pdfFile?: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export type FeeCategory =
+  | 'farm_registration'
+  | 'animal_registration'
+  | 'upgrade_difference'
+  | 'lactation_certificate'
+  | 'transfer';
+
 export interface FeeScheduleItem {
   id: string;
   code: string;
   label: string;
-  category: 'farm_registration' | 'animal_registration';
+  category: FeeCategory;
+  breedGroup?: string;
   purpose?: BreedPurpose | 'all';
   animalClass?: AnimalClass;
   amountKes: number;
+  validFrom?: string;
+  validTo?: string | null;
+  active?: boolean;
+  replacedById?: string;
   updatedAt: string;
   updatedBy: string;
 }
 
 export interface InvoiceLine {
   description: string;
+  animalName?: string;
+  kNumber?: string | null;
+  animalClass?: AnimalClass;
   quantity: number;
   unitAmountKes: number;
   totalKes: number;
 }
+
+export type InvoiceStatus =
+  | 'issued'
+  | 'part_paid'
+  | 'paid'
+  | 'cancelled'
+  | 'unpaid'
+  | 'credited'
+  | 'reversed';
+
+export type InvoicePurpose =
+  | 'farm_registration'
+  | 'animal_registration'
+  | 'animal_upgrade'
+  | 'lactation_certificate'
+  | 'transfer';
 
 export interface Invoice {
   id: string;
@@ -330,16 +545,39 @@ export interface Invoice {
   farmId: string;
   farmerId: string;
   animalId?: string;
-  purpose: 'farm_registration' | 'animal_registration' | 'animal_upgrade';
+  animalName?: string;
+  kNumber?: string | null;
+  farmerName?: string;
+  purpose: InvoicePurpose;
   animalClass?: AnimalClass;
   lines: InvoiceLine[];
   totalKes: number;
   paidKes: number;
-  status: 'unpaid' | 'paid' | 'credited' | 'reversed';
+  creditedKes?: number;
+  status: InvoiceStatus;
   issuedAt: string;
+  dueDate?: string;
   issuedBy: string;
   emailedTo: string;
   emailedAt: string;
+  pdfFile?: string;
+  /** Shared batch identifier for animals registered at the same time. */
+  registrationBatchId?: string;
+  /** True when this invoice consolidates multiple animals from the same registration batch. */
+  isBatchInvoice?: boolean;
+  /** All animal IDs covered by this invoice (for single or batch invoices). */
+  animalIds?: string[];
+  /** Individual sub-invoice IDs settled by this consolidated batch invoice. */
+  coveredInvoiceIds?: string[];
+  /** Set on an individual invoice when settled as part of a consolidated batch paid invoice. */
+  coveredByBatchInvoiceId?: string;
+  coveredByBatchInvoiceNumber?: string;
+  /** Payment metadata shown on the official PAID invoice PDF. */
+  paidAt?: string;
+  paidMethod?: 'mpesa' | 'card' | 'bank';
+  paidReference?: string;
+  receiptNumber?: string;
+  paidInvoiceEmailedAt?: string;
 }
 
 export interface Payment {
@@ -348,14 +586,23 @@ export interface Payment {
   farmId: string;
   method: 'mpesa' | 'card' | 'bank';
   reference: string;
+  idempotencyKey?: string;
   amountKes: number;
-  status: 'completed' | 'reversed';
+  status: 'pending_confirmation' | 'completed' | 'reversed';
   bankSlipFile?: string;
+  bankSlipOriginalName?: string;
+  bankSlipMimeType?: string;
+  confirmedBy?: string;
+  confirmedByName?: string;
+  confirmedAt?: string;
   recordedBy: string;
+  recordedByName?: string;
   recordedAt: string;
   reversedBy?: string;
   reversedAt?: string;
   reversalReason?: string;
+  /** Optional registration batch identifier when payment settles a batch all at once. */
+  registrationBatchId?: string;
 }
 
 export interface Receipt {
@@ -379,11 +626,14 @@ export interface CreditNote {
   id: string;
   creditNoteNumber: string;
   invoiceId: string;
+  invoiceNumber?: string;
   farmId: string;
   amountKes: number;
   reason: string;
   issuedBy: string;
+  issuedByName?: string;
   issuedAt: string;
+  pdfFile?: string;
 }
 
 export interface AuditLogEntry {
@@ -411,6 +661,9 @@ export interface PasswordResetRecord {
   id: string;
   userId: string;
   tokenHash: string;
+  /** Optional SHA-256 hash of a 6-digit email verification code (used for farmer self-service resets). */
+  codeHash?: string;
+  channel?: 'code' | 'token';
   expiresAt: string;
   used: boolean;
   createdAt: string;
@@ -418,7 +671,16 @@ export interface PasswordResetRecord {
 
 export interface ChangeReview {
   id: string;
-  entityType: 'class_rule' | 'breed' | 'learn_page' | 'setting' | 'user' | 'number_correction';
+  entityType:
+    | 'class_rule'
+    | 'breed'
+    | 'learn_page'
+    | 'setting'
+    | 'herd_book_template'
+    | 'notification_rules'
+    | 'user'
+    | 'number_correction'
+    | 'price';
   entityId: string;
   summary: string;
   madeBy: string;
@@ -426,6 +688,7 @@ export interface ChangeReview {
   madeAt: string;
   oldValue: Record<string, unknown> | null;
   newValue: Record<string, unknown> | null;
+  riskLevel?: 'normal' | 'high';
   status: 'pending' | 'approved' | 'rolled_back';
   reviewedBy?: string;
   reviewedAt?: string;
@@ -445,6 +708,11 @@ export interface NotificationItem {
   createdAt: string;
 }
 
+export interface LearnPageSection {
+  heading: string;
+  body: string;
+}
+
 export interface LearnPage {
   id: string;
   breedId: string;
@@ -453,14 +721,36 @@ export interface LearnPage {
   summary: string;
   gradingNotes: string;
   upgradePath: string;
+  verificationSteps?: string;
+  inspectorChecklist?: string;
+  imageUrl?: string;
+  sections?: LearnPageSection[];
   updatedAt: string;
   updatedBy: string;
+}
+
+export interface NotificationRule {
+  id: string;
+  eventKey: string;
+  label: string;
+  enabled: boolean;
+  channels: Array<'in_app' | 'email' | 'sms'>;
+  recipientRoles: UserRole[];
+  highRisk?: boolean;
 }
 
 export interface SystemSettings {
   minLactationVerifiedRecords: number;
   farmRegistrationFeeKes: number;
   kNumberPrefix: string;
+  /** Starting sequence offset for K numbers (default 0, configurable by staff to continue from legacy DB) */
+  kNumberStartOffset?: number;
+  /** Volume integer used for Roman numeral in Pedigree herd book template (default 85 = LXXXV) */
+  herdBookVolume?: number;
+  /** Editable format templates per animal class (Foundation intentionally blank until set) */
+  herdBookTemplates?: Record<AnimalClass, string>;
+  /** Editable notification routing & channel rules */
+  notificationRules?: NotificationRule[];
   syncIntervalSeconds: number;
   gatewayEnabled: boolean;
   dataSaverDefault: boolean;

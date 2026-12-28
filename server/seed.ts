@@ -26,7 +26,8 @@ import type {
   VerificationRequest,
 } from '../src/domain/types';
 
-import type { EmailVerificationRecord, PasswordResetRecord } from '../src/domain/types';
+import type { AccountDeletionRequest, EmailVerificationRecord, PasswordResetRecord, CorrectionRequest, OwnershipTransfer, LabTestDay } from '../src/domain/types';
+import { DEFAULT_HERD_BOOK_TEMPLATES, DEFAULT_HERD_BOOK_VOLUME } from '../src/domain/classRules';
 import { generateTotpSecret } from './authSecurity';
 import { buildDefaultBreedsCatalog, buildDefaultClassRules } from './breedsCatalog';
 
@@ -64,6 +65,10 @@ export interface KlbaDatabase {
   settings: SystemSettings;
   outboundMessages: OutboundMessage[];
   processedSubmissionIds: string[];
+  correctionRequests: CorrectionRequest[];
+  transfers: OwnershipTransfer[];
+  labTestDays: LabTestDay[];
+  accountDeletionRequests: AccountDeletionRequest[];
 }
 
 export function hashPassword(password: string): string {
@@ -548,7 +553,8 @@ export function createSeedDatabase(): KlbaDatabase {
   ];
 
   const numberCounters: NumberCounters = {
-    kNumberSeq: 25006396,
+    kNumberSeq: 0,
+    kNumberStartApplied: 1,
     herdNumberSeq: 413,
     appRefSeq: 122,
     regNumberSeqByBreed: {
@@ -557,6 +563,12 @@ export function createSeedDatabase(): KlbaDatabase {
       AY: 880,
       BN: 2310,
       SW: 615,
+    },
+    herdBookSeqByClass: {
+      Pedigree: 3482,
+      Purebred: 20022,
+      Foundation: 0,
+      Pool: 0,
     },
     invoiceSeq: 104,
     receiptSeq: 88,
@@ -1056,6 +1068,9 @@ export function createSeedDatabase(): KlbaDatabase {
     minLactationVerifiedRecords: 3,
     farmRegistrationFeeKes: 5000,
     kNumberPrefix: 'K',
+    kNumberStartOffset: 0,
+    herdBookVolume: DEFAULT_HERD_BOOK_VOLUME,
+    herdBookTemplates: { ...DEFAULT_HERD_BOOK_TEMPLATES },
     syncIntervalSeconds: 8,
     gatewayEnabled: true,
     dataSaverDefault: true,
@@ -1255,5 +1270,9 @@ export function createSeedDatabase(): KlbaDatabase {
     settings,
     outboundMessages,
     processedSubmissionIds: [],
+    correctionRequests: [],
+    transfers: [],
+    labTestDays: [],
+    accountDeletionRequests: [],
   };
 }

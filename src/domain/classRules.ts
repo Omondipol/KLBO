@@ -208,7 +208,7 @@ export function formatReceiptNumber(sequence: number, year = new Date().getFullY
 }
 
 export function formatCreditNoteNumber(sequence: number, year = new Date().getFullYear()): string {
-  return `CRN-${year}-${String(sequence).padStart(5, '0')}`;
+  return `CN-${year}-${String(sequence).padStart(5, '0')}`;
 }
 
 export function formatAppRef(sequence: number, year = new Date().getFullYear()): string {
@@ -220,6 +220,137 @@ export function formatCertificateNumber(
   sequence: number,
   year = new Date().getFullYear()
 ): string {
-  const tag = type === 'registration' ? 'REG' : 'LAC';
-  return `KLBA-${tag}-${year}-${String(sequence).padStart(6, '0')}`;
+  if (type === 'lactation') {
+    return `LAC-${year}-${String(sequence).padStart(5, '0')}`;
+  }
+  return `KLBA-REG-${year}-${String(sequence).padStart(6, '0')}`;
+}
+
+export function formatTransferLetterNumber(
+  sequence: number,
+  year = new Date().getFullYear()
+): string {
+  return `TRF-${year}-${String(sequence).padStart(5, '0')}`;
+}
+
+export const DEFAULT_HERD_BOOK_TEMPLATES: Record<AnimalClass, string> = {
+  Pedigree: '{seq}.{volumeRoman}',
+  Purebred: 'PB/{seq}',
+  Foundation: '',
+  Pool: 'PL/{seq}',
+};
+
+export const DEFAULT_HERD_BOOK_VOLUME = 85; // LXXXV
+
+export function toRomanNumeral(num: number): string {
+  const n = Math.floor(num);
+  if (!Number.isFinite(n) || n <= 0 || n >= 4000) return String(num);
+  const pairs: [number, string][] = [
+    [1000, 'M'],
+    [900, 'CM'],
+    [500, 'D'],
+    [400, 'CD'],
+    [100, 'C'],
+    [90, 'XC'],
+    [50, 'L'],
+    [40, 'XL'],
+    [10, 'X'],
+    [9, 'IX'],
+    [5, 'V'],
+    [4, 'IV'],
+    [1, 'I'],
+  ];
+  let remaining = n;
+  let out = '';
+  for (const [value, symbol] of pairs) {
+    while (remaining >= value) {
+      out += symbol;
+      remaining -= value;
+    }
+  }
+  return out;
+}
+
+/**
+ * Spec K number format: letter K (or prefix), two-digit year, six-digit sequence.
+ * Example: sequence 3777 in 2026 -> K26003777.
+ */
+export function formatAnnualKNumber(
+  sequence: number,
+  year = new Date().getFullYear(),
+  prefix = 'K'
+): string {
+  const yy = String(year).slice(-2).padStart(2, '0');
+  const seqStr = String(Math.max(0, Math.floor(sequence))).padStart(6, '0');
+  return `${prefix.toUpperCase()}${yy}${seqStr}`;
+}
+
+/**
+ * Format a herd book number from an editable per-class template.
+ * Returns null if the template is blank (e.g. Foundation awaiting configuration).
+ * Supported tokens: {seq}, {seq:N}, {roman}, {volumeRoman}, {year}, {yy}, {breed}.
+ */
+export function formatHerdBookNumber(
+  template: string | undefined | null,
+  ctx: {
+    seq: number;
+    volume?: number;
+    year?: number;
+    breedCode?: string;
+  }
+): string | null {
+  const trimmed = String(template ?? '').trim();
+  if (!trimmed) return null;
+  const year = ctx.year ?? new Date().getFullYear();
+  const volumeRoman = toRomanNumeral(ctx.volume ?? DEFAULT_HERD_BOOK_VOLUME);
+  const seqRoman = toRomanNumeral(ctx.seq);
+  const paddedRegex = /\{seq:(\d+)\}/g;
+  return trimmed
+    .replace(paddedRegex, (_match, width) => {
+      const w = Math.max(1, Math.min(12, Number(width) || 1));
+      return String(ctx.seq).padStart(w, '0');
+    })
+    .replaceAll('{seq}', String(ctx.seq))
+    .replaceAll('{roman}', seqRoman)
+    .replaceAll('{volumeRoman}', volumeRoman)
+    .replaceAll('{year}', String(year))
+    .replaceAll('{yy}', String(year).slice(-2).padStart(2, '0'))
+    .replaceAll('{breed}', String(ctx.breedCode ?? '').toUpperCase());
+}
+
+/**
+ * Automatic verification route:
+ * - Farm has NO verified animals yet -> 'inspector' (field visit required)
+ * - Otherwise -> 'office' (desk check against lineage records)
+ */
+export function determineVerificationRoute(
+  farmId: string,
+  animals: ReadonlyArray<Pick<Animal, 'farmId' | 'status'>>
+): 'inspector' | 'office' {
+  const hasVerified = animals.some(
+    (a) => a.farmId === farmId && a.status === 'verified'
+  );
+  return hasVerified ? 'office' : 'inspector';
+}
+
+export const MIN_INSPECTOR_PHOTOS = 2;
+export const MAX_INSPECTOR_PHOTOS = 8;
+
+export function validateInspectorPhotoCount(count: number): {
+  valid: boolean;
+  error?: string;
+} {
+  if (count < MIN_INSPECTOR_PHOTOS) {
+    return {
+      valid: false,
+      error: `Capture at least ${MIN_INSPECTOR_PHOTOS} photos before submitting the inspection.`,
+    };
+  }
+  if (count > MAX_INSPECTOR_PHOTOS) {
+    return {
+      valid: false,
+      error: `Maximum ${MAX_INSPECTOR_PHOTOS} photos allowed per animal.`,
+    };
+  }
+  return { valid: true };
 }

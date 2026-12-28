@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, ArrowLeft, Save, Send } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Plus, Save, Send, Trash2 } from 'lucide-react';
 import {
   Breadcrumbs,
   Button,
@@ -63,6 +63,23 @@ export function AnimalRegistrationPage({
 
   const [submitting, setSubmitting] = useState<'draft' | 'submit' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [batchQueue, setBatchQueue] = useState<
+    Array<{
+      key: string;
+      name: string;
+      earTag: string;
+      breedId: string;
+      sex: 'female' | 'male';
+      birthDate: string;
+      damId: string | null;
+      sireId: string | null;
+      birthWeightKg: number | null;
+      colourMarkings: string;
+      notes: string;
+      breedName: string;
+      animalClass: AnimalClass;
+    }>
+  >([]);
 
   useEffect(() => {
     let active = true;
@@ -143,22 +160,23 @@ export function AnimalRegistrationPage({
     return groups;
   }, [breeds]);
 
-  const submitForm = async (saveAs: 'draft' | 'submit') => {
+  const addCurrentToBatch = () => {
     setError(null);
-    if (!farmId) {
-      setError('Select a verified farm before saving.');
-      return;
-    }
     if (!name.trim() || !earTag.trim() || !breedId || !birthDate) {
-      setError('Name, ear tag, breed, sex, and birth date are required.');
+      setError('Fill in name, ear tag, breed, sex, and birth date before adding to batch.');
       return;
     }
-    setSubmitting(saveAs);
-    try {
-      const res = await foundationApi.createAnimal({
-        farmId,
+    const upperTag = earTag.trim().toUpperCase();
+    if (batchQueue.some((item) => item.earTag === upperTag)) {
+      setError(`Ear tag "${upperTag}" is already in this batch.`);
+      return;
+    }
+    setBatchQueue((prev) => [
+      ...prev,
+      {
+        key: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: name.trim(),
-        earTag: earTag.trim(),
+        earTag: upperTag,
         breedId,
         sex,
         birthDate,
@@ -167,6 +185,86 @@ export function AnimalRegistrationPage({
         birthWeightKg: birthWeightKg.trim() !== '' ? Number(birthWeightKg) : null,
         colourMarkings: colourMarkings.trim(),
         notes: notes.trim(),
+        breedName: selectedBreed?.name ?? breedId,
+        animalClass: liveCalc?.animalClass ?? 'Foundation',
+      },
+    ]);
+    setName('');
+    setEarTag('');
+    setDam(null);
+    setSire(null);
+    setBirthWeightKg('');
+    setColourMarkings('');
+    setNotes('');
+    onShowToast('info', `${name.trim()} added to this registration batch.`);
+  };
+
+  const submitForm = async (saveAs: 'draft' | 'submit') => {
+    setError(null);
+    if (!farmId) {
+      setError('Select a verified farm before saving.');
+      return;
+    }
+    const hasCurrentFields = Boolean(name.trim() || earTag.trim());
+    if (batchQueue.length === 0 && (!name.trim() || !earTag.trim() || !breedId || !birthDate)) {
+      setError('Name, ear tag, breed, sex, and birth date are required.');
+      return;
+    }
+    if (hasCurrentFields && (!name.trim() || !earTag.trim() || !breedId || !birthDate)) {
+      setError('Complete the current animal details or clear them before submitting the batch.');
+      return;
+    }
+    setSubmitting(saveAs);
+    try {
+      const batchItems = [
+        ...batchQueue.map((item) => ({
+          name: item.name,
+          earTag: item.earTag,
+          breedId: item.breedId,
+          sex: item.sex,
+          birthDate: item.birthDate,
+          damId: item.damId,
+          sireId: item.sireId,
+          birthWeightKg: item.birthWeightKg,
+          colourMarkings: item.colourMarkings,
+          notes: item.notes,
+        })),
+        ...(hasCurrentFields
+          ? [
+              {
+                name: name.trim(),
+                earTag: earTag.trim(),
+                breedId,
+                sex,
+                birthDate,
+                damId: dam?.id ?? null,
+                sireId: sire?.id ?? null,
+                birthWeightKg: birthWeightKg.trim() !== '' ? Number(birthWeightKg) : null,
+                colourMarkings: colourMarkings.trim(),
+                notes: notes.trim(),
+              },
+            ]
+          : []),
+      ];
+
+      if (batchItems.length > 1) {
+        const res = await foundationApi.createAnimalBatch({
+          farmId,
+          animals: batchItems,
+          saveAs,
+        });
+        onShowToast(
+          'success',
+          `${res.animals.length} animals ${saveAs === 'draft' ? 'saved' : 'submitted'} together (${res.registrationBatchId}). You can pay for this batch all at once after verification.`
+        );
+        onBackToAnimals();
+        return;
+      }
+
+      const single = batchItems[0];
+      const res = await foundationApi.createAnimal({
+        farmId,
+        ...single,
         saveAs,
       });
       if (saveAs === 'draft') {
@@ -360,7 +458,6 @@ export function AnimalRegistrationPage({
                 Class: {liveCalc.animalClass}
                 {liveCalc.ruleVersion > 0 ? ` · Rule v${liveCalc.ruleVersion}` : ''}
               </p>
-              <p className="text-[var(--text-muted)]">{liveCalc.reason}</p>
               {liveCalc.flaggedForStaff && (
                 <p className="inline-flex items-center gap-1.5 text-[var(--status-pending-fg)] font-bold pt-1">
                   <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -411,6 +508,44 @@ export function AnimalRegistrationPage({
           </div>
         )}
 
+        {batchQueue.length > 0 && (
+          <Card className="space-y-3 border-[#3E7D1F] bg-[#F1FAE9]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="klba-section-heading">
+                Animals in This Batch ({batchQueue.length})
+              </h2>
+              <span className="text-[12px] font-bold text-[#265011]">
+                Registered together — can be paid all at once after verification
+              </span>
+            </div>
+            <div className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)]">
+              {batchQueue.map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[14px]">
+                  <div>
+                    <p className="font-bold text-[var(--text-primary)]">
+                      {item.name}{' '}
+                      <span className="font-mono text-[12px] text-[var(--text-muted)]">
+                        ({item.earTag})
+                      </span>
+                    </p>
+                    <p className="text-[12px] text-[var(--text-muted)]">
+                      {item.breedName} · <span className="capitalize">{item.sex}</span> · Class {item.animalClass} · DOB {item.birthDate}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.name} from batch`}
+                    onClick={() => setBatchQueue((prev) => prev.filter((x) => x.key !== item.key))}
+                    className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg text-[var(--status-error-fg)] hover:bg-[var(--status-error-bg)]"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="submit"
@@ -418,7 +553,19 @@ export function AnimalRegistrationPage({
             disabled={submitting !== null}
           >
             <Send className="w-4 h-4" aria-hidden="true" />
-            {submitting === 'submit' ? 'Submitting...' : 'Submit registration'}
+            {submitting === 'submit'
+              ? 'Submitting...'
+              : batchQueue.length > 0
+              ? `Submit batch (${batchQueue.length + (name.trim() && earTag.trim() ? 1 : 0)} animals)`
+              : 'Submit registration'}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting !== null}
+            onClick={addCurrentToBatch}
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add another animal to this batch
           </Button>
           <Button
             variant="secondary"

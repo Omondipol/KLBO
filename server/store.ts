@@ -10,6 +10,11 @@ import {
   resolveTwoFactorMethod,
 } from './authSecurity';
 import { buildDefaultBreedsCatalog, buildDefaultClassRules } from './breedsCatalog';
+import { ensureVerificationConfig } from './verification';
+import { ensureAccountsConfig } from './accounts';
+import { ensureCertificatesConfig } from './certificates';
+import { ensureMilkConfig } from './milkRecording';
+import { ensureAccountDeletionConfig } from './accountDeletion';
 import type { AuditLogEntry, User } from '../src/domain/types';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -74,6 +79,11 @@ function hydrateDatabase(loaded: KlbaDatabase): KlbaDatabase {
   if (typeof loaded.numberCounters?.appRefSeq !== 'number') {
     loaded.numberCounters.appRefSeq = 122;
   }
+  ensureVerificationConfig(loaded);
+  ensureAccountsConfig(loaded);
+  ensureCertificatesConfig(loaded);
+  ensureMilkConfig(loaded);
+  ensureAccountDeletionConfig(loaded);
   // Ensure full breed catalog exists (22 cattle breeds + goats, sheep, pigs, chickens)
   const catalogBreeds = buildDefaultBreedsCatalog();
   const existingBreedIds = new Set(loaded.breeds.map((b) => b.id));
@@ -82,7 +92,8 @@ function hydrateDatabase(loaded: KlbaDatabase): KlbaDatabase {
       loaded.breeds.push(cb);
     }
   }
-  // Align Friesian & Jersey grading groups and normalize unclassified breeds if untouched
+  // Align grading groups and automatically classify any breed still marked 'unknown'
+  const catalogById = new Map(catalogBreeds.map((cb) => [cb.id, cb]));
   for (const b of loaded.breeds) {
     if (b.id === 'b-hf') {
       b.gradingGroup = 'FRIESIAN';
@@ -91,28 +102,33 @@ function hydrateDatabase(loaded: KlbaDatabase): KlbaDatabase {
       b.gradingGroup = 'JERSEY';
     } else if (b.id === 'b-ay' && b.gradingGroup === 'DAIRY_EXOTIC') {
       b.gradingGroup = 'AYRSHIRE';
-      b.purpose = 'unknown';
     } else if (b.id === 'b-bn' && b.gradingGroup === 'BEEF_INDIGENOUS') {
       b.gradingGroup = 'BORAN';
-      b.purpose = 'unknown';
     } else if (b.id === 'b-sw' && b.gradingGroup === 'BEEF_INDIGENOUS') {
       b.gradingGroup = 'SAHIWAL';
-      b.purpose = 'unknown';
+    }
+
+    const official = catalogById.get(b.id);
+    if (official && b.purpose === 'unknown') {
+      b.purpose = official.purpose;
+      b.description = official.description;
+    } else if (official && (b.id === 'b-hf' || b.id === 'b-jr') && !b.description.startsWith('Official ')) {
+      b.description = official.description;
     }
   }
-  // Ensure Friesian & Jersey exact sample class rules exist and legacy matrix rows are inactive
+  // Ensure official KSB/KLBA grading-up class rules exist for every breed group
   for (const r of loaded.classRules) {
     if (r.active === undefined) {
-      r.active = r.breedGroup === 'FRIESIAN' || r.breedGroup === 'JERSEY';
+      r.active = true;
     }
   }
-  const hasHfRules = loaded.classRules.some((r) => r.breedGroup === 'FRIESIAN');
-  if (!hasHfRules) {
-    const sampleRules = buildDefaultClassRules(new Date().toISOString());
-    for (const sr of sampleRules) {
-      if (!loaded.classRules.some((r) => r.id === sr.id)) {
-        loaded.classRules.push(sr);
-      }
+  const existingRuleGroups = new Set(loaded.classRules.map((r) => `${r.breedGroup}:${r.damClass}:${r.sireClass}`));
+  const defaultRules = buildDefaultClassRules(new Date().toISOString());
+  for (const sr of defaultRules) {
+    const key = `${sr.breedGroup}:${sr.damClass}:${sr.sireClass}`;
+    if (!existingRuleGroups.has(key) && !loaded.classRules.some((r) => r.id === sr.id)) {
+      loaded.classRules.push(sr);
+      existingRuleGroups.add(key);
     }
   }
   const userById: Record<string, string> = {};

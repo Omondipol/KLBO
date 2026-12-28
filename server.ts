@@ -13,6 +13,16 @@ import {
 } from './server/store';
 import { hashPassword, verifyPassword, type StoredUser } from './server/seed';
 import {
+  canItAdminAccessUser,
+  cancelFarmerDeletionRequest,
+  completeAccountDeletion,
+  filterUsersForViewer,
+  isEmployeeRole,
+  listAccountDeletionRequests,
+  processDueAccountDeletions,
+  submitFarmerAccountDeletionRequest,
+} from './server/accountDeletion';
+import {
   KENYA_COUNTIES,
   SPECIES_OPTIONS,
   canAddAnimalToFarm,
@@ -24,6 +34,97 @@ import {
   validateFarmCoordinates,
 } from './server/onboarding';
 import { getReceiptPdfPath, saveReceiptPdf } from './server/receiptPdf';
+import {
+  addDaysIso,
+  buildCsvDocument,
+  buildDailyPaymentsReport,
+  buildUnpaidReport,
+  confirmBankSlipPayment,
+  createPriceItem,
+  createUpgradeInvoiceIfDue,
+  ensureAccountsConfig,
+  isAccountsAuditEntry,
+  issueCreditNote,
+  overrideCertificateRelease,
+  recordInvoicePayment,
+  resolveActiveFee,
+  reversePaymentWithLock,
+  updatePriceWithHistory,
+} from './server/accounts';
+import {
+  generateAccountsReportPdfBuffer,
+  getInvoicePdfPath,
+  saveInvoicePdf,
+} from './server/accountsPdf';
+import {
+  buildPublicVerifyUrl,
+  editCertificateWithVersioning,
+  formatFarmerAddress,
+  formatFarmerAddressLines,
+  formatLetterDate,
+  isFarmerCertificateReleased,
+  issueLactationCertificate,
+  logCertificateAccess,
+  resolvePublicCertificateVerification,
+  transferAnimals,
+} from './server/certificates';
+import {
+  generateAnimalDetailsSheetPdfBuffer,
+  generateFarmDetailsSheetPdfBuffer,
+  generateLactationCertPdfBuffer,
+  generateRegistrationCertPdfBuffer,
+  generateTransferLetterPdfBuffer,
+  getCertificateFilePath,
+  saveLactationCertPdf,
+  saveRegistrationCertPdf,
+  saveTransferLetterPdf,
+} from './server/certificatesPdf';
+import {
+  canUserSeeNotification,
+  checkAnimalMilkEligibility,
+  createMilkEntryWithRules,
+  editMilkEntryWithReason,
+  endLactationRecord,
+  farmHasDairyAnimals,
+  isDairyBreed,
+  matchesRegion,
+  openLactationRecord,
+  recordLabTestDayBatch,
+  userHasSpecialization,
+} from './server/milkRecording';
+import {
+  buildFarmAnimalsCsv,
+  buildPedigreeAndPerformance,
+  computeAnalytics,
+  computeBreedTotals,
+  queryAlertCentre,
+  queryAnimalsServerSide,
+  queryFarmsServerSide,
+} from './server/staffTools';
+import {
+  buildPrebuiltReport,
+  buildWorkerProfile,
+  computeCeoDashboard,
+  computeWorkerPerformance,
+  ensureNotificationRules,
+  pushCeoAlert,
+  recordChangeReview,
+  reportToCsv,
+  reportToPdfBuffer,
+  rollbackChangeReview,
+  type PrebuiltReportKey,
+} from './server/adminExecutive';
+import {
+  buildFarmerHomeSummary,
+  canFarmerEditAnimalField,
+  generateLearnPagePdfBuffer,
+  getRichLearnPages,
+} from './server/farmerExperience';
+import {
+  nextRegistrationBatchId,
+  payFarmerBatch,
+  queuePaidInvoiceEmail,
+} from './server/batchPayments';
 import {
   LOCKOUT_DURATION_MS,
   LOCKOUT_MAX_ATTEMPTS,
@@ -50,15 +151,30 @@ import {
   type SessionPolicyRecord,
 } from './server/authSecurity';
 import {
+  VERIFICATION_PHOTOS_DIR,
+  buildLineageChecklist,
+  determineVerificationRoute,
+  ensureVerificationConfig,
+  findRegionalInspectors,
+  issueVerificationNumbers,
+  saveInspectorPhoto,
+  type IncomingInspectorPhoto,
+} from './server/verification';
+import {
+  MAX_INSPECTOR_PHOTOS,
+  MIN_INSPECTOR_PHOTOS,
   calculateAnimalClass,
   calculateUpgradeFee,
+  formatAnnualKNumber,
   formatAppRef,
   formatCertificateNumber,
   formatCreditNoteNumber,
+  formatHerdBookNumber,
   formatInvoiceNumber,
   formatKNumber,
   formatReceiptNumber,
   formatRegNumber,
+  validateInspectorPhotoCount,
   validateUpgrade,
 } from './src/domain/classRules';
 import {
@@ -237,6 +353,10 @@ function isCertificateUnlockedForFarmer(certificate: Certificate): boolean {
   const db = readDb();
   if (certificate.status === 'revoked') return false;
   if (certificate.type === 'lactation') return true;
+  const animal = db.animals.find((a) => a.id === certificate.animalId);
+  if (animal && typeof animal.certificateReleased === 'boolean') {
+    return animal.certificateReleased;
+  }
   const animalInvoices = db.invoices.filter(
     (inv) =>
       inv.animalId === certificate.animalId &&
@@ -337,26 +457,18 @@ function create2FAChallenge(
 
 app.get('/api/public/verify-cert/:certNumber', (req, res) => {
   const db = readDb();
-  const cert = db.certificates.find(
-    (c) => c.certNumber.toLowerCase() === String(req.params.certNumber).toLowerCase()
+  const requestedVersion =
+    req.query.v !== undefined && req.query.v !== '' ? Number(req.query.v) : null;
+  const result = resolvePublicCertificateVerification(
+    db,
+    String(req.params.certNumber),
+    Number.isFinite(requestedVersion) ? requestedVersion : null
   );
-  if (!cert) {
+  if (!result) {
     res.status(404).json({ valid: false, error: 'Certificate number not found in KLBA registry.' });
     return;
   }
-  res.json({
-    valid: cert.status === 'active',
-    certNumber: cert.certNumber,
-    type: cert.type,
-    status: cert.status,
-    version: cert.version,
-    kNumber: cert.snapshotKNumber,
-    regNumber: cert.snapshotRegNumber,
-    animalName: cert.snapshotAnimalName,
-    breed: cert.snapshotBreedName,
-    animalClass: cert.snapshotClass,
-    issuedAt: cert.issuedAt,
-  });
+  res.json(result);
 });
 
 app.post('/api/auth/login', async (req, res) => {
@@ -627,18 +739,31 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     return;
   }
 
-  let previewResetToken: string | undefined;
+  let previewResetCode: string | undefined;
+  let staffBlocked = false;
   await withDbLock((draft) => {
     const user = draft.users.find((u) => u.email.toLowerCase() === email);
     if (!user) return;
-    const rawToken = crypto.randomBytes(24).toString('hex');
-    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    if (user.role !== 'farmer') {
+      staffBlocked = true;
+      return;
+    }
+
+    // Invalidate any previous unused reset codes for this farmer
+    for (const r of draft.passwordResetTokens) {
+      if (r.userId === user.id && !r.used) r.used = true;
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
     const nowIso = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+    const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
     draft.passwordResetTokens.unshift({
       id: makeId('rst'),
       userId: user.id,
-      tokenHash,
+      tokenHash: codeHash,
+      codeHash,
+      channel: 'code',
       expiresAt,
       used: false,
       createdAt: nowIso,
@@ -647,34 +772,52 @@ app.post('/api/auth/forgot-password', async (req, res) => {
       id: makeId('msg'),
       channel: 'email',
       to: user.email,
-      subject: 'Reset your KLBA Stud Book password',
-      body: `Use this one-time link token within 30 minutes to reset your password: ${rawToken}`,
+      subject: 'Your KLBA password reset code',
+      body: `Hello ${user.name},\n\nYour 6-digit password reset code is: ${code}\n\nThis code expires in 15 minutes. If you did not request a password reset, you can ignore this email.\n\nKenya Livestock Breeders Association`,
       status: 'sent',
       createdAt: nowIso,
       sentAt: nowIso,
     });
     appendAudit(draft, user, 'PASSWORD_RESET_REQUESTED', 'users', user.id, null, {
       email: user.email,
+      channel: 'email_code',
       expiresAt,
     });
     if (ALLOW_DEMO_LOGIN) {
-      previewResetToken = rawToken;
+      previewResetCode = code;
     }
   });
 
-  // Always return a non-enumerating success message
+  if (staffBlocked) {
+    res.status(403).json({
+      error:
+        'Staff and employee passwords can only be reset by the IT Admin. Please contact your IT Admin to receive a new password.',
+      staffOnlyReset: true,
+    });
+    return;
+  }
+
   res.json({
     ok: true,
-    message: 'If an account matches that email address, a password reset link has been sent.',
-    previewResetToken,
+    channel: 'code',
+    message:
+      'If a farmer account matches that email address, a 6-digit password reset code has been sent to your email.',
+    previewResetCode,
   });
 });
 
 app.post('/api/auth/reset-password', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const rawCode = String(req.body?.code || '').trim();
   const rawToken = String(req.body?.token || '').trim();
   const newPassword = String(req.body?.newPassword || '');
-  if (!rawToken) {
-    res.status(400).json({ error: 'Reset token is required.' });
+
+  if (!rawCode && !rawToken) {
+    res.status(400).json({ error: 'Enter the 6-digit reset code sent to your email.' });
+    return;
+  }
+  if (rawCode && (!email || !/^\d{6}$/.test(rawCode))) {
+    res.status(400).json({ error: 'Enter your email address and the 6-digit reset code.' });
     return;
   }
   if (newPassword.length < 8) {
@@ -682,16 +825,43 @@ app.post('/api/auth/reset-password', async (req, res) => {
     return;
   }
 
-  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   try {
     const out = await withDbLock((draft) => {
-      const record = draft.passwordResetTokens.find(
-        (r) => !r.used && safeEqualCode(r.tokenHash, tokenHash)
-      );
-      if (!record || new Date(record.expiresAt).getTime() < Date.now()) {
-        throw new Error('This password reset link is invalid or has expired.');
+      let record;
+      let user: StoredUser | undefined;
+
+      if (rawCode) {
+        user = draft.users.find((u) => u.email.toLowerCase() === email);
+        if (!user) {
+          throw new Error('This reset code is invalid or has expired.');
+        }
+        if (user.role !== 'farmer') {
+          const err = new Error(
+            'Staff and employee passwords can only be reset by the IT Admin.'
+          ) as Error & { status?: number };
+          err.status = 403;
+          throw err;
+        }
+        const codeHash = crypto.createHash('sha256').update(rawCode).digest('hex');
+        record = draft.passwordResetTokens.find(
+          (r) =>
+            !r.used &&
+            r.userId === user!.id &&
+            safeEqualCode(r.codeHash ?? r.tokenHash, codeHash)
+        );
+      } else {
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        record = draft.passwordResetTokens.find(
+          (r) => !r.used && safeEqualCode(r.tokenHash, tokenHash)
+        );
+        if (record) {
+          user = draft.users.find((u) => u.id === record!.userId);
+        }
       }
-      const user = draft.users.find((u) => u.id === record.userId);
+
+      if (!record || new Date(record.expiresAt).getTime() < Date.now()) {
+        throw new Error('This password reset code is invalid or has expired.');
+      }
       if (!user) throw new Error('Account not found.');
 
       record.used = true;
@@ -701,13 +871,19 @@ app.post('/api/auth/reset-password', async (req, res) => {
       revokeAllUserSessions(user.id);
       appendAudit(draft, user, 'PASSWORD_RESET_COMPLETED', 'users', user.id, null, {
         resetAt: new Date().toISOString(),
+        channel: rawCode ? 'email_code' : 'token',
         sessionsRevoked: true,
       });
       return { email: user.email };
     });
-    res.json({ ok: true, email: out.email, message: 'Password updated. You can now sign in with your new password.' });
+    res.json({
+      ok: true,
+      email: out.email,
+      message: 'Password updated. You can now sign in with your new password.',
+    });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Password reset failed.' });
+    const status = (err as { status?: number })?.status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Password reset failed.' });
   }
 });
 
@@ -912,6 +1088,34 @@ app.post('/api/auth/register-farmer', async (req, res) => {
           emailedAt: nowIso,
         };
         draft.invoices.push(inv);
+      }
+
+      draft.notifications.unshift({
+        id: makeId('n'),
+        recipientRole: 'staff',
+        recipientSpecialization: 'recording_officer',
+        title: isBusiness
+          ? `New business account: ${farmer.fullName}`
+          : `New farmer registered: ${farmer.fullName}`,
+        message: `${farmer.fullName} (${resolvedAccountType}) · ${farmer.county} County`,
+        entityType: 'farmer',
+        entityId: farmerId,
+        readBy: [],
+        createdAt: nowIso,
+      });
+
+      if (farmId) {
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'staff',
+          recipientSpecialization: 'recording_officer',
+          title: `New farm submitted: ${String(farmName).trim()}`,
+          message: `${String(farmName).trim()} (${farmer.county} County) · Owner: ${farmer.fullName}`,
+          entityType: 'farm',
+          entityId: farmId,
+          readBy: [],
+          createdAt: nowIso,
+        });
       }
 
       appendAudit(draft, newUser, 'FARMER_REGISTERED', 'farmers', farmerId, null, {
@@ -1353,6 +1557,18 @@ app.post('/api/farms', requireAuth, async (req: AuthedRequest, res) => {
       };
       draft.invoices.push(inv);
 
+      draft.notifications.unshift({
+        id: makeId('n'),
+        recipientRole: 'staff',
+        recipientSpecialization: 'recording_officer',
+        title: `New farm submitted: ${farm.name}`,
+        message: `${farm.name} (${farm.county}, ${farm.subCounty}) · Submitted by ${farmer.fullName}`,
+        entityType: 'farm',
+        entityId: farmId,
+        readBy: [],
+        createdAt: nowIso,
+      });
+
       appendAudit(draft, user, 'FARM_CREATED', 'farms', farmId, null, {
         name: farm.name,
         county: farm.county,
@@ -1578,9 +1794,38 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
       ...ch,
       changedByName: ch.changedByName ?? db.users.find((u) => u.id === ch.changedBy)?.name ?? ch.changedBy,
     }));
-  const activeCertificate = db.certificates.find(
-    (c) => c.animalId === animal.id && c.type === 'registration' && c.status === 'active'
-  ) ?? null;
+  const rawActiveRegCert =
+    db.certificates.find(
+      (c) => c.animalId === animal.id && c.type === 'registration' && c.status === 'active'
+    ) ?? null;
+  const certificateLockedForFarmer = Boolean(
+    user.role === 'farmer' &&
+      animal.status === 'verified' &&
+      rawActiveRegCert &&
+      !isFarmerCertificateReleased(db, rawActiveRegCert)
+  );
+  const activeCertificate =
+    user.role === 'farmer' && rawActiveRegCert && !isFarmerCertificateReleased(db, rawActiveRegCert)
+      ? null
+      : rawActiveRegCert;
+  const allAnimalCerts = db.certificates.filter((c) => c.animalId === animal.id);
+  const certificates =
+    user.role === 'farmer'
+      ? allAnimalCerts.filter((c) => c.status === 'active' && isFarmerCertificateReleased(db, c))
+      : allAnimalCerts;
+  const certIds = new Set(allAnimalCerts.map((c) => c.id));
+  const certificateLogs =
+    user.role === 'farmer'
+      ? []
+      : db.certificateLogs.filter((l) => certIds.has(l.certificateId));
+  const animalLactations = db.lactations
+    .filter((l) => l.animalId === animal.id)
+    .sort((a, b) => b.lactationNumber - a.lactationNumber);
+  const animalMilkEntries = db.milkEntries
+    .filter((m) => m.animalId === animal.id)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const milkEligibility = checkAnimalMilkEligibility(db, animal);
+  const perf = buildPedigreeAndPerformance(db, animal.id);
   res.json({
     animal,
     breed,
@@ -1589,6 +1834,17 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
     sire: summarizeParent(animal.sireId),
     classHistory,
     activeCertificate,
+    certificateLockedForFarmer,
+    certificates,
+    certificateLogs,
+    lactations: animalLactations,
+    milkEntries: animalMilkEntries,
+    isDairy: isDairyBreed(breed),
+    milkEligible: milkEligibility.eligible,
+    milkIneligibleReasons: milkEligibility.reasons,
+    pedigree: perf?.pedigree ?? null,
+    offspring: perf?.offspring ?? [],
+    performanceSeries: perf?.performanceSeries ?? [],
   });
 });
 
@@ -1610,6 +1866,22 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
           (err as Error & { status?: number }).status = 403;
           throw err;
         }
+        const editCheck = canFarmerEditAnimalField(a, req.body as Record<string, unknown>);
+        if (!editCheck.ok) {
+          const err = new Error(editCheck.error || 'This animal field cannot be edited by farmers.');
+          (err as Error & { status?: number }).status = 403;
+          throw err;
+        }
+      }
+      if (
+        (req.body?.kNumber !== undefined && req.body.kNumber !== a.kNumber) ||
+        (req.body?.regNumber !== undefined && req.body.regNumber !== a.regNumber)
+      ) {
+        const err = new Error(
+          'K numbers and herd book numbers are system-assigned and cannot be edited. Submit a Correction request instead.'
+        );
+        (err as Error & { status?: number }).status = 403;
+        throw err;
       }
       const oldValue = { name: a.name, earTag: a.earTag, animalClass: a.animalClass };
       if (typeof req.body?.name === 'string' && req.body.name.trim()) a.name = req.body.name.trim();
@@ -1686,6 +1958,19 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
   }
 });
 
+app.delete('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  if (user.role === 'farmer') {
+    res.status(403).json({
+      error: 'Farmers cannot delete registered animals. Use Request removal to send a request to staff.',
+    });
+    return;
+  }
+  res.status(403).json({
+    error: 'Registered Stud Book records cannot be permanently deleted. Contact the CEO to archive or correct a record.',
+  });
+});
+
 // -----------------------------------------------------------------------------
 // BOOTSTRAP / DASHBOARD (STRICT ROLE & FARM ISOLATION)
 // -----------------------------------------------------------------------------
@@ -1744,39 +2029,43 @@ app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
     farmerUnlocked: isCertificateUnlockedForFarmer(c),
   }));
 
+  const canViewAllAccounts =
+    user.role === 'accountant' || user.role === 'ceo' || user.role === 'it_admin';
+
   const invoices = isFarmer
     ? db.invoices.filter((i) => ownedFarmIds.includes(i.farmId))
-    : db.invoices;
+    : canViewAllAccounts
+    ? db.invoices
+    : [];
 
   const payments = isFarmer
     ? db.payments.filter((p) => ownedFarmIds.includes(p.farmId))
-    : db.payments;
+    : canViewAllAccounts
+    ? db.payments
+    : [];
 
   const receipts = isFarmer
     ? db.receipts.filter((r) => ownedFarmIds.includes(r.farmId))
-    : db.receipts;
+    : canViewAllAccounts
+    ? db.receipts
+    : [];
 
   const creditNotes = isFarmer
     ? db.creditNotes.filter((cn) => ownedFarmIds.includes(cn.farmId))
-    : db.creditNotes;
+    : canViewAllAccounts
+    ? db.creditNotes
+    : [];
 
-  const notifications = db.notifications.filter((n) => {
-    if (n.recipientUserId && n.recipientUserId === user.id) return true;
-    if (n.recipientRole === user.role) {
-      if (user.role === 'staff' && n.recipientSpecialization) {
-        return n.recipientSpecialization === user.specialization;
-      }
-      return true;
-    }
-    return false;
-  });
+  const notifications = db.notifications.filter((n) => canUserSeeNotification(n, user));
+  const hasDairyAnimals = isFarmer ? farmHasDairyAnimals(db, ownedFarmIds) : true;
 
   res.json({
     user: sanitizeUser(user),
+    hasDairyAnimals,
     breeds: db.breeds,
     classRules: db.classRules,
     learnPages: db.learnPages,
-    feeSchedule: db.feeSchedule,
+    feeSchedule: canViewAllAccounts ? db.feeSchedule : [],
     settings: db.settings,
     farms,
     farmers,
@@ -1785,6 +2074,7 @@ app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
     verifications,
     lactations,
     milkEntries,
+    labTestDays: db.labTestDays ?? [],
     certificates,
     certificateLogs: isFarmer ? [] : db.certificateLogs,
     invoices,
@@ -1796,7 +2086,7 @@ app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
       ? db.classHistory.filter((h) => animals.some((a) => a.id === h.animalId))
       : db.classHistory,
     numberCounters: isFarmer ? undefined : db.numberCounters,
-    users: isPrivileged ? db.users.map(sanitizeUser) : [],
+    users: isPrivileged ? filterUsersForViewer(db.users, user.role) : [],
     auditLog: isPrivileged ? db.auditLog : [],
     changeReviews: isPrivileged ? db.changeReviews : [],
     outboundMessages: isPrivileged || isAccounts ? db.outboundMessages : [],
@@ -1990,8 +2280,8 @@ app.post('/api/farms/:id/pay-fee', requireAuth, async (req: AuthedRequest, res) 
           recipientRole: 'staff',
           recipientSpecialization: 'recording_officer',
           recipientUserId: officer.id,
-          title: 'Paid farm registration ready for verification',
-          message: `${farm.name} (${farm.county}, ${regionName}) — KES ${inv.totalKes.toLocaleString()} paid (${reference}).`,
+          title: 'Payment confirmed — farm ready for verification',
+          message: `${farm.name} (${farm.county}, ${regionName}) — payment confirmed. Please continue with farm verification.`,
           entityType: 'farm',
           entityId: farmId,
           readBy: [],
@@ -2002,7 +2292,7 @@ app.post('/api/farms/:id/pay-fee', requireAuth, async (req: AuthedRequest, res) 
           channel: 'email',
           to: officer.email,
           subject: `Verification Needed: ${farm.name} (${farm.county})`,
-          body: `${farmer.fullName} has paid the registration fee (KES ${inv.totalKes.toLocaleString()}, Ref: ${reference}) for ${farm.name} in ${farm.county}. Please review and verify in Farm Verifications.`,
+          body: `Payment for ${farm.name} (${farm.county}) has been confirmed. Please review and continue processing in Farm Verifications.`,
           status: 'sent',
           createdAt: nowIso,
           sentAt: nowIso,
@@ -2057,6 +2347,10 @@ app.post('/api/farms/:id/pay-fee', requireAuth, async (req: AuthedRequest, res) 
 
 app.get('/api/receipts/:id/pdf', requireAuth, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
+  if (user.role === 'staff') {
+    res.status(403).json({ error: 'Accounts and receipts are not accessible to staff.' });
+    return;
+  }
   const db = readDb();
   const receipt = db.receipts.find((r) => r.id === req.params.id || r.receiptNumber === req.params.id);
   if (!receipt) {
@@ -2386,6 +2680,7 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
     notes,
     saveAs,
     clientSubmissionId,
+    registrationBatchId,
   } = req.body ?? {};
 
   const isDraft = saveAs === 'draft';
@@ -2442,11 +2737,16 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
 
       const calc = calculateAnimalClass({ breed, dam, sire, rules: draft.classRules });
 
-      // Automatic route determination: new farm (no verified animals) -> inspector, continuing -> office
-      const verifiedAnimalsOnFarm = draft.animals.filter(
-        (a) => a.farmId === farm.id && a.status === 'verified'
-      ).length;
-      const route: 'inspector' | 'office' = verifiedAnimalsOnFarm === 0 ? 'inspector' : 'office';
+      // Automatic route determination (server-authoritative; farmer cannot choose)
+      const route = determineVerificationRoute(farm.id, draft.animals);
+      const regionalInspector =
+        route === 'inspector' ? findRegionalInspectors(draft.users, farm.county)[0] : undefined;
+      const defaultAssignedId =
+        route === 'inspector'
+          ? regionalInspector?.id ?? 'u-staff-insp'
+          : 'u-staff-rec';
+      const defaultAssignedName =
+        draft.users.find((u) => u.id === defaultAssignedId)?.name;
 
       const nowIso = new Date().toISOString();
       const animalId = makeId('a');
@@ -2454,6 +2754,17 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
       if (!isDraft) {
         draft.numberCounters.appRefSeq = (draft.numberCounters.appRefSeq ?? 122) + 1;
         tempRef = formatAppRef(draft.numberCounters.appRefSeq);
+      }
+
+      let resolvedBatchId: string;
+      if (typeof registrationBatchId === 'string' && registrationBatchId.trim()) {
+        const candidateBatch = registrationBatchId.trim();
+        const existingSameFarmBatch = draft.animals.some(
+          (a) => a.farmId === farm.id && a.registrationBatchId === candidateBatch
+        );
+        resolvedBatchId = existingSameFarmBatch ? candidateBatch : nextRegistrationBatchId(draft, nowIso);
+      } else {
+        resolvedBatchId = nextRegistrationBatchId(draft, nowIso);
       }
 
       const animal = {
@@ -2479,6 +2790,7 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
         status: isDraft ? ('draft' as const) : ('pending_verification' as const),
         verificationRoute: route,
         firstPaymentAmount: 0,
+        registrationBatchId: resolvedBatchId,
         createdAt: nowIso,
       };
       draft.animals.unshift(animal);
@@ -2491,10 +2803,13 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
           farmId: farm.id,
           route,
           status: 'pending' as const,
-          assignedStaffId: route === 'inspector' ? 'u-staff-insp' : 'u-staff-rec',
+          assignedStaffId: defaultAssignedId,
+          assignedStaffName: defaultAssignedName,
+          visitDate: route === 'inspector' ? nowIso.slice(0, 10) : undefined,
           requestedBy: user.id,
           requestedAt: nowIso,
           photos: [],
+          structuredPhotos: [],
           notes:
             calc.flaggedForStaff && calc.flagReason
               ? calc.flagReason
@@ -2504,19 +2819,36 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
         };
         draft.verificationRequests.unshift(vr);
 
+        // Always notify recording staff on every new animal submission
         draft.notifications.unshift({
           id: makeId('n'),
           recipientRole: 'staff',
-          recipientSpecialization: route === 'inspector' ? 'inspector' : 'recording_officer',
+          recipientSpecialization: 'recording_officer',
           title: calc.flaggedForStaff
             ? `Rule check needed: ${animal.name} (${tempRef})`
-            : `New ${breed.name} registration (${tempRef})`,
-          message: `${animal.name} (${animal.earTag}) · Class ${calc.animalClass} · ${farm.name}`,
+            : `New ${breed.name} submission (${tempRef})`,
+          message: `${animal.name} (${animal.earTag}) · Class ${calc.animalClass} · ${farm.name} · Route: ${route === 'inspector' ? 'Inspector' : 'Office'}`,
           entityType: 'verification',
           entityId: vr.id,
           readBy: [],
           createdAt: nowIso,
         });
+
+        // Also notify field inspector if routed to inspection
+        if (route === 'inspector') {
+          draft.notifications.unshift({
+            id: makeId('n'),
+            recipientRole: 'staff',
+            recipientSpecialization: 'inspector',
+            recipientUserId: regionalInspector?.id,
+            title: `Field visit assigned: ${farm.name}`,
+            message: `${animal.name} (${animal.earTag}) · ${farm.county} County (${tempRef})`,
+            entityType: 'verification',
+            entityId: vr.id,
+            readBy: [],
+            createdAt: nowIso,
+          });
+        }
       }
 
       if (clientSubmissionId) draft.processedSubmissionIds.push(String(clientSubmissionId));
@@ -2535,6 +2867,198 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
     res.status(201).json(result);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to register animal.' });
+  }
+});
+
+// Batch animal registration: registers 1+ animals at the same time under one shared registrationBatchId
+app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const { farmId, animals: items, saveAs } = req.body ?? {};
+  const isDraft = saveAs === 'draft';
+
+  if (!Array.isArray(items) || items.length === 0) {
+    res.status(400).json({ error: 'Include at least one animal in the batch.' });
+    return;
+  }
+  if (items.length > 50) {
+    res.status(400).json({ error: 'Maximum 50 animals per registration batch.' });
+    return;
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] ?? {};
+    if (!it.name?.trim() || !it.earTag?.trim() || !it.breedId || !it.sex || !it.birthDate) {
+      res.status(400).json({
+        error: `Animal #${i + 1}: name, ear tag, breed, sex, and birth date are required.`,
+      });
+      return;
+    }
+    if (it.sex !== 'female' && it.sex !== 'male') {
+      res.status(400).json({ error: `Animal #${i + 1}: sex must be female or male.` });
+      return;
+    }
+    if (it.birthWeightKg !== undefined && it.birthWeightKg !== null && it.birthWeightKg !== '') {
+      const w = Number(it.birthWeightKg);
+      if (!Number.isFinite(w) || w <= 0 || w > 120) {
+        res.status(400).json({ error: `Animal #${i + 1}: birth weight must be between 0.1 and 120 kg.` });
+        return;
+      }
+    }
+  }
+
+  try {
+    const result = await withDbLock((draft) => {
+      const targetFarmId = String(farmId || (user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id)[0] : ''));
+      const farm = draft.farms.find((f) => f.id === targetFarmId);
+      if (!farm) throw new Error('Farm not found.');
+      if (user.role === 'farmer') {
+        const owned = getFarmerOwnedFarmIds(user.id);
+        if (!owned.includes(farm.id)) throw new Error('Access denied for this farm.');
+      }
+      if (!canAddAnimalToFarm(farm.status, farm.verified)) {
+        throw new Error('Animals can only be added once the farm is verified.');
+      }
+
+      const nowIso = new Date().toISOString();
+      const batchId = nextRegistrationBatchId(draft, nowIso);
+      const route = determineVerificationRoute(farm.id, draft.animals);
+      const regionalInspector =
+        route === 'inspector' ? findRegionalInspectors(draft.users, farm.county)[0] : undefined;
+      const defaultAssignedId =
+        route === 'inspector'
+          ? regionalInspector?.id ?? 'u-staff-insp'
+          : 'u-staff-rec';
+      const defaultAssignedName = draft.users.find((u) => u.id === defaultAssignedId)?.name;
+
+      const createdAnimals = [];
+      const createdVrs = [];
+      const seenTags = new Set<string>();
+
+      for (const it of items) {
+        const upperTag = String(it.earTag).trim().toUpperCase();
+        if (seenTags.has(upperTag)) {
+          throw new Error(`Duplicate ear tag "${upperTag}" in the same batch.`);
+        }
+        seenTags.add(upperTag);
+
+        const breed = draft.breeds.find((b) => b.id === it.breedId);
+        if (!breed) throw new Error(`Breed not found for "${it.name}".`);
+
+        const dam = it.damId
+          ? draft.animals.find((a) => a.id === it.damId && a.status === 'verified' && a.kNumber) ?? null
+          : null;
+        const sire = it.sireId
+          ? draft.animals.find((a) => a.id === it.sireId && a.status === 'verified' && a.kNumber) ?? null
+          : null;
+        if (it.damId && !dam) throw new Error(`Selected dam for "${it.name}" is not a verified animal.`);
+        if (it.sireId && !sire) throw new Error(`Selected sire for "${it.name}" is not a verified animal.`);
+
+        const calc = calculateAnimalClass({ breed, dam, sire, rules: draft.classRules });
+        const animalId = makeId('a');
+        let tempRef = '';
+        if (!isDraft) {
+          draft.numberCounters.appRefSeq = (draft.numberCounters.appRefSeq ?? 122) + 1;
+          tempRef = formatAppRef(draft.numberCounters.appRefSeq);
+        }
+
+        const wRaw = it.birthWeightKg;
+        const parsedWeight =
+          wRaw !== undefined && wRaw !== null && wRaw !== '' ? Number(wRaw) : null;
+
+        const animal = {
+          id: animalId,
+          tempRef,
+          kNumber: null,
+          regNumber: null,
+          farmId: farm.id,
+          name: String(it.name).trim(),
+          earTag: upperTag,
+          breedId: breed.id,
+          sex: it.sex as 'female' | 'male',
+          birthDate: String(it.birthDate),
+          damId: dam?.id ?? null,
+          sireId: sire?.id ?? null,
+          birthWeightKg: parsedWeight,
+          colourMarkings: typeof it.colourMarkings === 'string' ? it.colourMarkings.trim() : '',
+          notes: typeof it.notes === 'string' ? it.notes.trim() : '',
+          animalClass: calc.animalClass,
+          ruleVersionUsed: calc.ruleVersion,
+          flaggedForStaff: calc.flaggedForStaff,
+          flagReason: calc.flagReason,
+          status: isDraft ? ('draft' as const) : ('pending_verification' as const),
+          verificationRoute: route,
+          firstPaymentAmount: 0,
+          registrationBatchId: batchId,
+          createdAt: nowIso,
+        };
+        draft.animals.unshift(animal);
+        createdAnimals.push(animal);
+
+        if (!isDraft) {
+          const vr = {
+            id: makeId('vr'),
+            animalId,
+            farmId: farm.id,
+            route,
+            status: 'pending' as const,
+            assignedStaffId: defaultAssignedId,
+            assignedStaffName: defaultAssignedName,
+            visitDate: route === 'inspector' ? nowIso.slice(0, 10) : undefined,
+            requestedBy: user.id,
+            requestedAt: nowIso,
+            photos: [],
+            structuredPhotos: [],
+            notes: `Batch ${batchId} (${items.length} animals) — ${
+              route === 'inspector'
+                ? 'Field inspection with GPS and photos required.'
+                : 'Office desk check against lineage records.'
+            }`,
+          };
+          draft.verificationRequests.unshift(vr);
+          createdVrs.push(vr);
+        }
+      }
+
+      if (!isDraft && createdVrs.length > 0) {
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'staff',
+          recipientSpecialization: 'recording_officer',
+          title: `Batch submission: ${createdAnimals.length} animals (${batchId})`,
+          message: `${farm.name} submitted ${createdAnimals.length} animals together for ${route === 'inspector' ? 'inspector visit' : 'office review'}.`,
+          entityType: 'verification',
+          entityId: createdVrs[0].id,
+          readBy: [],
+          createdAt: nowIso,
+        });
+      }
+
+      appendAudit(
+        draft,
+        user,
+        isDraft ? 'ANIMAL_BATCH_DRAFT_SAVED' : 'ANIMAL_BATCH_SUBMITTED',
+        'animals',
+        batchId,
+        null,
+        {
+          registrationBatchId: batchId,
+          farmId: farm.id,
+          animalCount: createdAnimals.length,
+          animalIds: createdAnimals.map((a) => a.id),
+          route,
+        }
+      );
+
+      return {
+        registrationBatchId: batchId,
+        animals: createdAnimals,
+        verificationRequests: createdVrs,
+      };
+    });
+
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Batch registration failed.' });
   }
 });
 
@@ -2561,10 +3085,15 @@ app.post('/api/animals/:id/submit', requireAuth, async (req: AuthedRequest, res)
       const sire = animal.sireId ? draft.animals.find((a) => a.id === animal.sireId && a.status === 'verified') ?? null : null;
       const calc = calculateAnimalClass({ breed, dam, sire, rules: draft.classRules });
 
-      const verifiedAnimalsOnFarm = draft.animals.filter(
-        (a) => a.farmId === farm.id && a.status === 'verified'
-      ).length;
-      const route: 'inspector' | 'office' = verifiedAnimalsOnFarm === 0 ? 'inspector' : 'office';
+      const route = determineVerificationRoute(farm.id, draft.animals);
+      const regionalInspector =
+        route === 'inspector' ? findRegionalInspectors(draft.users, farm.county)[0] : undefined;
+      const defaultAssignedId =
+        route === 'inspector'
+          ? regionalInspector?.id ?? 'u-staff-insp'
+          : 'u-staff-rec';
+      const defaultAssignedName =
+        draft.users.find((u) => u.id === defaultAssignedId)?.name;
 
       draft.numberCounters.appRefSeq = (draft.numberCounters.appRefSeq ?? 122) + 1;
       const tempRef = formatAppRef(draft.numberCounters.appRefSeq);
@@ -2586,10 +3115,13 @@ app.post('/api/animals/:id/submit', requireAuth, async (req: AuthedRequest, res)
         farmId: farm.id,
         route,
         status: 'pending' as const,
-        assignedStaffId: route === 'inspector' ? 'u-staff-insp' : 'u-staff-rec',
+        assignedStaffId: defaultAssignedId,
+        assignedStaffName: defaultAssignedName,
+        visitDate: route === 'inspector' ? nowIso.slice(0, 10) : undefined,
         requestedBy: user.id,
         requestedAt: nowIso,
         photos: [],
+        structuredPhotos: [],
         notes: calc.flaggedForStaff && calc.flagReason
           ? calc.flagReason
           : route === 'inspector'
@@ -2598,19 +3130,35 @@ app.post('/api/animals/:id/submit', requireAuth, async (req: AuthedRequest, res)
       };
       draft.verificationRequests.unshift(vr);
 
+      // Always notify recording staff
       draft.notifications.unshift({
         id: makeId('n'),
         recipientRole: 'staff',
-        recipientSpecialization: route === 'inspector' ? 'inspector' : 'recording_officer',
+        recipientSpecialization: 'recording_officer',
         title: calc.flaggedForStaff
           ? `Rule check needed: ${animal.name} (${tempRef})`
-          : `New ${breed.name} registration (${tempRef})`,
-        message: `${animal.name} (${animal.earTag}) · Class ${calc.animalClass} · ${farm.name}`,
+          : `New ${breed.name} submission (${tempRef})`,
+        message: `${animal.name} (${animal.earTag}) · Class ${calc.animalClass} · ${farm.name} · Route: ${route === 'inspector' ? 'Inspector' : 'Office'}`,
         entityType: 'verification',
         entityId: vr.id,
         readBy: [],
         createdAt: nowIso,
       });
+
+      if (route === 'inspector') {
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'staff',
+          recipientSpecialization: 'inspector',
+          recipientUserId: regionalInspector?.id,
+          title: `Field visit assigned: ${farm.name}`,
+          message: `${animal.name} (${animal.earTag}) · ${farm.county} County (${tempRef})`,
+          entityType: 'verification',
+          entityId: vr.id,
+          readBy: [],
+          createdAt: nowIso,
+        });
+      }
 
       appendAudit(draft, user, 'ANIMAL_SUBMITTED', 'animals', animal.id, { status: 'draft' }, {
         tempRef,
@@ -2699,6 +3247,17 @@ app.post('/api/animals/:id/upgrade', requireAuth, async (req: AuthedRequest, res
         });
       }
 
+      // Automatically issue upgrade invoice if (new class fee - first payment) > 0
+      const upgradeInvoice = createUpgradeInvoiceIfDue(draft, {
+        animal,
+        previousClass,
+        newClass: check.resultingClass,
+        breedGroup: breed.gradingGroup,
+        breedCode: breed.code,
+        actor: user,
+        nowIso,
+      });
+
       appendAudit(draft, user, 'ANIMAL_UPGRADED', 'animals', animal.id, { animalClass: previousClass }, {
         animalClass: check.resultingClass,
         kNumber: animal.kNumber,
@@ -2706,241 +3265,1282 @@ app.post('/api/animals/:id/upgrade', requireAuth, async (req: AuthedRequest, res
         damId: dam.id,
         sireId: sire.id,
         certificateNeedsNewVersion: true,
+        upgradeInvoiceNumber: upgradeInvoice?.invoiceNumber ?? null,
       });
 
-      return { animal, classHistoryEntry: historyEntry, certificateNeedsNewVersion: true };
+      const farm = draft.farms.find((f) => f.id === animal.farmId) ?? null;
+      const farmer = farm ? draft.farmers.find((fm) => fm.id === farm.farmerId) ?? null : null;
+      return {
+        animal,
+        classHistoryEntry: historyEntry,
+        certificateNeedsNewVersion: true,
+        upgradeInvoice,
+        farm,
+        farmer,
+      };
     });
-    res.json(out);
+
+    if (out.upgradeInvoice && out.farm && out.farmer) {
+      const postalLine = out.farmer.postalAddress
+        ? `P.O. Box ${out.farmer.postalAddress.poBox}, ${out.farmer.postalAddress.town} ${out.farmer.postalAddress.postalCode}`.trim()
+        : undefined;
+      await saveInvoicePdf({
+        invoiceNumber: out.upgradeInvoice.invoiceNumber,
+        status: out.upgradeInvoice.status,
+        issuedAt: out.upgradeInvoice.issuedAt,
+        dueDate: out.upgradeInvoice.dueDate,
+        farmerName: out.farmer.fullName,
+        farmerEmail: out.farmer.email,
+        postalAddress: postalLine,
+        farmName: out.farm.name,
+        herdNumber: out.farm.herdNumber ?? null,
+        county: out.farm.county,
+        lines: out.upgradeInvoice.lines,
+        totalKes: out.upgradeInvoice.totalKes,
+        paidKes: out.upgradeInvoice.paidKes,
+        creditedKes: out.upgradeInvoice.creditedKes,
+      }).catch(() => undefined);
+    }
+
+    res.json({
+      animal: out.animal,
+      classHistoryEntry: out.classHistoryEntry,
+      certificateNeedsNewVersion: out.certificateNeedsNewVersion,
+      upgradeInvoice: out.upgradeInvoice,
+    });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Upgrade failed.' });
   }
 });
 
 // -----------------------------------------------------------------------------
-// VERIFICATION QUEUE & ATOMIC K-NUMBER / REG-NUMBER ISSUANCE
+// VERIFICATION QUEUE, OFFICE REVIEW, INSPECTOR VISITS & ATOMIC NUMBERING
 // -----------------------------------------------------------------------------
 
-app.post('/api/verifications/:id/approve', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
-  const user = req.currentUser!;
-  const vrId = String(req.params.id);
-  const { gps, photos, notes } = req.body ?? {};
+function enrichVerificationItem(
+  db: ReturnType<typeof readDb>,
+  vr: ReturnType<typeof readDb>['verificationRequests'][number]
+) {
+  const animal = db.animals.find((a) => a.id === vr.animalId) ?? null;
+  const farm = db.farms.find((f) => f.id === vr.farmId) ?? null;
+  const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) ?? null : null;
+  const breed = animal ? db.breeds.find((b) => b.id === animal.breedId) ?? null : null;
+  const dam = animal?.damId ? db.animals.find((a) => a.id === animal.damId) ?? null : null;
+  const sire = animal?.sireId ? db.animals.find((a) => a.id === animal.sireId) ?? null : null;
+  const damBreed = dam ? db.breeds.find((b) => b.id === dam.breedId)?.name ?? dam.breedId : null;
+  const sireBreed = sire ? db.breeds.find((b) => b.id === sire.breedId)?.name ?? sire.breedId : null;
+  const assignedUser = vr.assignedStaffId
+    ? db.users.find((u) => u.id === vr.assignedStaffId) ?? null
+    : null;
+  const regionalInspectors = farm
+    ? findRegionalInspectors(db.users, farm.county).map((u) => ({
+        id: u.id,
+        name: u.name,
+        region: u.region,
+      }))
+    : [];
 
-  try {
-    const out = await withDbLock((draft) => {
-      const vr = draft.verificationRequests.find((r) => r.id === vrId);
-      if (!vr) throw new Error('Verification request not found.');
-      if (vr.status === 'approved') throw new Error('This animal has already been verified.');
+  const lineageChecklist = animal
+    ? buildLineageChecklist(animal, db.animals, db.breeds)
+    : [];
 
-      const animal = draft.animals.find((a) => a.id === vr.animalId);
-      if (!animal) throw new Error('Animal not found.');
-      const farm = draft.farms.find((f) => f.id === animal.farmId)!;
-      const farmer = draft.farmers.find((fm) => fm.id === farm.farmerId)!;
-      const breed = draft.breeds.find((b) => b.id === animal.breedId)!;
+  const isNewFarm = farm
+    ? !db.animals.some((a) => a.farmId === farm.id && a.status === 'verified')
+    : false;
 
-      // Atomic unique number issuance inside serialized lock
-      draft.numberCounters.kNumberSeq += 1;
-      const kNumber = formatKNumber(draft.numberCounters.kNumberSeq, draft.settings.kNumberPrefix);
+  return {
+    verificationRequest: {
+      ...vr,
+      assignedStaffName: assignedUser?.name ?? vr.assignedStaffName ?? null,
+    },
+    animal,
+    farm,
+    farmer,
+    breed,
+    dam: dam
+      ? {
+          id: dam.id,
+          name: dam.name,
+          kNumber: dam.kNumber,
+          regNumber: dam.regNumber,
+          animalClass: dam.animalClass,
+          breedId: dam.breedId,
+          breedName: damBreed,
+          status: dam.status,
+          earTag: dam.earTag,
+        }
+      : null,
+    sire: sire
+      ? {
+          id: sire.id,
+          name: sire.name,
+          kNumber: sire.kNumber,
+          regNumber: sire.regNumber,
+          animalClass: sire.animalClass,
+          breedId: sire.breedId,
+          breedName: sireBreed,
+          status: sire.status,
+          earTag: sire.earTag,
+        }
+      : null,
+    lineageChecklist,
+    isNewFarm,
+    regionalInspectors,
+  };
+}
 
-      const currentBreedSeq = draft.numberCounters.regNumberSeqByBreed[breed.code] ?? 0;
-      const nextBreedSeq = currentBreedSeq + 1;
-      draft.numberCounters.regNumberSeqByBreed[breed.code] = nextBreedSeq;
-      const regNumber = formatRegNumber(breed.code, nextBreedSeq);
-
-      const nowIso = new Date().toISOString();
-      animal.kNumber = kNumber;
-      animal.regNumber = regNumber;
-      animal.status = 'verified';
-      animal.verifiedAt = nowIso;
-      animal.verifiedBy = user.id;
-
-      // Mark farm as continuing once it has a verified animal
-      farm.continuing = true;
-
-      vr.status = 'approved';
-      vr.completedAt = nowIso;
-      vr.completedBy = user.id;
-      if (gps && typeof gps.lat === 'number' && typeof gps.lng === 'number') {
-        vr.gps = gps;
-      }
-      if (Array.isArray(photos)) {
-        vr.photos = [...vr.photos, ...photos.slice(0, 4).map(String)];
-      }
-      if (notes) vr.notes = String(notes);
-
-      // Issue registration certificate (staff can view/print immediately without unpaid mark)
-      draft.numberCounters.regCertSeq += 1;
-      const certNumber = formatCertificateNumber('registration', draft.numberCounters.regCertSeq);
-      const dam = animal.damId ? draft.animals.find((a) => a.id === animal.damId) : null;
-      const sire = animal.sireId ? draft.animals.find((a) => a.id === animal.sireId) : null;
-      const certificate: Certificate = {
-        id: makeId('cert'),
-        certNumber,
-        type: 'registration',
-        animalId: animal.id,
-        farmId: farm.id,
-        version: 1,
-        status: 'active',
-        issuedAt: nowIso,
-        issuedBy: user.id,
-        snapshotClass: animal.animalClass,
-        snapshotKNumber: kNumber,
-        snapshotRegNumber: regNumber,
-        snapshotBreedName: breed.name,
-        snapshotAnimalName: animal.name,
-        snapshotEarTag: animal.earTag,
-        snapshotFarmName: farm.name,
-        snapshotOwnerName: farmer.fullName,
-        snapshotSex: animal.sex,
-        snapshotBirthDate: animal.birthDate,
-        snapshotDamKNumber: dam?.kNumber ?? null,
-        snapshotSireKNumber: sire?.kNumber ?? null,
-        qrPayload: `https://klba.or.ke/verify/${certNumber}`,
-      };
-      draft.certificates.unshift(certificate);
-      draft.certificateLogs.unshift({
-        id: makeId('cl'),
-        certificateId: certificate.id,
-        action: 'issue',
-        actorId: user.id,
-        actorName: user.name,
-        actorRole: user.role,
-        timestamp: nowIso,
-        note: `Issued on ${vr.route} verification`,
-      });
-
-      // Automatically generate Accounts invoice priced by class
-      const feeItem = draft.feeSchedule.find(
-        (f) => f.category === 'animal_registration' && f.animalClass === animal.animalClass
+function listAllInspectorUsers(db: ReturnType<typeof readDb>) {
+  return db.users
+    .filter((u) => {
+      if (u.role !== 'staff' || u.blocked || u.active === false) return false;
+      const specs = normalizeSpecializations(
+        u.specializations && u.specializations.length > 0
+          ? u.specializations
+          : u.specialization
+          ? [u.specialization]
+          : []
       );
-      const feeKes = feeItem?.amountKes ?? 1500;
-      draft.numberCounters.invoiceSeq += 1;
-      const invoice: Invoice = {
-        id: makeId('inv'),
-        invoiceNumber: formatInvoiceNumber(draft.numberCounters.invoiceSeq),
-        farmId: farm.id,
-        farmerId: farmer.id,
-        animalId: animal.id,
-        purpose: 'animal_registration',
-        animalClass: animal.animalClass,
-        lines: [
+      return specs.includes('inspector');
+    })
+    .map((u) => ({ id: u.id, name: u.name, region: u.region, phone: u.phone }));
+}
+
+app.get(
+  '/api/verifications',
+  requireAuth,
+  requireRoles('staff', 'ceo', 'it_admin'),
+  (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const db = readDb();
+    const routeFilter = String(req.query.route || '').toLowerCase();
+    const statusFilter = String(req.query.status || '').toLowerCase();
+    const mineOnly = req.query.mine === 'true';
+
+    let items = db.verificationRequests.slice();
+    if (routeFilter === 'office' || routeFilter === 'inspector') {
+      items = items.filter((r) => r.route === routeFilter);
+    }
+    if (statusFilter && statusFilter !== 'all') {
+      items = items.filter((r) => r.status === statusFilter);
+    }
+    if (mineOnly) {
+      items = items.filter(
+        (r) => r.assignedStaffId === user.id || (!r.assignedStaffId && r.route === 'inspector')
+      );
+    }
+
+    const enriched = items.map((vr) => enrichVerificationItem(db, vr));
+    const inspectors = listAllInspectorUsers(db);
+    res.json({ items: enriched, inspectors });
+  }
+);
+
+app.get(
+  '/api/verifications/:id',
+  requireAuth,
+  requireRoles('staff', 'ceo', 'it_admin'),
+  (req: AuthedRequest, res) => {
+    const db = readDb();
+    const vr = db.verificationRequests.find((r) => r.id === req.params.id);
+    if (!vr) {
+      res.status(404).json({ error: 'Verification request not found.' });
+      return;
+    }
+    res.json({
+      ...enrichVerificationItem(db, vr),
+      inspectors: listAllInspectorUsers(db),
+      breeds: db.breeds,
+    });
+  }
+);
+
+app.get(
+  '/api/verifications/:id/photos/:fileName',
+  requireAuth,
+  (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const db = readDb();
+    const vr = db.verificationRequests.find((r) => r.id === req.params.id);
+    if (!vr) {
+      res.status(404).json({ error: 'Verification request not found.' });
+      return;
+    }
+    if (user.role === 'farmer') {
+      const owned = getFarmerOwnedFarmIds(user.id);
+      if (!owned.includes(vr.farmId)) {
+        res.status(403).json({ error: 'Access denied.' });
+        return;
+      }
+    }
+    const requestedFile = path.basename(String(req.params.fileName));
+    const photoMeta = vr.structuredPhotos?.find((p) => p.storedFile === requestedFile);
+    if (!photoMeta) {
+      res.status(404).json({ error: 'Photo not found.' });
+      return;
+    }
+    const resolved = path.resolve(VERIFICATION_PHOTOS_DIR, requestedFile);
+    if (!resolved.startsWith(VERIFICATION_PHOTOS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).json({ error: 'Photo file missing.' });
+      return;
+    }
+    res.setHeader('Content-Type', photoMeta.mimeType || 'image/jpeg');
+    res.sendFile(resolved);
+  }
+);
+
+app.post(
+  '/api/verifications/:id/assign',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const vrId = String(req.params.id);
+    const { inspectorId, visitDate } = req.body ?? {};
+    try {
+      const out = await withDbLock((draft) => {
+        const vr = draft.verificationRequests.find((r) => r.id === vrId);
+        if (!vr) throw new Error('Verification request not found.');
+        if (vr.status === 'approved' || vr.status === 'rejected') {
+          throw new Error('Completed verification requests cannot be reassigned.');
+        }
+        const farm = draft.farms.find((f) => f.id === vr.farmId);
+        const inspector = inspectorId
+          ? draft.users.find((u) => u.id === inspectorId && u.role === 'staff' && !u.blocked)
+          : farm
+          ? findRegionalInspectors(draft.users, farm.county)[0]
+          : undefined;
+        if (!inspector) throw new Error('Select a valid active inspector.');
+
+        const oldAssignee = vr.assignedStaffId;
+        vr.assignedStaffId = inspector.id;
+        vr.assignedStaffName = inspector.name;
+        vr.route = 'inspector';
+        if (typeof visitDate === 'string' && visitDate.trim()) {
+          vr.visitDate = visitDate.trim().slice(0, 10);
+        } else if (!vr.visitDate) {
+          vr.visitDate = new Date().toISOString().slice(0, 10);
+        }
+        const animal = draft.animals.find((a) => a.id === vr.animalId);
+        if (animal) animal.verificationRoute = 'inspector';
+
+        const nowIso = new Date().toISOString();
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'staff',
+          recipientSpecialization: 'inspector',
+          recipientUserId: inspector.id,
+          title: `Inspection visit assigned: ${farm?.name ?? 'Farm'}`,
+          message: `${animal?.name ?? 'Animal'} · Scheduled ${vr.visitDate} · Assigned by ${user.name}`,
+          entityType: 'verification',
+          entityId: vr.id,
+          readBy: [],
+          createdAt: nowIso,
+        });
+
+        appendAudit(
+          draft,
+          user,
+          'INSPECTOR_ASSIGNED',
+          'verification',
+          vr.id,
+          { assignedStaffId: oldAssignee ?? null },
+          { assignedStaffId: inspector.id, assignedStaffName: inspector.name, visitDate: vr.visitDate }
+        );
+        return vr;
+      });
+      res.json({ verificationRequest: out });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Assignment failed.' });
+    }
+  }
+);
+
+app.post(
+  '/api/verifications/:id/request-info',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const vrId = String(req.params.id);
+    const note = String(req.body?.note || req.body?.notes || '').trim();
+    if (!note) {
+      res.status(400).json({ error: 'Enter the information needed from the farmer.' });
+      return;
+    }
+    try {
+      const out = await withDbLock((draft) => {
+        const vr = draft.verificationRequests.find((r) => r.id === vrId);
+        if (!vr) throw new Error('Verification request not found.');
+        if (vr.status === 'approved' || vr.status === 'rejected') {
+          throw new Error('Cannot request info on a completed verification.');
+        }
+        const animal = draft.animals.find((a) => a.id === vr.animalId);
+        const farm = draft.farms.find((f) => f.id === vr.farmId);
+        const farmer = farm ? draft.farmers.find((fm) => fm.id === farm.farmerId) : null;
+        const nowIso = new Date().toISOString();
+
+        vr.status = 'needs_information';
+        vr.infoRequestNote = note;
+        vr.infoRequestedBy = user.id;
+        vr.infoRequestedByName = user.name;
+        vr.infoRequestedAt = nowIso;
+        vr.notes = note;
+
+        if (farmer) {
+          draft.notifications.unshift({
+            id: makeId('n'),
+            recipientRole: 'farmer',
+            recipientUserId: farmer.userId,
+            title: `More information requested — ${animal?.name ?? 'Animal'}`,
+            message: note,
+            entityType: 'animal',
+            entityId: vr.animalId,
+            readBy: [],
+            createdAt: nowIso,
+          });
+          draft.outboundMessages.unshift({
+            id: makeId('msg'),
+            channel: 'email',
+            to: farmer.email,
+            subject: `KLBA Verification: More info needed for ${animal?.name ?? 'your animal'}`,
+            body: `Hello ${farmer.fullName}, our recording office reviewed ${animal?.name ?? 'your submission'} and needs the following details: ${note}`,
+            status: 'sent',
+            createdAt: nowIso,
+            sentAt: nowIso,
+          });
+        }
+
+        appendAudit(
+          draft,
+          user,
+          'VERIFICATION_INFO_REQUESTED',
+          'verification',
+          vr.id,
+          { status: 'pending' },
+          { status: 'needs_information', note }
+        );
+        return vr;
+      });
+      res.json({ verificationRequest: out });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Request info failed.' });
+    }
+  }
+);
+
+app.post(
+  '/api/verifications/:id/approve',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const vrId = String(req.params.id);
+    const {
+      gps,
+      photos,
+      structuredPhotos,
+      notes,
+      confirmedBreedId,
+      confirmedSex,
+      confirmedEarTag,
+      confirmedClass,
+      requirePhotos,
+    } = req.body ?? {};
+
+    // Save uploaded compressed photos before acquiring DB lock (keeps lock hold minimal)
+    let savedStructuredPhotos: ReturnType<typeof saveInspectorPhoto>[] = [];
+    const incomingPhotos: IncomingInspectorPhoto[] = Array.isArray(structuredPhotos)
+      ? structuredPhotos
+      : [];
+
+    try {
+      const checkPhotoReq = requirePhotos === true || incomingPhotos.length > 0;
+      if (checkPhotoReq) {
+        const countCheck = validateInspectorPhotoCount(incomingPhotos.length);
+        if (!countCheck.valid) {
+          res.status(400).json({ error: countCheck.error });
+          return;
+        }
+        savedStructuredPhotos = incomingPhotos.map((p, idx) =>
+          saveInspectorPhoto(p, vrId, idx)
+        );
+      }
+
+      const out = await withDbLock((draft) => {
+        const vr = draft.verificationRequests.find((r) => r.id === vrId);
+        if (!vr) throw new Error('Verification request not found.');
+        if (vr.status === 'approved') throw new Error('This animal has already been verified.');
+        if (vr.status === 'rejected') throw new Error('Rejected verifications cannot be approved.');
+
+        const animal = draft.animals.find((a) => a.id === vr.animalId);
+        if (!animal) throw new Error('Animal not found.');
+        const farm = draft.farms.find((f) => f.id === animal.farmId)!;
+        const farmer = draft.farmers.find((fm) => fm.id === farm.farmerId)!;
+
+        // Apply inspector-confirmed details if supplied
+        if (typeof confirmedBreedId === 'string' && confirmedBreedId.trim()) {
+          const b = draft.breeds.find((item) => item.id === confirmedBreedId.trim());
+          if (b) {
+            animal.breedId = b.id;
+            vr.confirmedBreedId = b.id;
+          }
+        }
+        if (confirmedSex === 'female' || confirmedSex === 'male') {
+          animal.sex = confirmedSex;
+          vr.confirmedSex = confirmedSex;
+        }
+        if (typeof confirmedEarTag === 'string' && confirmedEarTag.trim()) {
+          animal.earTag = confirmedEarTag.trim().toUpperCase();
+          vr.confirmedEarTag = animal.earTag;
+        }
+        if (
+          confirmedClass === 'Pool' ||
+          confirmedClass === 'Foundation' ||
+          confirmedClass === 'Purebred' ||
+          confirmedClass === 'Pedigree'
+        ) {
+          animal.animalClass = confirmedClass;
+          vr.confirmedClass = confirmedClass;
+        }
+
+        const breed = draft.breeds.find((b) => b.id === animal.breedId)!;
+
+        // Atomic unique number issuance inside serialized lock (NEVER reused)
+        const issued = issueVerificationNumbers(draft, animal, breed);
+        const { kNumber, regNumber } = issued;
+
+        const nowIso = new Date().toISOString();
+        animal.kNumber = kNumber;
+        animal.regNumber = regNumber;
+        animal.status = 'verified';
+        animal.verifiedAt = nowIso;
+        animal.verifiedBy = user.id;
+        animal.verifiedByName = user.name;
+
+        // Inspector confirmation completes verification for a new farm
+        if (vr.route === 'inspector' || !farm.verified) {
+          if (!farm.verified) {
+            farm.verified = true;
+            farm.status = 'verified';
+            farm.verifiedAt = nowIso;
+            farm.verifiedBy = user.id;
+            farm.verifiedByName = user.name;
+            if (!farm.herdNumber) {
+              draft.numberCounters.herdNumberSeq = (draft.numberCounters.herdNumberSeq ?? 413) + 1;
+              farm.herdNumber = formatHerdNumber(draft.numberCounters.herdNumberSeq);
+            }
+            if (!farmer.verified) {
+              farmer.verified = true;
+              farmer.verifiedBy = user.id;
+              farmer.verifiedByName = user.name;
+              farmer.verifiedAt = nowIso;
+            }
+          }
+        }
+        // Mark farm as continuing once it has a verified animal
+        farm.continuing = true;
+
+        vr.status = 'approved';
+        vr.completedAt = nowIso;
+        vr.completedBy = user.id;
+        vr.completedByName = user.name;
+        if (gps && typeof gps.lat === 'number' && typeof gps.lng === 'number') {
+          vr.gps = { lat: Number(gps.lat.toFixed(6)), lng: Number(gps.lng.toFixed(6)) };
+        } else if (savedStructuredPhotos.find((p) => p.gps)) {
+          vr.gps = savedStructuredPhotos.find((p) => p.gps)!.gps!;
+        }
+        if (savedStructuredPhotos.length > 0) {
+          vr.structuredPhotos = [...(vr.structuredPhotos ?? []), ...savedStructuredPhotos];
+          vr.photos = [
+            ...vr.photos,
+            ...savedStructuredPhotos.map((p) => `/api/verifications/${vr.id}/photos/${p.storedFile}`),
+          ];
+        } else if (Array.isArray(photos)) {
+          vr.photos = [...vr.photos, ...photos.slice(0, MAX_INSPECTOR_PHOTOS).map(String)];
+        }
+        if (notes) vr.notes = String(notes);
+
+        // Preserve breeder / 1st owner and initialize current owner on verification
+        const initialAddress = formatFarmerAddress(farmer, farm);
+        if (!animal.breederFarmerId) animal.breederFarmerId = farmer.id;
+        if (!animal.breederName) animal.breederName = farmer.fullName;
+        if (!animal.breederAddress) animal.breederAddress = initialAddress;
+        if (!animal.currentOwnerName) animal.currentOwnerName = farmer.fullName;
+        if (!animal.currentOwnerAddress) animal.currentOwnerAddress = initialAddress;
+
+        // Issue registration certificate (staff can view/print immediately without unpaid mark)
+        draft.numberCounters.regCertSeq += 1;
+        const certNumber = formatCertificateNumber('registration', draft.numberCounters.regCertSeq);
+        const dam = animal.damId ? draft.animals.find((a) => a.id === animal.damId) : null;
+        const sire = animal.sireId ? draft.animals.find((a) => a.id === animal.sireId) : null;
+        const appBaseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+        const certificate: Certificate = {
+          id: makeId('cert'),
+          certNumber,
+          type: 'registration',
+          animalId: animal.id,
+          farmId: farm.id,
+          version: 1,
+          status: 'active',
+          issuedAt: nowIso,
+          issuedBy: user.id,
+          snapshotClass: animal.animalClass,
+          snapshotKNumber: kNumber,
+          snapshotRegNumber: regNumber ?? 'Pending format',
+          snapshotBreedName: breed.name,
+          snapshotAnimalName: animal.name,
+          snapshotEarTag: animal.earTag,
+          snapshotFarmName: farm.name,
+          snapshotHerdNumber: farm.herdNumber ?? null,
+          snapshotOwnerName: animal.currentOwnerName || farmer.fullName,
+          snapshotOwnerAddress: animal.currentOwnerAddress || initialAddress,
+          snapshotBreederName: animal.breederName || farmer.fullName,
+          snapshotBreederAddress: animal.breederAddress || initialAddress,
+          snapshotSex: animal.sex,
+          snapshotBirthDate: animal.birthDate,
+          snapshotDamKNumber: dam?.kNumber ?? null,
+          snapshotDamName: dam?.name ?? null,
+          snapshotSireKNumber: sire?.kNumber ?? null,
+          snapshotSireName: sire?.name ?? null,
+          qrPayload: buildPublicVerifyUrl(appBaseUrl, certNumber, 1),
+          pdfFile: `${certNumber}-v1.pdf`,
+        };
+        draft.certificates.unshift(certificate);
+        logCertificateAccess(draft, certificate, 'issue', user, `Issued on ${vr.route} verification`);
+
+        // Automatically generate Accounts invoice priced by active price table
+        const feeItem = resolveActiveFee(draft.feeSchedule, {
+          category: 'animal_registration',
+          breedGroup: breed.gradingGroup,
+          animalClass: animal.animalClass,
+        });
+        const feeKes = feeItem?.amountKes ?? 1500;
+        draft.numberCounters.invoiceSeq += 1;
+        const invoiceNumber = formatInvoiceNumber(draft.numberCounters.invoiceSeq);
+        const invoice: Invoice = {
+          id: makeId('inv'),
+          invoiceNumber,
+          farmId: farm.id,
+          farmerId: farmer.id,
+          animalId: animal.id,
+          animalName: animal.name,
+          kNumber,
+          farmerName: farmer.fullName,
+          purpose: 'animal_registration',
+          animalClass: animal.animalClass,
+          lines: [
+            {
+              description: `Animal Registration — ${animal.name} (${animal.animalClass}, ${breed.code})`,
+              animalName: animal.name,
+              kNumber,
+              animalClass: animal.animalClass,
+              quantity: 1,
+              unitAmountKes: feeKes,
+              totalKes: feeKes,
+            },
+          ],
+          totalKes: feeKes,
+          paidKes: 0,
+          creditedKes: 0,
+          status: 'issued',
+          issuedAt: nowIso,
+          dueDate: addDaysIso(nowIso, 30),
+          issuedBy: 'system',
+          emailedTo: farmer.email,
+          emailedAt: nowIso,
+          pdfFile: `${invoiceNumber}.pdf`,
+          registrationBatchId: animal.registrationBatchId,
+          animalIds: [animal.id],
+        };
+        draft.invoices.unshift(invoice);
+        animal.certificateReleased = false;
+
+        const hbLabel = regNumber ?? 'pending format setting';
+        // Notify farmer by EMAIL
+        draft.outboundMessages.unshift({
+          id: makeId('msg'),
+          channel: 'email',
+          to: farmer.email,
+          subject: `Verified! ${animal.name} assigned ${kNumber} — Invoice ${invoice.invoiceNumber}`,
+          body: `Your animal ${animal.name} (${animal.earTag}) has been verified and issued K Number ${kNumber} and Herd Book ${hbLabel}. Official letterhead invoice PDF (${invoice.pdfFile}) is attached. Please settle KES ${feeKes.toLocaleString()} to unlock certificate download.`,
+          status: 'sent',
+          createdAt: nowIso,
+          sentAt: nowIso,
+        });
+        // Notify farmer by SMS
+        draft.outboundMessages.unshift({
+          id: makeId('sms'),
+          channel: 'sms',
+          to: farmer.phone,
+          subject: 'KLBA Animal Verified',
+          body: `KLBA: ${animal.name} verified! K No: ${kNumber}. Herd Book: ${hbLabel}. Invoice ${invoice.invoiceNumber} (KES ${feeKes.toLocaleString()}).`,
+          status: 'sent',
+          createdAt: nowIso,
+          sentAt: nowIso,
+        });
+        // In-app notification for farmer
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'farmer',
+          recipientUserId: farmer.userId,
+          title: `Verified: ${animal.name} (${kNumber})`,
+          message: `Herd Book: ${hbLabel} · Verified via ${vr.route === 'inspector' ? 'field inspection' : 'office review'}.`,
+          entityType: 'animal',
+          entityId: animal.id,
+          readBy: [],
+          createdAt: nowIso,
+        });
+
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'accountant',
+          title: `Invoice queued — ${invoice.invoiceNumber}`,
+          message: `${animal.name} (${kNumber}) verified. KES ${feeKes.toLocaleString()} billed to ${farm.name}.`,
+          entityType: 'invoice',
+          entityId: invoice.id,
+          readBy: [],
+          createdAt: nowIso,
+        });
+
+        appendAudit(
+          draft,
+          user,
+          vr.route === 'inspector' ? 'ANIMAL_VERIFIED_FIELD' : 'ANIMAL_VERIFIED_OFFICE',
+          'animal',
+          animal.id,
+          { status: 'pending_verification', kNumber: null, regNumber: null },
           {
-            description: `Animal Registration — ${animal.name} (${animal.animalClass}, ${breed.code})`,
-            quantity: 1,
-            unitAmountKes: feeKes,
-            totalKes: feeKes,
-          },
-        ],
-        totalKes: feeKes,
-        paidKes: 0,
-        status: 'unpaid',
-        issuedAt: nowIso,
-        issuedBy: 'system',
-        emailedTo: farmer.email,
-        emailedAt: nowIso,
+            status: 'verified',
+            kNumber,
+            regNumber,
+            certNumber,
+            invoiceNumber: invoice.invoiceNumber,
+            photoCount: savedStructuredPhotos.length,
+          }
+        );
+
+        return { animal, farm, farmer, verificationRequest: vr, certificate, invoice };
+      });
+
+      // Generate official letterhead PDF outside the DB lock
+      const postalLine = out.farmer.postalAddress
+        ? `P.O. Box ${out.farmer.postalAddress.poBox}, ${out.farmer.postalAddress.town} ${out.farmer.postalAddress.postalCode}`.trim()
+        : undefined;
+      await saveInvoicePdf({
+        invoiceNumber: out.invoice.invoiceNumber,
+        status: out.invoice.status,
+        issuedAt: out.invoice.issuedAt,
+        dueDate: out.invoice.dueDate,
+        farmerName: out.farmer.fullName,
+        farmerEmail: out.farmer.email,
+        postalAddress: postalLine,
+        farmName: out.farm.name,
+        herdNumber: out.farm.herdNumber ?? null,
+        county: out.farm.county,
+        lines: out.invoice.lines,
+        totalKes: out.invoice.totalKes,
+        paidKes: out.invoice.paidKes,
+        creditedKes: out.invoice.creditedKes,
+      }).catch(() => undefined);
+
+      res.json({
+        animal: out.animal,
+        farm: out.farm,
+        verificationRequest: out.verificationRequest,
+        certificate: out.certificate,
+        invoice: out.invoice,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Verification failed.' });
+    }
+  }
+);
+
+app.post(
+  '/api/verifications/:id/escalate',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const vrId = String(req.params.id);
+    const { reason, inspectorId } = req.body ?? {};
+    try {
+      const vr = await withDbLock((draft) => {
+        const item = draft.verificationRequests.find((r) => r.id === vrId);
+        if (!item) throw new Error('Verification request not found.');
+        if (item.status === 'approved' || item.status === 'rejected') {
+          throw new Error('Cannot send a completed verification to an inspector.');
+        }
+        const animal = draft.animals.find((a) => a.id === item.animalId);
+        const farm = draft.farms.find((f) => f.id === item.farmId);
+        const targetInspector = inspectorId
+          ? draft.users.find((u) => u.id === inspectorId && u.role === 'staff' && !u.blocked)
+          : farm
+          ? findRegionalInspectors(draft.users, farm.county)[0]
+          : undefined;
+
+        item.route = 'inspector';
+        item.status = 'pending';
+        item.assignedStaffId = targetInspector?.id ?? 'u-staff-insp';
+        item.assignedStaffName = targetInspector?.name ?? 'Field Inspector';
+        item.visitDate = item.visitDate || new Date().toISOString().slice(0, 10);
+        item.escalationReason = String(
+          reason || 'Lineage did not match office records. Sent for field inspection.'
+        );
+        if (animal) animal.verificationRoute = 'inspector';
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'staff',
+          recipientSpecialization: 'inspector',
+          recipientUserId: targetInspector?.id,
+          title: 'Animal sent to field inspection',
+          message: `${animal?.name || 'Animal'} (${farm?.name ?? ''}): ${item.escalationReason}`,
+          entityType: 'verification',
+          entityId: item.id,
+          readBy: [],
+          createdAt: new Date().toISOString(),
+        });
+        appendAudit(
+          draft,
+          user,
+          'VERIFICATION_ESCALATED',
+          'verification',
+          item.id,
+          { route: 'office' },
+          {
+            route: 'inspector',
+            assignedStaffId: item.assignedStaffId,
+            reason: item.escalationReason,
+          }
+        );
+        return item;
+      });
+      res.json({ verificationRequest: vr });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Escalation failed.' });
+    }
+  }
+);
+
+app.post(
+  '/api/verifications/:id/reject',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const vrId = String(req.params.id);
+    const reason = String(req.body?.reason ?? req.body?.notes ?? '').trim();
+    if (!reason) {
+      res.status(400).json({ error: 'A rejection reason is required.' });
+      return;
+    }
+    try {
+      const out = await withDbLock((draft) => {
+        const item = draft.verificationRequests.find((r) => r.id === vrId);
+        if (!item) throw new Error('Verification request not found.');
+        if (item.status === 'approved') {
+          throw new Error('Cannot reject an already verified animal.');
+        }
+        const animal = draft.animals.find((a) => a.id === item.animalId);
+        const farm = animal ? draft.farms.find((f) => f.id === animal.farmId) : null;
+        const farmer = farm ? draft.farmers.find((fm) => fm.id === farm.farmerId) : null;
+        const nowIso = new Date().toISOString();
+
+        item.status = 'rejected';
+        item.completedAt = nowIso;
+        item.completedBy = user.id;
+        item.completedByName = user.name;
+        item.rejectionReason = reason;
+        item.notes = reason;
+
+        // Rejected animals strictly receive NO K number and NO herd book number
+        if (animal) {
+          animal.status = 'rejected';
+          animal.kNumber = null;
+          animal.regNumber = null;
+        }
+
+        if (farmer) {
+          draft.notifications.unshift({
+            id: makeId('n'),
+            recipientRole: 'farmer',
+            recipientUserId: farmer.userId,
+            title: `Application rejected: ${animal?.name ?? 'Animal'}`,
+            message: `Reason: ${reason}. No K number was issued.`,
+            entityType: 'animal',
+            entityId: item.animalId,
+            readBy: [],
+            createdAt: nowIso,
+          });
+          draft.outboundMessages.unshift({
+            id: makeId('msg'),
+            channel: 'email',
+            to: farmer.email,
+            subject: `KLBA Verification Update: ${animal?.name ?? 'Animal'} rejected`,
+            body: `Your submission for ${animal?.name ?? 'your animal'} was rejected. Reason: ${reason}. No K number or herd book number was issued.`,
+            status: 'sent',
+            createdAt: nowIso,
+            sentAt: nowIso,
+          });
+          draft.outboundMessages.unshift({
+            id: makeId('sms'),
+            channel: 'sms',
+            to: farmer.phone,
+            subject: 'KLBA Application Rejected',
+            body: `KLBA: ${animal?.name ?? 'Submission'} rejected. Reason: ${reason}. No K number issued.`,
+            status: 'sent',
+            createdAt: nowIso,
+            sentAt: nowIso,
+          });
+        }
+
+        appendAudit(
+          draft,
+          user,
+          'VERIFICATION_REJECTED',
+          'animal',
+          item.animalId,
+          { status: 'pending_verification' },
+          { status: 'rejected', kNumber: null, regNumber: null, reason }
+        );
+        return { verificationRequest: item, animal };
+      });
+      res.json(out);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Rejection failed.' });
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// NUMBERING SETTINGS & FORMAT TEMPLATES (K NUMBER + PER-CLASS HERD BOOK)
+// -----------------------------------------------------------------------------
+
+app.get(
+  '/api/admin/numbering-settings',
+  requireAuth,
+  requireRoles('staff', 'it_admin', 'ceo'),
+  (_req, res) => {
+    const db = readDb();
+    ensureVerificationConfig(db);
+    const year = new Date().getFullYear();
+    const startOffset = db.settings.kNumberStartOffset ?? 0;
+    const currentK = db.numberCounters.kNumberSeq ?? 0;
+    const effectiveBase = Math.max(
+      currentK >= 1_000_000 && !db.numberCounters.kNumberStartApplied ? 0 : currentK,
+      startOffset
+    );
+    const prefix = db.settings.kNumberPrefix || 'K';
+    const volume = db.settings.herdBookVolume ?? 85;
+    const templates = db.settings.herdBookTemplates!;
+    const seqByClass = db.numberCounters.herdBookSeqByClass!;
+
+    res.json({
+      kNumberPrefix: prefix,
+      kNumberStartOffset: startOffset,
+      currentKNumberSeq: currentK,
+      nextKNumberPreview: formatAnnualKNumber(effectiveBase + 1, year, prefix),
+      herdBookVolume: volume,
+      herdBookTemplates: templates,
+      herdBookSeqByClass: seqByClass,
+      herdBookPreviews: {
+        Pedigree: formatHerdBookNumber(templates.Pedigree, {
+          seq: (seqByClass.Pedigree ?? 0) + 1,
+          volume,
+          year,
+          breedCode: 'HF',
+        }),
+        Purebred: formatHerdBookNumber(templates.Purebred, {
+          seq: (seqByClass.Purebred ?? 0) + 1,
+          volume,
+          year,
+          breedCode: 'HF',
+        }),
+        Foundation: formatHerdBookNumber(templates.Foundation, {
+          seq: (seqByClass.Foundation ?? 0) + 1,
+          volume,
+          year,
+          breedCode: 'HF',
+        }),
+        Pool: formatHerdBookNumber(templates.Pool, {
+          seq: (seqByClass.Pool ?? 0) + 1,
+          volume,
+          year,
+          breedCode: 'HF',
+        }),
+      },
+      minPhotos: MIN_INSPECTOR_PHOTOS,
+      maxPhotos: MAX_INSPECTOR_PHOTOS,
+    });
+  }
+);
+
+app.put(
+  '/api/admin/numbering-settings',
+  requireAuth,
+  requireRoles('staff', 'it_admin', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const { kNumberStartOffset, kNumberPrefix, herdBookVolume, herdBookTemplates } = req.body ?? {};
+    const canEditTemplates = user.role === 'it_admin' || user.role === 'ceo';
+
+    if ((herdBookTemplates !== undefined || herdBookVolume !== undefined || kNumberPrefix !== undefined) && !canEditTemplates) {
+      res.status(403).json({
+        error: 'Only IT Admin or CEO can edit herd book format templates.',
+      });
+      return;
+    }
+
+    try {
+      const updated = await withDbLock((draft) => {
+        ensureVerificationConfig(draft);
+        const oldSnapshot = {
+          kNumberPrefix: draft.settings.kNumberPrefix,
+          kNumberStartOffset: draft.settings.kNumberStartOffset,
+          herdBookVolume: draft.settings.herdBookVolume,
+          herdBookTemplates: { ...draft.settings.herdBookTemplates },
+        };
+
+        if (kNumberStartOffset !== undefined) {
+          const parsed = Number(kNumberStartOffset);
+          if (!Number.isFinite(parsed) || parsed < 0 || parsed > 999999) {
+            throw new Error('K number start value must be between 0 and 999999.');
+          }
+          draft.settings.kNumberStartOffset = Math.floor(parsed);
+        }
+
+        if (canEditTemplates && typeof kNumberPrefix === 'string' && kNumberPrefix.trim()) {
+          draft.settings.kNumberPrefix = kNumberPrefix.trim().toUpperCase().slice(0, 3);
+        }
+
+        if (canEditTemplates && herdBookVolume !== undefined) {
+          const vol = Number(herdBookVolume);
+          if (!Number.isFinite(vol) || vol < 1 || vol >= 4000) {
+            throw new Error('Herd book volume must be a number between 1 and 3999.');
+          }
+          draft.settings.herdBookVolume = Math.floor(vol);
+        }
+
+        if (canEditTemplates && herdBookTemplates && typeof herdBookTemplates === 'object') {
+          const classes: AnimalClass[] = ['Pedigree', 'Purebred', 'Foundation', 'Pool'];
+          for (const cls of classes) {
+            if (typeof herdBookTemplates[cls] === 'string') {
+              draft.settings.herdBookTemplates![cls] = herdBookTemplates[cls].trim();
+            }
+          }
+        }
+
+        draft.settings.updatedAt = new Date().toISOString();
+        draft.settings.updatedBy = user.id;
+
+        const newSnapshot = {
+          kNumberPrefix: draft.settings.kNumberPrefix,
+          kNumberStartOffset: draft.settings.kNumberStartOffset,
+          herdBookVolume: draft.settings.herdBookVolume,
+          herdBookTemplates: { ...draft.settings.herdBookTemplates },
+        };
+
+        recordChangeReview(draft, user, {
+          entityType: 'herd_book_template',
+          entityId: 'numbering',
+          summary: `Updated herd book templates / numbering (prefix: ${oldSnapshot.kNumberPrefix} → ${newSnapshot.kNumberPrefix}, vol: ${oldSnapshot.herdBookVolume} → ${newSnapshot.herdBookVolume})`,
+          oldValue: oldSnapshot,
+          newValue: newSnapshot,
+          riskLevel: 'normal',
+        });
+        appendAudit(draft, user, 'NUMBERING_SETTINGS_UPDATED', 'settings', 'numbering', oldSnapshot, newSnapshot);
+        return newSnapshot;
+      });
+      res.json({ settings: updated });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Could not update numbering settings.' });
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// NUMBER CORRECTION REQUESTS (CEO SEES & REMOVES; NO DIRECT NUMBER EDITS)
+// -----------------------------------------------------------------------------
+
+app.get('/api/animals/:id/correction-requests', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  ensureVerificationConfig(db);
+  const animal = db.animals.find((a) => a.id === req.params.id);
+  if (!animal) {
+    res.status(404).json({ error: 'Animal not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!owned.includes(animal.farmId)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  }
+  const items = db.correctionRequests.filter((c) => c.animalId === animal.id);
+  res.json({ correctionRequests: items });
+});
+
+app.post('/api/animals/:id/correction-requests', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const animalId = String(req.params.id);
+  const { requestedField, proposedValue, reason } = req.body ?? {};
+  const trimmedReason = String(reason || '').trim();
+  if (!trimmedReason) {
+    res.status(400).json({ error: 'Explain why a number correction is requested.' });
+    return;
+  }
+  const field: 'kNumber' | 'regNumber' | 'both' | 'other' =
+    requestedField === 'kNumber' ||
+    requestedField === 'regNumber' ||
+    requestedField === 'both'
+      ? requestedField
+      : 'other';
+
+  try {
+    const created = await withDbLock((draft) => {
+      ensureVerificationConfig(draft);
+      const animal = draft.animals.find((a) => a.id === animalId);
+      if (!animal) throw new Error('Animal not found.');
+      if (user.role === 'farmer') {
+        const owned = getFarmerOwnedFarmIds(user.id);
+        if (!owned.includes(animal.farmId)) throw new Error('Access denied for this animal.');
+      }
+      const nowIso = new Date().toISOString();
+      const entry = {
+        id: makeId('cor'),
+        animalId: animal.id,
+        animalName: animal.name,
+        currentKNumber: animal.kNumber,
+        currentRegNumber: animal.regNumber,
+        requestedField: field,
+        proposedValue: String(proposedValue || '').trim(),
+        reason: trimmedReason,
+        requestedBy: user.id,
+        requestedByName: user.name,
+        requestedByRole: user.role,
+        requestedAt: nowIso,
+        status: 'pending' as const,
       };
-      draft.invoices.unshift(invoice);
-
-      draft.outboundMessages.unshift({
-        id: makeId('msg'),
-        channel: 'email',
-        to: farmer.email,
-        subject: `Verified! ${animal.name} assigned ${kNumber} — Invoice ${invoice.invoiceNumber}`,
-        body: `Your animal has been verified and issued K Number ${kNumber} and Herd Book ${regNumber}. Please settle KES ${feeKes.toLocaleString()} to unlock certificate download.`,
-        status: 'sent',
-        createdAt: nowIso,
-        sentAt: nowIso,
-      });
-
+      draft.correctionRequests.unshift(entry);
       draft.notifications.unshift({
         id: makeId('n'),
-        recipientRole: 'accountant',
-        title: `Invoice queued — ${invoice.invoiceNumber}`,
-        message: `${animal.name} (${kNumber}) verified. KES ${feeKes.toLocaleString()} billed to ${farm.name}.`,
-        entityType: 'invoice',
-        entityId: invoice.id,
+        recipientRole: 'ceo',
+        title: `Correction request: ${animal.name} (${animal.kNumber ?? 'unnumbered'})`,
+        message: `${user.name} requested a ${field} correction: ${trimmedReason}`,
+        entityType: 'correction_request',
+        entityId: entry.id,
         readBy: [],
         createdAt: nowIso,
       });
+      appendAudit(draft, user, 'CORRECTION_REQUEST_CREATED', 'correction_requests', entry.id, null, {
+        animalId: animal.id,
+        requestedField: field,
+        proposedValue: entry.proposedValue,
+        reason: trimmedReason,
+      });
+      return entry;
+    });
+    res.status(201).json({ correctionRequest: created });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not submit correction request.' });
+  }
+});
 
-      appendAudit(
-        draft,
-        user,
-        vr.route === 'inspector' ? 'ANIMAL_VERIFIED_FIELD' : 'ANIMAL_VERIFIED_OFFICE',
-        'animal',
-        animal.id,
-        { status: 'pending_verification', kNumber: null, regNumber: null },
-        { status: 'verified', kNumber, regNumber, certNumber, invoiceNumber: invoice.invoiceNumber }
+// Farmer removal request (never deletes directly; notifies staff + CEO)
+app.post('/api/animals/:id/request-removal', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const animalId = String(req.params.id);
+  const trimmedReason = String(req.body?.reason || '').trim();
+  if (!trimmedReason) {
+    res.status(400).json({ error: 'Please explain why you are requesting removal of this animal.' });
+    return;
+  }
+  try {
+    const created = await withDbLock((draft) => {
+      ensureVerificationConfig(draft);
+      const animal = draft.animals.find((a) => a.id === animalId);
+      if (!animal) {
+        const err = new Error('Animal not found.');
+        (err as Error & { status?: number }).status = 404;
+        throw err;
+      }
+      if (user.role === 'farmer') {
+        const owned = getFarmerOwnedFarmIds(user.id);
+        if (!owned.includes(animal.farmId)) {
+          const err = new Error('Access denied. You can only request removal for your own farm animals.');
+          (err as Error & { status?: number }).status = 403;
+          throw err;
+        }
+      }
+      const nowIso = new Date().toISOString();
+      const entry = {
+        id: makeId('rmv'),
+        animalId: animal.id,
+        animalName: animal.name,
+        currentKNumber: animal.kNumber,
+        currentRegNumber: animal.regNumber,
+        requestedField: 'other' as const,
+        proposedValue: 'REMOVE RECORD',
+        reason: `[REMOVAL REQUEST] ${trimmedReason}`,
+        requestedBy: user.id,
+        requestedByName: user.name,
+        requestedByRole: user.role,
+        requestedAt: nowIso,
+        status: 'pending' as const,
+      };
+      draft.correctionRequests.unshift(entry);
+      draft.notifications.unshift(
+        {
+          id: makeId('n'),
+          recipientRole: 'staff',
+          title: `Removal request: ${animal.name} (${animal.kNumber ?? animal.tempRef ?? 'draft'})`,
+          message: `${user.name} requested removal: ${trimmedReason}`,
+          entityType: 'correction_request',
+          entityId: entry.id,
+          readBy: [],
+          createdAt: nowIso,
+        },
+        {
+          id: makeId('n'),
+          recipientRole: 'ceo',
+          title: `Removal request: ${animal.name} (${animal.kNumber ?? animal.tempRef ?? 'draft'})`,
+          message: `${user.name} requested removal: ${trimmedReason}`,
+          entityType: 'correction_request',
+          entityId: entry.id,
+          readBy: [],
+          createdAt: nowIso,
+        }
       );
-
-      return { animal, verificationRequest: vr, certificate, invoice };
-    });
-
-    res.json(out);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Verification failed.' });
-  }
-});
-
-app.post('/api/verifications/:id/escalate', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
-  const user = req.currentUser!;
-  const vrId = String(req.params.id);
-  const { reason } = req.body ?? {};
-  try {
-    const vr = await withDbLock((draft) => {
-      const item = draft.verificationRequests.find((r) => r.id === vrId);
-      if (!item) throw new Error('Verification request not found.');
-      const animal = draft.animals.find((a) => a.id === item.animalId);
-      item.route = 'inspector';
-      item.status = 'pending';
-      item.assignedStaffId = 'u-staff-insp';
-      item.escalationReason = String(reason || 'Flagged for on-site inspector confirmation.');
-      if (animal) animal.verificationRoute = 'inspector';
-      draft.notifications.unshift({
-        id: makeId('n'),
-        recipientRole: 'staff',
-        recipientSpecialization: 'inspector',
-        title: 'Animal escalated to field inspection',
-        message: `${animal?.name || 'Animal'}: ${item.escalationReason}`,
-        entityType: 'verification',
-        entityId: item.id,
-        readBy: [],
-        createdAt: new Date().toISOString(),
+      appendAudit(draft, user, 'ANIMAL_REMOVAL_REQUESTED', 'correction_requests', entry.id, null, {
+        animalId: animal.id,
+        reason: trimmedReason,
       });
-      appendAudit(draft, user, 'VERIFICATION_ESCALATED', 'verification', item.id, { route: 'office' }, { route: 'inspector', reason: item.escalationReason });
-      return item;
+      return entry;
     });
-    res.json({ verificationRequest: vr });
+    res.status(201).json({ removalRequest: created });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Escalation failed.' });
+    const status = (err as Error & { status?: number }).status ?? 400;
+    res.status(status).json({
+      error: err instanceof Error ? err.message : 'Could not submit removal request.',
+    });
   }
 });
 
-app.post('/api/verifications/:id/reject', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
-  const user = req.currentUser!;
-  const vrId = String(req.params.id);
-  const { notes } = req.body ?? {};
-  try {
-    const vr = await withDbLock((draft) => {
-      const item = draft.verificationRequests.find((r) => r.id === vrId);
-      if (!item) throw new Error('Verification request not found.');
-      const animal = draft.animals.find((a) => a.id === item.animalId);
-      item.status = 'rejected';
-      item.completedAt = new Date().toISOString();
-      item.completedBy = user.id;
-      item.notes = String(notes || 'Rejected during verification review.');
-      if (animal) animal.status = 'rejected';
-      appendAudit(draft, user, 'VERIFICATION_REJECTED', 'animal', item.animalId, { status: 'pending_verification' }, { status: 'rejected', notes: item.notes });
-      return item;
-    });
-    res.json({ verificationRequest: vr });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Rejection failed.' });
+app.get(
+  '/api/admin/correction-requests',
+  requireAuth,
+  requireRoles('ceo', 'it_admin'),
+  (_req, res) => {
+    const db = readDb();
+    ensureVerificationConfig(db);
+    res.json({ correctionRequests: db.correctionRequests });
   }
-});
+);
+
+app.delete(
+  '/api/admin/correction-requests/:id',
+  requireAuth,
+  requireRoles('ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const reqId = String(req.params.id);
+    try {
+      const removed = await withDbLock((draft) => {
+        ensureVerificationConfig(draft);
+        const idx = draft.correctionRequests.findIndex((c) => c.id === reqId);
+        if (idx === -1) throw new Error('Correction request not found.');
+        const [item] = draft.correctionRequests.splice(idx, 1);
+        appendAudit(
+          draft,
+          user,
+          'CORRECTION_REQUEST_REMOVED',
+          'correction_requests',
+          reqId,
+          { animalId: item.animalId, requestedField: item.requestedField, reason: item.reason },
+          null
+        );
+        return item;
+      });
+      res.json({ ok: true, removed });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Could not remove request.' });
+    }
+  }
+);
 
 // -----------------------------------------------------------------------------
-// CERTIFICATES (SERVER-SIDE PAYMENT LOCK FOR FARMERS)
+// CERTIFICATES, DETAILS SHEET & TRANSFERS (SERVER-SIDE PAYMENT LOCK FOR FARMERS)
 // -----------------------------------------------------------------------------
+
+function getRequestBaseUrl(req: express.Request): string {
+  return (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+}
+
+async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certificate, baseUrl: string): Promise<string> {
+  const animal = db.animals.find((a) => a.id === cert.animalId);
+  const farm = db.farms.find((f) => f.id === cert.farmId);
+  const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+  const dam = animal?.damId ? db.animals.find((a) => a.id === animal.damId) : undefined;
+  const sire = animal?.sireId ? db.animals.find((a) => a.id === animal.sireId) : undefined;
+  const qrPayload = buildPublicVerifyUrl(baseUrl, cert.certNumber, cert.version);
+
+  if (cert.type === 'lactation') {
+    const saved = await saveLactationCertPdf({
+      certNumber: cert.certNumber,
+      version: cert.version,
+      status: cert.status,
+      herdNumber: cert.snapshotHerdNumber || farm?.herdNumber || farm?.name || '—',
+      kNumber: cert.snapshotKNumber,
+      regName: cert.snapshotAnimalName,
+      earTag: cert.snapshotEarTag,
+      breed: cert.snapshotBreedName,
+      regNumber: cert.snapshotRegNumber,
+      grade: cert.snapshotClass,
+      ownerName: cert.snapshotOwnerName || animal?.currentOwnerName || farmer?.fullName || '—',
+      lactationNumber: cert.lactationNumber ?? 1,
+      calvingDate: cert.calvingDate ?? cert.issuedAt.slice(0, 10),
+      daysInMilk: cert.daysInMilk ?? 0,
+      totalYield: cert.totalYield ?? 0,
+      avgDailyYield: cert.avgDailyYield ?? 0,
+      avgFatPercent: cert.avgFatPercent ?? null,
+      avgProteinPercent: cert.avgProteinPercent ?? null,
+      verifiedRecordsCount: cert.verifiedRecordsCount ?? 0,
+      issuedAt: cert.issuedAt,
+      qrPayload,
+    });
+    return saved.fullPath;
+  }
+
+  const saved = await saveRegistrationCertPdf({
+    certNumber: cert.certNumber,
+    version: cert.version,
+    status: cert.status,
+    herdNumber: cert.snapshotHerdNumber || farm?.herdNumber || farm?.name || '—',
+    kNumber: cert.snapshotKNumber,
+    regName: cert.snapshotAnimalName,
+    earTag: cert.snapshotEarTag,
+    sex: cert.snapshotSex,
+    breed: cert.snapshotBreedName,
+    regNumber: cert.snapshotRegNumber,
+    grade: cert.snapshotClass,
+    birthDate: cert.snapshotBirthDate,
+    sireName: cert.snapshotSireName || sire?.name || 'Not recorded',
+    sireKNumber: cert.snapshotSireKNumber || sire?.kNumber || '',
+    damName: cert.snapshotDamName || dam?.name || 'Not recorded',
+    damKNumber: cert.snapshotDamKNumber || dam?.kNumber || '',
+    breederName: cert.snapshotBreederName || animal?.breederName || farmer?.fullName || '—',
+    breederAddress:
+      cert.snapshotBreederAddress || animal?.breederAddress || formatFarmerAddress(farmer, farm),
+    currentOwnerName: cert.snapshotOwnerName || animal?.currentOwnerName || farmer?.fullName || '—',
+    currentOwnerAddress:
+      cert.snapshotOwnerAddress || animal?.currentOwnerAddress || formatFarmerAddress(farmer, farm),
+    issuedAt: cert.issuedAt,
+    qrPayload,
+  });
+  return saved.fullPath;
+}
 
 app.get('/api/certificates/:id', requireAuth, (req: AuthedRequest, res) => {
   const user = req.currentUser!;
@@ -2956,9 +4556,9 @@ app.get('/api/certificates/:id', requireAuth, (req: AuthedRequest, res) => {
       res.status(403).json({ error: 'Access denied.' });
       return;
     }
-    if (!isCertificateUnlockedForFarmer(cert)) {
+    if (!isFarmerCertificateReleased(db, cert)) {
       res.status(402).json({
-        error: 'This certificate is locked until the registration invoice is paid in full.',
+        error: 'Verified, awaiting payment. This certificate unlocks once the registration invoice is paid.',
       });
       return;
     }
@@ -2966,241 +4566,537 @@ app.get('/api/certificates/:id', requireAuth, (req: AuthedRequest, res) => {
   res.json({ certificate: cert });
 });
 
+app.get('/api/certificates/:id/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const certId = String(req.params.id);
+  const mode = req.query.mode === 'print' ? 'print' : 'download';
+  const db = readDb();
+  const cert = db.certificates.find((c) => c.id === certId);
+  if (!cert) {
+    res.status(404).json({ error: 'Certificate not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!owned.includes(cert.farmId)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+    if (!isFarmerCertificateReleased(db, cert)) {
+      res.status(402).json({
+        error: 'Verified, awaiting payment. This certificate unlocks once the registration invoice is paid.',
+      });
+      return;
+    }
+  }
+
+  try {
+    const baseUrl = getRequestBaseUrl(req);
+    const pdfPath = await buildAndSaveCertPdf(db, cert, baseUrl);
+    await withDbLock((draft) => {
+      const target = draft.certificates.find((c) => c.id === certId);
+      if (target) {
+        logCertificateAccess(
+          draft,
+          target,
+          mode,
+          user,
+          `${mode === 'print' ? 'Printed' : 'Downloaded'} PDF v${target.version}`
+        );
+      }
+    });
+
+    const downloadName = `${cert.certNumber}-v${cert.version}.pdf`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `${mode === 'print' ? 'inline' : 'attachment'}; filename="${downloadName}"`
+    );
+    res.sendFile(pdfPath);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Could not generate certificate PDF.' });
+  }
+});
+
+app.put('/api/certificates/:id', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const certId = String(req.params.id);
+  const {
+    snapshotAnimalName,
+    snapshotEarTag,
+    snapshotBreedName,
+    snapshotOwnerName,
+    snapshotOwnerAddress,
+    note,
+  } = req.body ?? {};
+  try {
+    const baseUrl = getRequestBaseUrl(req);
+    const result = await withDbLock((draft) =>
+      editCertificateWithVersioning(
+        draft,
+        certId,
+        {
+          snapshotAnimalName,
+          snapshotEarTag,
+          snapshotBreedName,
+          snapshotOwnerName,
+          snapshotOwnerAddress,
+          note,
+        },
+        user,
+        baseUrl
+      )
+    );
+    // Regenerate PDFs outside lock (also marks superseded PDF cleanly if versioned)
+    const freshDb = readDb();
+    await buildAndSaveCertPdf(freshDb, result.certificate, baseUrl);
+    if (result.supersededCertificate) {
+      await buildAndSaveCertPdf(freshDb, result.supersededCertificate, baseUrl);
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not update certificate.' });
+  }
+});
+
 app.post('/api/certificates/:id/log', requireAuth, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
   const certId = String(req.params.id);
   const action = String(req.body?.action || 'view') as 'view' | 'print' | 'download';
-  const entry = await withDbLock((draft) => {
-    const cert = draft.certificates.find((c) => c.id === certId);
-    if (!cert) return null;
-    if (user.role === 'farmer') {
-      const owned = getFarmerOwnedFarmIds(user.id);
-      if (!owned.includes(cert.farmId) || !isCertificateUnlockedForFarmer(cert)) {
-        throw new Error('Certificate locked for farmer until paid.');
+  try {
+    const entry = await withDbLock((draft) => {
+      const cert = draft.certificates.find((c) => c.id === certId);
+      if (!cert) return null;
+      if (user.role === 'farmer') {
+        const owned = getFarmerOwnedFarmIds(user.id);
+        if (!owned.includes(cert.farmId) || !isFarmerCertificateReleased(draft, cert)) {
+          throw new Error('Verified, awaiting payment. Certificate locked for farmer until paid.');
+        }
       }
+      return logCertificateAccess(
+        draft,
+        cert,
+        action,
+        user,
+        req.body?.note ? String(req.body.note) : undefined
+      );
+    });
+    if (!entry) {
+      res.status(404).json({ error: 'Certificate not found.' });
+      return;
     }
-    const log = {
-      id: makeId('cl'),
-      certificateId: cert.id,
-      action,
-      actorId: user.id,
-      actorName: user.name,
-      actorRole: user.role,
-      timestamp: new Date().toISOString(),
-      note: req.body?.note ? String(req.body.note) : undefined,
-    };
-    draft.certificateLogs.unshift(log);
-    return log;
-  });
-  res.json({ log: entry });
+    res.json({ log: entry });
+  } catch (err) {
+    res.status(402).json({ error: err instanceof Error ? err.message : 'Certificate access denied.' });
+  }
 });
 
 app.post('/api/certificates/lactation', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
   const { animalId } = req.body ?? {};
   try {
-    const cert = await withDbLock((draft) => {
-      const animal = draft.animals.find((a) => a.id === animalId);
-      if (!animal) throw new Error('Animal not found.');
-      const breed = draft.breeds.find((b) => b.id === animal.breedId)!;
-      const lactation = draft.lactations.find((l) => l.animalId === animal.id && l.status === 'active') ?? null;
-      const check = validateLactationCertEligibility({
-        animal,
-        breed,
-        lactation,
-        milkEntries: draft.milkEntries,
-        minVerifiedRecords: draft.settings.minLactationVerifiedRecords,
-      });
-      if (!check.eligible) {
-        throw new Error(check.reasons.join(' '));
-      }
-      const farm = draft.farms.find((f) => f.id === animal.farmId)!;
-      const farmer = draft.farmers.find((fm) => fm.id === farm.farmerId)!;
-      const dam = animal.damId ? draft.animals.find((a) => a.id === animal.damId) : null;
-      const sire = animal.sireId ? draft.animals.find((a) => a.id === animal.sireId) : null;
-      const nowIso = new Date().toISOString();
-
-      draft.numberCounters.lactCertSeq += 1;
-      const certNumber = formatCertificateNumber('lactation', draft.numberCounters.lactCertSeq);
-      const newCert: Certificate = {
-        id: makeId('cert'),
-        certNumber,
-        type: 'lactation',
-        animalId: animal.id,
-        farmId: farm.id,
-        version: 1,
-        status: 'active',
-        issuedAt: nowIso,
-        issuedBy: user.id,
-        snapshotClass: animal.animalClass,
-        snapshotKNumber: animal.kNumber!,
-        snapshotRegNumber: animal.regNumber!,
-        snapshotBreedName: breed.name,
-        snapshotAnimalName: animal.name,
-        snapshotEarTag: animal.earTag,
-        snapshotFarmName: farm.name,
-        snapshotOwnerName: farmer.fullName,
-        snapshotSex: animal.sex,
-        snapshotBirthDate: animal.birthDate,
-        snapshotDamKNumber: dam?.kNumber ?? null,
-        snapshotSireKNumber: sire?.kNumber ?? null,
-        qrPayload: `https://klba.or.ke/verify/${certNumber}`,
-        lactationId: lactation!.id,
-        avgDailyYield: check.avgDailyYield,
-        verifiedRecordsCount: check.verifiedCount,
-      };
-      draft.certificates.unshift(newCert);
-      appendAudit(draft, user, 'LACTATION_CERT_ISSUED', 'certificate', newCert.id, null, {
-        certNumber,
-        avgDailyYield: check.avgDailyYield,
-        verifiedRecords: check.verifiedCount,
-      });
-      return newCert;
-    });
+    const baseUrl = getRequestBaseUrl(req);
+    const cert = await withDbLock((draft) =>
+      issueLactationCertificate(draft, String(animalId || ''), user, baseUrl)
+    );
+    await buildAndSaveCertPdf(readDb(), cert, baseUrl);
     res.status(201).json({ certificate: cert });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Cannot issue lactation certificate.' });
   }
 });
 
+app.get('/api/animals/:id/details-sheet/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const animalId = String(req.params.id);
+  const db = readDb();
+  const animal = db.animals.find((a) => a.id === animalId);
+  if (!animal) {
+    res.status(404).json({ error: 'Animal record not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!canAccessFarmRecord(user.role, owned, animal.farmId)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  }
+  const farm = db.farms.find((f) => f.id === animal.farmId);
+  const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+  const breed = db.breeds.find((b) => b.id === animal.breedId);
+  const dam = animal.damId ? db.animals.find((a) => a.id === animal.damId) : undefined;
+  const sire = animal.sireId ? db.animals.find((a) => a.id === animal.sireId) : undefined;
+  const activeCert = db.certificates.find(
+    (c) => c.animalId === animal.id && c.type === 'registration' && c.status === 'active'
+  );
+  const hideCertForFarmer =
+    user.role === 'farmer' && activeCert && !isFarmerCertificateReleased(db, activeCert);
+
+  try {
+    const buf = await generateAnimalDetailsSheetPdfBuffer({
+      herdNumber: farm?.herdNumber || '—',
+      farmName: farm?.name || '—',
+      county: farm?.county || '—',
+      tempRef: animal.tempRef,
+      kNumber: animal.kNumber || 'Pending verification',
+      regNumber: animal.regNumber || 'Pending verification',
+      name: animal.name,
+      earTag: animal.earTag,
+      breed: breed?.name || 'Unknown',
+      sex: animal.sex === 'female' ? 'Female' : 'Male',
+      birthDate: animal.birthDate,
+      grade: animal.animalClass,
+      status: animal.status,
+      verificationRoute: animal.verificationRoute || '—',
+      verifiedBy: animal.verifiedByName || animal.verifiedBy || '—',
+      verifiedAt: animal.verifiedAt ? new Date(animal.verifiedAt).toLocaleDateString('en-GB') : '—',
+      damDisplay: dam ? `${dam.name} (${dam.kNumber || dam.tempRef})` : 'Not recorded',
+      sireDisplay: sire ? `${sire.name} (${sire.kNumber || sire.tempRef})` : 'Not recorded',
+      breederName: animal.breederName || farmer?.fullName || '—',
+      breederAddress: animal.breederAddress || formatFarmerAddress(farmer, farm),
+      currentOwnerName: animal.currentOwnerName || farmer?.fullName || '—',
+      currentOwnerAddress: animal.currentOwnerAddress || formatFarmerAddress(farmer, farm),
+      birthWeightKg: animal.birthWeightKg != null ? `${animal.birthWeightKg} kg` : '—',
+      colourMarkings: animal.colourMarkings || '—',
+      notes: animal.notes || '—',
+      certificateNumber: hideCertForFarmer ? 'Awaiting payment' : activeCert?.certNumber || 'Not issued',
+      certificateStatus: hideCertForFarmer
+        ? 'Verified, awaiting payment'
+        : activeCert
+        ? `${activeCert.status} (v${activeCert.version})`
+        : '—',
+    });
+    const safeFile = `Animal-Details-${(animal.kNumber || animal.earTag || animal.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Could not generate details sheet.' });
+  }
+});
+
 // -----------------------------------------------------------------------------
-// MILK RECORDING & LAB TESTS (SERVER-SIDE DAIRY & LACTATION CHECKS)
+// OWNERSHIP TRANSFERS & TRANSFER CERTIFICATE LETTER PDF
 // -----------------------------------------------------------------------------
+
+app.get('/api/transfers', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req, res) => {
+  const db = readDb();
+  const transfers = db.transfers ?? [];
+  const animals = db.animals
+    .filter((a) => a.status === 'verified')
+    .map((a) => {
+      const farm = db.farms.find((f) => f.id === a.farmId);
+      const breed = db.breeds.find((b) => b.id === a.breedId);
+      const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+      return {
+        id: a.id,
+        name: a.name,
+        kNumber: a.kNumber,
+        earTag: a.earTag,
+        regNumber: a.regNumber,
+        sex: a.sex,
+        animalClass: a.animalClass,
+        breedName: breed?.name || 'Unknown',
+        farmId: a.farmId,
+        farmName: farm?.name || '—',
+        herdNumber: farm?.herdNumber || '—',
+        breederName: a.breederName || farmer?.fullName || '—',
+        breederAddress: a.breederAddress || formatFarmerAddress(farmer, farm),
+        currentOwnerName: a.currentOwnerName || farmer?.fullName || '—',
+        currentOwnerAddress: a.currentOwnerAddress || formatFarmerAddress(farmer, farm),
+      };
+    });
+  const farmers = db.farmers.map((fm) => ({
+    id: fm.id,
+    fullName: fm.fullName,
+    email: fm.email,
+    phone: fm.phone,
+    address: formatFarmerAddress(fm, db.farms.find((f) => f.farmerId === fm.id)),
+  }));
+  const farms = db.farms.map((f) => ({
+    id: f.id,
+    farmerId: f.farmerId,
+    name: f.name,
+    herdNumber: f.herdNumber,
+    county: f.county,
+  }));
+  const activeTransferFee = resolveActiveFee(db.feeSchedule, { category: 'transfer' });
+  res.json({
+    transfers,
+    animals,
+    farmers,
+    farms,
+    transferFeeKes: activeTransferFee?.amountKes ?? 0,
+  });
+});
+
+app.post('/api/transfers', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  try {
+    const { transfer, invoice } = await withDbLock((draft) =>
+      transferAnimals(draft, req.body ?? {}, user)
+    );
+    await saveTransferLetterPdf({
+      letterNumber: transfer.letterNumber,
+      transferDateFormatted: formatLetterDate(transfer.transferDate),
+      newOwnerName: transfer.newOwnerName,
+      newOwnerAddressLines: formatFarmerAddressLines(transfer.newOwnerAddress),
+      breederName: transfer.breederName,
+      breederAddress: transfer.breederAddress,
+      animals: transfer.animals,
+    });
+    if (invoice) {
+      const dbRef = readDb();
+      const invFarm = dbRef.farms.find((f) => f.id === invoice.farmId);
+      await saveInvoicePdf({
+        invoiceNumber: invoice.invoiceNumber,
+        status: invoice.status,
+        issuedAt: invoice.issuedAt,
+        dueDate: invoice.dueDate,
+        farmerName: transfer.newOwnerName,
+        farmerEmail: invoice.emailedTo || 'info@klba.or.ke',
+        postalAddress: transfer.newOwnerAddress,
+        farmName: invFarm?.name || transfer.newOwnerName,
+        herdNumber: invFarm?.herdNumber ?? null,
+        county: invFarm?.county || '',
+        lines: invoice.lines,
+        totalKes: invoice.totalKes,
+        paidKes: invoice.paidKes,
+        creditedKes: invoice.creditedKes,
+      });
+    }
+    res.status(201).json({ transfer, invoice });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Transfer failed.' });
+  }
+});
+
+app.get('/api/transfers/:id/pdf', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), async (req, res) => {
+  const db = readDb();
+  const transfer = (db.transfers ?? []).find((t) => t.id === req.params.id);
+  if (!transfer) {
+    res.status(404).json({ error: 'Transfer letter not found.' });
+    return;
+  }
+  try {
+    let fullPath = getCertificateFilePath(transfer.pdfFile || `${transfer.letterNumber}.pdf`);
+    if (!fs.existsSync(fullPath)) {
+      const saved = await saveTransferLetterPdf({
+        letterNumber: transfer.letterNumber,
+        transferDateFormatted: formatLetterDate(transfer.transferDate),
+        newOwnerName: transfer.newOwnerName,
+        newOwnerAddressLines: formatFarmerAddressLines(transfer.newOwnerAddress),
+        breederName: transfer.breederName,
+        breederAddress: transfer.breederAddress,
+        animals: transfer.animals,
+      });
+      fullPath = saved.fullPath;
+    }
+    const safeName = `${transfer.letterNumber}.pdf`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.sendFile(fullPath);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Could not serve transfer letter PDF.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// MILK RECORDING, LACTATIONS & LAB TEST DAYS (STRICT SERVER-SIDE ELIGIBILITY)
+// -----------------------------------------------------------------------------
+
+app.get('/api/milk/overview', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  const isFarmer = user.role === 'farmer';
+  const ownedFarmIds = isFarmer ? getFarmerOwnedFarmIds(user.id) : [];
+  const breedById = new Map(db.breeds.map((b) => [b.id, b]));
+  const farmById = new Map(db.farms.map((f) => [f.id, f]));
+
+  // Beef animals NEVER appear in milk screens
+  const visibleFarms = isFarmer
+    ? db.farms.filter((f) => ownedFarmIds.includes(f.id))
+    : db.farms;
+  const visibleFarmIds = new Set(visibleFarms.map((f) => f.id));
+
+  const dairyAnimals = db.animals
+    .filter((a) => visibleFarmIds.has(a.farmId) && isDairyBreed(breedById.get(a.breedId)))
+    .map((a) => {
+      const breed = breedById.get(a.breedId)!;
+      const farm = farmById.get(a.farmId);
+      const elig = checkAnimalMilkEligibility(db, a, isFarmer ? ownedFarmIds : undefined);
+      const lactations = db.lactations
+        .filter((l) => l.animalId === a.id)
+        .sort((x, y) => y.lactationNumber - x.lactationNumber);
+      const activeLactation = lactations.find((l) => l.status === 'active') ?? null;
+      const animalEntries = db.milkEntries.filter((m) => m.animalId === a.id);
+      const verifiedCount = activeLactation
+        ? animalEntries.filter((m) => m.lactationId === activeLactation.id && m.verified && !m.flagged).length
+        : 0;
+      const cert = db.certificates.find(
+        (c) => c.animalId === a.id && c.type === 'lactation' && c.status === 'active'
+      ) ?? null;
+      return {
+        ...a,
+        breedName: breed.name,
+        breedPurpose: breed.purpose,
+        farmName: farm?.name || '—',
+        herdNumber: farm?.herdNumber || '—',
+        county: farm?.county || '—',
+        milkEligible: elig.eligible,
+        milkIneligibleReasons: elig.reasons,
+        activeLactation,
+        lactations,
+        verifiedMilkCount: verifiedCount,
+        lactationCert: cert,
+      };
+    });
+
+  const dairyAnimalIds = new Set(dairyAnimals.map((a) => a.id));
+  const isRecorderOnly =
+    user.role === 'staff' &&
+    userHasSpecialization(user, 'milk_recorder') &&
+    !userHasSpecialization(user, 'recording_officer') &&
+    !userHasSpecialization(user, 'lab_staff');
+
+  const milkEntries = db.milkEntries
+    .filter((m) => {
+      if (!dairyAnimalIds.has(m.animalId)) return false;
+      if (isFarmer) return ownedFarmIds.includes(m.farmId);
+      if (isRecorderOnly) {
+        const f = farmById.get(m.farmId);
+        return matchesRegion(user.region, f?.county);
+      }
+      return true;
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const dairyFarms = visibleFarms.filter((f) =>
+    dairyAnimals.some((a) => a.farmId === f.id)
+  );
+
+  res.json({
+    hasDairyAnimals: dairyAnimals.length > 0,
+    minLactationVerifiedRecords: db.settings.minLactationVerifiedRecords ?? 5,
+    dairyFarms,
+    dairyAnimals,
+    eligibleAnimals: dairyAnimals.filter((a) => a.milkEligible),
+    milkEntries,
+    labTestDays: (db.labTestDays ?? []).filter((td) =>
+      isFarmer ? ownedFarmIds.includes(td.farmId) : true
+    ),
+  });
+});
 
 app.post('/api/milk/entries', requireAuth, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
+  if (user.role === 'accountant' || user.role === 'it_admin') {
+    res.status(403).json({ error: 'Only farmers, milk recorders, or CEO can record milk entries.' });
+    return;
+  }
   const { animalId, date, morningYield, eveningYield, notes, clientSubmissionId } = req.body ?? {};
-  const todayStr = new Date().toISOString().slice(0, 10);
-
   try {
-    const out = await withDbLock((draft) => {
-      if (clientSubmissionId && draft.processedSubmissionIds.includes(String(clientSubmissionId))) {
-        const dup = draft.milkEntries.find((m) => m.clientSubmissionId === clientSubmissionId);
-        return { duplicate: true, entry: dup };
-      }
-
-      const animal = draft.animals.find((a) => a.id === animalId) ?? null;
-      if (user.role === 'farmer' && animal) {
-        const owned = getFarmerOwnedFarmIds(user.id);
-        if (!owned.includes(animal.farmId)) {
-          throw new Error('You can only log milk records for your own farm.');
+    const out = await withDbLock((draft) =>
+      createMilkEntryWithRules(
+        draft,
+        {
+          animalId: String(animalId || ''),
+          date: String(date || ''),
+          morningYield,
+          eveningYield,
+          notes: notes !== undefined ? String(notes) : '',
+          clientSubmissionId: clientSubmissionId ? String(clientSubmissionId) : undefined,
+        },
+        user,
+        {
+          actorFarmIds: user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : undefined,
         }
-      }
-      const breed = animal ? draft.breeds.find((b) => b.id === animal.breedId) ?? null : null;
-      const lactation = animal
-        ? draft.lactations.find((l) => l.animalId === animal.id && l.status === 'active') ?? null
-        : null;
-
-      const check = validateMilkEntry({
-        animal,
-        breed,
-        lactation,
-        existingEntries: draft.milkEntries,
-        date: String(date || ''),
-        morningYield: Number(morningYield),
-        eveningYield: Number(eveningYield),
-        todayStr,
-      });
-
-      if (!check.valid) {
-        throw new Error(check.errors.join(' '));
-      }
-
-      const nowIso = new Date().toISOString();
-      const isStaff = user.role === 'staff' || user.role === 'ceo';
-      const entry = {
-        id: makeId('m'),
-        animalId: animal!.id,
-        farmId: animal!.farmId,
-        lactationId: lactation!.id,
-        date: String(date),
-        morningYield: Number(morningYield),
-        eveningYield: Number(eveningYield),
-        totalYield: check.totalYield,
-        notes: String(notes || '').trim(),
-        source: isStaff ? ('milk_recorder' as const) : ('farmer_reported' as const),
-        verified: isStaff,
-        verifiedBy: isStaff ? user.id : undefined,
-        verifiedAt: isStaff ? nowIso : undefined,
-        flagged: false,
-        createdBy: user.id,
-        createdAt: nowIso,
-        clientSubmissionId: clientSubmissionId ? String(clientSubmissionId) : undefined,
-      };
-      draft.milkEntries.unshift(entry);
-      if (clientSubmissionId) draft.processedSubmissionIds.push(String(clientSubmissionId));
-
-      // Notify by role (milk recorders, lab staff) — NOT everyone
-      draft.notifications.unshift({
-        id: makeId('n'),
-        recipientRole: 'staff',
-        recipientSpecialization: 'milk_recorder',
-        title: `New milk record — ${animal!.name}`,
-        message: `${check.totalYield} L logged on ${date} (${entry.source === 'farmer_reported' ? 'Farmer-reported' : 'Staff verified'}).`,
-        entityType: 'milk',
-        entityId: entry.id,
-        readBy: [],
-        createdAt: nowIso,
-      });
-      draft.notifications.unshift({
-        id: makeId('n'),
-        recipientRole: 'staff',
-        recipientSpecialization: 'lab_staff',
-        title: `Sample eligible for lab test — ${animal!.kNumber}`,
-        message: `${animal!.name} recorded ${check.totalYield} L on ${date}.`,
-        entityType: 'milk',
-        entityId: entry.id,
-        readBy: [],
-        createdAt: nowIso,
-      });
-
-      appendAudit(draft, user, 'MILK_RECORD_ADDED', 'milk_entry', entry.id, null, {
-        animalId: animal!.id,
-        date,
-        totalYield: check.totalYield,
-      });
-
-      return { entry };
-    });
-
-    res.status(201).json(out);
+      )
+    );
+    res.status(out.duplicate ? 200 : 201).json(out);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Milk entry rejected.' });
   }
 });
 
+app.put('/api/milk/entries/:id', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const { morningYield, eveningYield, date, notes, reason } = req.body ?? {};
+  try {
+    const entry = await withDbLock((draft) =>
+      editMilkEntryWithReason(
+        draft,
+        String(req.params.id),
+        {
+          morningYield: Number(morningYield),
+          eveningYield: Number(eveningYield),
+          date: date ? String(date) : undefined,
+          notes: notes !== undefined ? String(notes) : undefined,
+          reason: String(reason || ''),
+        },
+        user
+      )
+    );
+    res.json({ entry });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not update milk entry.' });
+  }
+});
+
 app.post('/api/milk/entries/:id/verify', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const entry = await withDbLock((draft) => {
-    const item = draft.milkEntries.find((m) => m.id === req.params.id);
-    if (!item) throw new Error('Milk entry not found.');
-    item.verified = true;
-    item.flagged = false;
-    item.flagReason = undefined;
-    item.verifiedBy = user.id;
-    item.verifiedAt = new Date().toISOString();
-    appendAudit(draft, user, 'MILK_RECORD_VERIFIED', 'milk_entry', item.id, { verified: false }, { verified: true });
-    return item;
-  });
-  res.json({ entry });
+  try {
+    const entry = await withDbLock((draft) => {
+      const item = draft.milkEntries.find((m) => m.id === req.params.id);
+      if (!item) throw new Error('Milk entry not found.');
+      item.verified = true;
+      item.flagged = false;
+      item.flagReason = undefined;
+      item.verifiedBy = user.id;
+      item.verifiedByName = user.name;
+      item.verifiedAt = new Date().toISOString();
+      appendAudit(draft, user, 'MILK_RECORD_VERIFIED', 'milk_entry', item.id, { verified: false }, { verified: true });
+      return item;
+    });
+    res.json({ entry });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not verify entry.' });
+  }
 });
 
 app.post('/api/milk/entries/:id/flag', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const entry = await withDbLock((draft) => {
-    const item = draft.milkEntries.find((m) => m.id === req.params.id);
-    if (!item) throw new Error('Milk entry not found.');
-    item.flagged = true;
-    item.flagReason = String(req.body?.reason || 'Requires milk recorder follow-up.');
-    appendAudit(draft, user, 'MILK_RECORD_FLAGGED', 'milk_entry', item.id, { flagged: false }, { flagged: true, reason: item.flagReason });
-    return item;
-  });
-  res.json({ entry });
+  try {
+    const entry = await withDbLock((draft) => {
+      const item = draft.milkEntries.find((m) => m.id === req.params.id);
+      if (!item) throw new Error('Milk entry not found.');
+      item.flagged = true;
+      item.verified = false;
+      item.flagReason = String(req.body?.reason || 'Requires milk recorder follow-up.');
+      appendAudit(draft, user, 'MILK_RECORD_FLAGGED', 'milk_entry', item.id, { flagged: false }, { flagged: true, reason: item.flagReason });
+      return item;
+    });
+    res.json({ entry });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not flag entry.' });
+  }
 });
 
 app.post('/api/milk/entries/:id/lab', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const { fatPercent, proteinPercent, cellCount, lactose, sampleNumber } = req.body ?? {};
+  const {
+    fatPercent,
+    proteinPercent,
+    cellCount,
+    lactose,
+    sampleNumber,
+    amYield,
+    pmYield,
+    daysYield,
+    testGroup,
+    testDayType,
+  } = req.body ?? {};
   const check = validateLabEntry({
     fatPercent: Number(fatPercent),
     proteinPercent: Number(proteinPercent),
@@ -3212,62 +5108,79 @@ app.post('/api/milk/entries/:id/lab', requireAuth, requireRoles('staff', 'ceo'),
     res.status(400).json({ error: check.errors.join(' ') });
     return;
   }
-  const entry = await withDbLock((draft) => {
-    const item = draft.milkEntries.find((m) => m.id === req.params.id);
-    if (!item) throw new Error('Milk entry not found.');
-    item.labResult = {
-      fatPercent: Number(fatPercent),
-      proteinPercent: Number(proteinPercent),
-      cellCount: Number(cellCount),
-      lactose: Number(lactose),
-      sampleNumber: String(sampleNumber).trim(),
-      recordedBy: user.id,
-      recordedAt: new Date().toISOString(),
-    };
-    appendAudit(draft, user, 'LAB_RESULT_RECORDED', 'milk_entry', item.id, null, {
-      sampleNumber: item.labResult.sampleNumber,
-      fatPercent: item.labResult.fatPercent,
-      proteinPercent: item.labResult.proteinPercent,
+  try {
+    const entry = await withDbLock((draft) => {
+      const item = draft.milkEntries.find((m) => m.id === req.params.id);
+      if (!item) throw new Error('Milk entry not found.');
+      const am = amYield !== undefined && amYield !== '' ? Number(amYield) : item.morningYield;
+      const pm = pmYield !== undefined && pmYield !== '' ? Number(pmYield) : item.eveningYield;
+      const effectiveDaysYield =
+        daysYield !== undefined && daysYield !== '' && Number(daysYield) > 0
+          ? Number(daysYield)
+          : Math.round((am + pm) * 100) / 100 || item.totalYield;
+      const fatKg = Math.round(((effectiveDaysYield * Number(fatPercent)) / 100) * 1000) / 1000;
+      const proteinKg = Math.round(((effectiveDaysYield * Number(proteinPercent)) / 100) * 1000) / 1000;
+      item.labResult = {
+        testDayType: testDayType ? String(testDayType) : 'official',
+        amYield: am,
+        pmYield: pm,
+        daysYield: effectiveDaysYield,
+        fatPercent: Number(fatPercent),
+        fatKg,
+        proteinPercent: Number(proteinPercent),
+        proteinKg,
+        cellCount: Number(cellCount),
+        lactose: Number(lactose),
+        sampleNumber: String(sampleNumber).trim(),
+        testGroup: testGroup ? String(testGroup).trim() : undefined,
+        recordedBy: user.id,
+        recordedByName: user.name,
+        recordedAt: new Date().toISOString(),
+      };
+      appendAudit(draft, user, 'LAB_RESULT_RECORDED', 'milk_entry', item.id, null, {
+        sampleNumber: item.labResult.sampleNumber,
+        fatPercent: item.labResult.fatPercent,
+        fatKg,
+        proteinPercent: item.labResult.proteinPercent,
+        proteinKg,
+      });
+      return item;
     });
-    return item;
-  });
-  res.json({ entry });
+    res.json({ entry });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not save lab result.' });
+  }
+});
+
+app.post('/api/milk/lab-test-days', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  try {
+    const out = await withDbLock((draft) => recordLabTestDayBatch(draft, req.body ?? {}, user));
+    res.status(201).json(out);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not record test day.' });
+  }
 });
 
 app.post('/api/milk/lactations', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const { animalId, calvingDate } = req.body ?? {};
   try {
-    const lactation = await withDbLock((draft) => {
-      const animal = draft.animals.find((a) => a.id === animalId);
-      if (!animal || animal.sex !== 'female' || animal.status !== 'verified') {
-        throw new Error('Animal must be a verified female.');
-      }
-      const breed = draft.breeds.find((b) => b.id === animal.breedId);
-      if (!breed || breed.purpose === 'beef') {
-        throw new Error('Lactations can only be opened for dairy or dual-purpose breeds.');
-      }
-      for (const old of draft.lactations.filter((l) => l.animalId === animal.id && l.status === 'active')) {
-        old.status = 'ended';
-        old.endDate = new Date().toISOString().slice(0, 10);
-      }
-      const nextNo = draft.lactations.filter((l) => l.animalId === animal.id).length + 1;
-      const newLac = {
-        id: makeId('lac'),
-        animalId: animal.id,
-        farmId: animal.farmId,
-        lactationNumber: nextNo,
-        calvingDate: String(calvingDate || new Date().toISOString().slice(0, 10)),
-        status: 'active' as const,
-        unresolvedFlags: false,
-      };
-      draft.lactations.unshift(newLac);
-      appendAudit(draft, user, 'LACTATION_OPENED', 'lactation', newLac.id, null, { animalId: animal.id, lactationNumber: nextNo });
-      return newLac;
-    });
+    const lactation = await withDbLock((draft) => openLactationRecord(draft, req.body ?? {}, user));
     res.status(201).json({ lactation });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Could not open lactation.' });
+  }
+});
+
+app.post('/api/milk/lactations/:id/end', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  try {
+    const lactation = await withDbLock((draft) =>
+      endLactationRecord(draft, String(req.params.id), req.body ?? {}, user)
+    );
+    res.json({ lactation });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not end lactation.' });
   }
 });
 
@@ -3297,20 +5210,279 @@ function enforceAccountsWriteAccess(req: AuthedRequest, res: Response, next: Nex
   next();
 }
 
-// Blanket read endpoint for accounts workspace (filtered strictly to own farm for farmers)
+function persistReceiptPdfSafely(
+  db: ReturnType<typeof readDb>,
+  receipt: ReturnType<typeof readDb>['receipts'][number]
+) {
+  const farm = db.farms.find((f) => f.id === receipt.farmId);
+  const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+  const inv = db.invoices.find((i) => i.id === receipt.invoiceId);
+  const postalLine = farmer?.postalAddress
+    ? `P.O. Box ${farmer.postalAddress.poBox}, ${farmer.postalAddress.town} ${farmer.postalAddress.postalCode}`.trim()
+    : undefined;
+  return saveReceiptPdf({
+    receiptNumber: receipt.receiptNumber,
+    invoiceNumber: inv?.invoiceNumber || receipt.invoiceId,
+    farmerName: receipt.farmerName || farmer?.fullName || 'KLBA Member',
+    farmerEmail: receipt.emailedTo || farmer?.email || '',
+    postalAddress: postalLine,
+    farmName: receipt.farmName || farm?.name || 'Registered Farm',
+    herdNumber: farm?.herdNumber || receipt.herdNumber || null,
+    county: farm?.county || '',
+    description: inv?.lines?.[0]?.description || `Payment — ${farm?.name || receipt.farmId}`,
+    amountKes: receipt.amountKes,
+    method: receipt.method,
+    reference: receipt.reference,
+    issuedAt: receipt.issuedAt,
+  }).catch(() => undefined);
+}
+
+// Read endpoint for Accountant, CEO, read-only IT Admin (to check for errors), and own-farm Farmers. Staff get 403.
 app.get('/api/accounts', requireAuth, (req: AuthedRequest, res) => {
   const user = req.currentUser!;
+  if (user.role === 'staff') {
+    res.status(403).json({
+      error: 'Accounts and funds are not accessible to staff. You will receive payment confirmation notifications to continue processing.',
+    });
+    return;
+  }
   const db = readDb();
+  ensureAccountsConfig(db);
   const isFarmer = user.role === 'farmer';
+  const isCeo = user.role === 'ceo';
   const ownedFarmIds = isFarmer ? getFarmerOwnedFarmIds(user.id) : [];
+
+  const invoices = isFarmer
+    ? db.invoices.filter((i) => ownedFarmIds.includes(i.farmId))
+    : db.invoices;
+  const payments = isFarmer
+    ? db.payments.filter((p) => ownedFarmIds.includes(p.farmId))
+    : db.payments;
+  const receipts = isFarmer
+    ? db.receipts.filter((r) => ownedFarmIds.includes(r.farmId))
+    : db.receipts;
+  const creditNotes = isFarmer
+    ? db.creditNotes.filter((c) => ownedFarmIds.includes(c.farmId))
+    : db.creditNotes;
+  const farms = isFarmer ? db.farms.filter((f) => ownedFarmIds.includes(f.id)) : db.farms;
+  const farmers = isFarmer
+    ? db.farmers.filter((fm) => fm.userId === user.id)
+    : db.farmers;
+  const animals = isFarmer
+    ? db.animals.filter((a) => ownedFarmIds.includes(a.farmId))
+    : db.animals;
+
+  const accountsFeed = isCeo ? db.auditLog.filter(isAccountsAuditEntry).slice(0, 100) : [];
+
   res.json({
     canEdit: canWriteAccounts(user.role),
     feeSchedule: db.feeSchedule,
-    invoices: isFarmer ? db.invoices.filter((i) => ownedFarmIds.includes(i.farmId)) : db.invoices,
-    payments: isFarmer ? db.payments.filter((p) => ownedFarmIds.includes(p.farmId)) : db.payments,
-    receipts: isFarmer ? db.receipts.filter((r) => ownedFarmIds.includes(r.farmId)) : db.receipts,
-    creditNotes: isFarmer ? db.creditNotes.filter((c) => ownedFarmIds.includes(c.farmId)) : db.creditNotes,
+    invoices,
+    payments,
+    receipts,
+    creditNotes,
+    farms: farms.map((f) => ({ id: f.id, name: f.name, county: f.county, herdNumber: f.herdNumber ?? null, farmerId: f.farmerId })),
+    farmers: farmers.map((fm) => ({ id: fm.id, fullName: fm.fullName, email: fm.email })),
+    animals: animals.map((a) => ({
+      id: a.id,
+      name: a.name,
+      kNumber: a.kNumber,
+      animalClass: a.animalClass,
+      farmId: a.farmId,
+      certificateReleased: Boolean(a.certificateReleased),
+      certificateReleasedOverride: Boolean(a.certificateReleasedOverride),
+      certificateReleasedOverrideByName: a.certificateReleasedOverrideByName,
+      certificateReleasedOverrideReason: a.certificateReleasedOverrideReason,
+    })),
+    accountsFeed,
   });
+});
+
+// Farmer Home summary (strictly scoped to own farms)
+app.get('/api/farmer/home', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  ensureAccountsConfig(db);
+  res.json(buildFarmerHomeSummary(db, user.id));
+});
+
+// Farmer read-only Pay Now action for their own unpaid invoices (idempotent; cannot edit invoice amounts)
+app.post('/api/farmer/invoices/:id/pay', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  if (user.role !== 'farmer') {
+    res.status(403).json({ error: 'Use the accounts payment endpoint for staff payment entry.' });
+    return;
+  }
+  const invoiceId = String(req.params.id);
+  const { method, reference, idempotencyKey } = req.body ?? {};
+  const payMethod: 'mpesa' | 'card' = method === 'card' ? 'card' : 'mpesa';
+  try {
+    const out = await withDbLock((draft) => {
+      ensureAccountsConfig(draft);
+      const ownedFarmIds = getFarmerOwnedFarmIds(user.id);
+      const inv = draft.invoices.find((i) => i.id === invoiceId || i.invoiceNumber === invoiceId);
+      if (!inv) {
+        const err = new Error('Invoice not found.');
+        (err as Error & { status?: number }).status = 404;
+        throw err;
+      }
+      if (!ownedFarmIds.includes(inv.farmId)) {
+        const err = new Error('Access denied. You can only pay invoices for your own farm.');
+        (err as Error & { status?: number }).status = 403;
+        throw err;
+      }
+      if (inv.status === 'paid' || inv.status === 'cancelled') {
+        const err = new Error(`This invoice is already ${inv.status}.`);
+        (err as Error & { status?: number }).status = 400;
+        throw err;
+      }
+      const balance = Math.max(0, inv.totalKes - inv.paidKes - (inv.creditedKes || 0));
+      if (balance <= 0) {
+        const err = new Error('No balance remaining on this invoice.');
+        (err as Error & { status?: number }).status = 400;
+        throw err;
+      }
+      const paidRef = reference || `${payMethod.toUpperCase()}-${Date.now().toString().slice(-6)}`;
+      const paidRes = recordInvoicePayment(
+        draft,
+        inv.id,
+        {
+          method: payMethod,
+          reference: paidRef,
+          amountKes: balance,
+          idempotencyKey: idempotencyKey || `farmer-pay-${inv.id}-${Date.now()}`,
+          confirmImmediately: true,
+        },
+        user
+      );
+      const nowIso = new Date().toISOString();
+      paidRes.invoice.paidAt = nowIso;
+      paidRes.invoice.paidMethod = payMethod;
+      paidRes.invoice.paidReference = paidRef;
+      paidRes.invoice.receiptNumber = paidRes.receipt?.receiptNumber;
+      const farmer = draft.farmers.find((fm) => fm.id === paidRes.invoice.farmerId) ?? null;
+      if (!paidRes.duplicate && farmer) {
+        queuePaidInvoiceEmail(draft, paidRes.invoice, paidRes.receipt, farmer, nowIso);
+      }
+      const farm = draft.farms.find((f) => f.id === paidRes.invoice.farmId) ?? null;
+      return { ...paidRes, farmer, farm };
+    });
+
+    if (out.receipt) {
+      await persistReceiptPdfSafely(readDb(), out.receipt);
+    }
+
+    // Regenerate official PAID invoice PDF with PAID stamp & payment details
+    if (out.invoice && out.farm && out.farmer) {
+      const postalLine = out.farmer.postalAddress
+        ? `P.O. Box ${out.farmer.postalAddress.poBox}, ${out.farmer.postalAddress.town} ${out.farmer.postalAddress.postalCode}`.trim()
+        : undefined;
+      await saveInvoicePdf({
+        invoiceNumber: out.invoice.invoiceNumber,
+        status: out.invoice.status,
+        issuedAt: out.invoice.issuedAt,
+        dueDate: out.invoice.dueDate,
+        farmerName: out.farmer.fullName,
+        farmerEmail: out.invoice.emailedTo || out.farmer.email,
+        postalAddress: postalLine,
+        farmName: out.farm.name,
+        herdNumber: out.farm.herdNumber ?? null,
+        county: out.farm.county,
+        lines: out.invoice.lines,
+        totalKes: out.invoice.totalKes,
+        paidKes: out.invoice.paidKes,
+        creditedKes: out.invoice.creditedKes,
+        paidAt: out.invoice.paidAt,
+        paidMethod: out.invoice.paidMethod,
+        paidReference: out.invoice.paidReference,
+        receiptNumber: out.invoice.receiptNumber,
+        registrationBatchId: out.invoice.registrationBatchId,
+      }).catch(() => undefined);
+    }
+
+    res.status(out.duplicate ? 200 : 201).json({
+      duplicate: out.duplicate,
+      invoice: out.invoice,
+      payment: out.payment,
+      receipt: out.receipt,
+    });
+  } catch (err) {
+    const status = (err as Error & { status?: number }).status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Payment failed.' });
+  }
+});
+
+// Farmer batch Pay All action: settles all unpaid invoices from the SAME registrationBatchId together
+app.post('/api/farmer/batches/pay', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  if (user.role !== 'farmer') {
+    res.status(403).json({ error: 'Only farmers can pay registration batches here.' });
+    return;
+  }
+  const { batchId, invoiceIds, method, reference, idempotencyKey } = req.body ?? {};
+  const payMethod: 'mpesa' | 'card' = method === 'card' ? 'card' : 'mpesa';
+  try {
+    const out = await withDbLock((draft) => {
+      ensureAccountsConfig(draft);
+      const ownedFarmIds = getFarmerOwnedFarmIds(user.id);
+      const resPay = payFarmerBatch(
+        draft,
+        {
+          batchId: typeof batchId === 'string' ? batchId : undefined,
+          invoiceIds: Array.isArray(invoiceIds) ? invoiceIds : undefined,
+          method: payMethod,
+          reference: typeof reference === 'string' ? reference : undefined,
+          idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
+        },
+        user,
+        ownedFarmIds
+      );
+      const farm = draft.farms.find((f) => f.id === resPay.invoice.farmId) ?? null;
+      return { ...resPay, farm };
+    });
+
+    if (out.receipt) {
+      await persistReceiptPdfSafely(readDb(), out.receipt);
+    }
+
+    if (out.invoice && out.farm && out.farmer) {
+      const postalLine = out.farmer.postalAddress
+        ? `P.O. Box ${out.farmer.postalAddress.poBox}, ${out.farmer.postalAddress.town} ${out.farmer.postalAddress.postalCode}`.trim()
+        : undefined;
+      await saveInvoicePdf({
+        invoiceNumber: out.invoice.invoiceNumber,
+        status: out.invoice.status,
+        issuedAt: out.invoice.issuedAt,
+        dueDate: out.invoice.dueDate,
+        farmerName: out.farmer.fullName,
+        farmerEmail: out.invoice.emailedTo || out.farmer.email,
+        postalAddress: postalLine,
+        farmName: out.farm.name,
+        herdNumber: out.farm.herdNumber ?? null,
+        county: out.farm.county,
+        lines: out.invoice.lines,
+        totalKes: out.invoice.totalKes,
+        paidKes: out.invoice.paidKes,
+        creditedKes: out.invoice.creditedKes,
+        paidAt: out.invoice.paidAt,
+        paidMethod: out.invoice.paidMethod,
+        paidReference: out.invoice.paidReference,
+        receiptNumber: out.invoice.receiptNumber,
+        registrationBatchId: out.invoice.registrationBatchId,
+      }).catch(() => undefined);
+    }
+
+    res.status(out.duplicate ? 200 : 201).json({
+      duplicate: out.duplicate,
+      invoice: out.invoice,
+      coveredInvoices: out.coveredInvoices,
+      payment: out.payment,
+      receipt: out.receipt,
+    });
+  } catch (err) {
+    const status = (err as Error & { status?: number }).status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Batch payment failed.' });
+  }
 });
 
 // Blanket guard ensuring ANY POST/PUT/PATCH/DELETE under /api/accounts is rejected with 403 for IT admin, staff, farmer
@@ -3322,105 +5494,237 @@ app.all('/api/accounts/*', requireAuth, (req: AuthedRequest, res: Response, next
   enforceAccountsWriteAccess(req, res, next);
 });
 
-app.put('/api/accounts/fees/:id', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
+// Explicit immutability rules: issued invoices can never be edited or deleted
+const rejectInvoiceMutation = (_req: AuthedRequest, res: Response) => {
+  res.status(403).json({
+    error: 'Issued invoices cannot be edited or deleted. Issue a credit note (CN series) instead.',
+  });
+};
+app.put('/api/accounts/invoices/:id', requireAuth, enforceAccountsWriteAccess, rejectInvoiceMutation);
+app.patch('/api/accounts/invoices/:id', requireAuth, enforceAccountsWriteAccess, rejectInvoiceMutation);
+app.delete('/api/accounts/invoices/:id', requireAuth, enforceAccountsWriteAccess, rejectInvoiceMutation);
+
+// Create a new price table entry (preserves history by closing matching active row)
+app.post('/api/accounts/fees', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const amountKes = Number(req.body?.amountKes);
-  if (!Number.isFinite(amountKes) || amountKes < 0) {
-    res.status(400).json({ error: 'Valid non-negative fee amount in KES is required.' });
-    return;
-  }
   try {
     const fee = await withDbLock((draft) => {
-      const item = draft.feeSchedule.find((f) => f.id === req.params.id);
-      if (!item) throw new Error('Fee item not found.');
-      const oldAmt = item.amountKes;
-      item.amountKes = Math.round(amountKes);
-      item.updatedAt = new Date().toISOString();
-      item.updatedBy = user.id;
-      if (item.category === 'farm_registration') {
-        draft.settings.farmRegistrationFeeKes = item.amountKes;
-      }
-      appendAudit(draft, user, 'FEE_UPDATED', 'fee_schedule', item.id, { amountKes: oldAmt }, { amountKes: item.amountKes });
-      return item;
+      ensureAccountsConfig(draft);
+      const created = createPriceItem(draft, req.body ?? {}, user);
+      recordChangeReview(draft, user, {
+        entityType: 'price',
+        entityId: created.id,
+        summary: `Added price item ${created.label} (${created.code}): KES ${created.amountKes.toLocaleString()}`,
+        oldValue: null,
+        newValue: { code: created.code, label: created.label, amountKes: created.amountKes },
+        riskLevel: 'high',
+      });
+      return created;
     });
-    res.json({ fee });
+    res.status(201).json({ fee });
   } catch (err) {
-    res.status(404).json({ error: err instanceof Error ? err.message : 'Update failed.' });
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create price.' });
   }
 });
 
-app.post('/api/accounts/invoices/:id/payments', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
+// Update a price table entry while keeping the old price row in history
+app.put('/api/accounts/fees/:id', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const { method, reference, amountKes } = req.body ?? {};
   try {
     const out = await withDbLock((draft) => {
-      const inv = draft.invoices.find((i) => i.id === req.params.id);
-      if (!inv) throw new Error('Invoice not found.');
-      if (inv.status === 'paid') throw new Error('Invoice is already paid.');
-      const amt = Math.round(Number(amountKes ?? inv.totalKes - inv.paidKes));
-      if (!Number.isFinite(amt) || amt <= 0) throw new Error('Payment amount must be positive.');
-      const nowIso = new Date().toISOString();
-      const paymentId = makeId('pay');
-      const payment = {
-        id: paymentId,
-        invoiceId: inv.id,
-        farmId: inv.farmId,
-        method: method === 'bank' ? ('bank' as const) : ('mpesa' as const),
-        reference: String(reference || `TXN-${Date.now().toString().slice(-6)}`).trim(),
-        amountKes: amt,
-        status: 'completed' as const,
-        recordedBy: user.id,
-        recordedAt: nowIso,
-      };
-      draft.payments.unshift(payment);
-      inv.paidKes += amt;
-      if (inv.paidKes >= inv.totalKes) {
-        inv.status = 'paid';
-      }
-
-      // Track first payment recorded for animal (used for upgrade invoice math)
-      if (inv.animalId && inv.purpose === 'animal_registration') {
-        const animal = draft.animals.find((a) => a.id === inv.animalId);
-        if (animal && animal.firstPaymentAmount === 0) {
-          animal.firstPaymentAmount = amt;
-        }
-      }
-
-      draft.numberCounters.receiptSeq += 1;
-      const receipt = {
-        id: makeId('rct'),
-        receiptNumber: formatReceiptNumber(draft.numberCounters.receiptSeq),
-        invoiceId: inv.id,
-        paymentId,
-        farmId: inv.farmId,
-        amountKes: amt,
-        method: payment.method,
-        reference: payment.reference,
-        issuedAt: nowIso,
-        emailedTo: inv.emailedTo,
-      };
-      draft.receipts.unshift(receipt);
-      draft.outboundMessages.unshift({
-        id: makeId('msg'),
-        channel: 'email',
-        to: inv.emailedTo,
-        subject: `Receipt ${receipt.receiptNumber} — Payment Confirmed`,
-        body: `Received KES ${amt.toLocaleString()} (${payment.method.toUpperCase()} ${payment.reference}) against ${inv.invoiceNumber}.`,
-        status: 'sent',
-        createdAt: nowIso,
-        sentAt: nowIso,
+      ensureAccountsConfig(draft);
+      const updated = updatePriceWithHistory(draft, String(req.params.id), req.body ?? {}, user);
+      recordChangeReview(draft, user, {
+        entityType: 'price',
+        entityId: updated.newItem.id,
+        summary: `Updated price ${updated.newItem.label}: KES ${updated.oldItem.amountKes.toLocaleString()} → KES ${updated.newItem.amountKes.toLocaleString()}`,
+        oldValue: { amountKes: updated.oldItem.amountKes, label: updated.oldItem.label },
+        newValue: { amountKes: updated.newItem.amountKes, label: updated.newItem.label },
+        riskLevel: 'high',
       });
-      appendAudit(draft, user, 'PAYMENT_RECORDED', 'invoice', inv.id, { paidKes: inv.paidKes - amt }, {
-        paidKes: inv.paidKes,
-        receiptNumber: receipt.receiptNumber,
-        reference: payment.reference,
-      });
-      return { invoice: inv, payment, receipt };
+      return updated;
     });
-    res.json(out);
+    res.json({ fee: out.newItem, archivedFee: out.oldItem });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed.' });
+  }
+});
+
+app.delete('/api/accounts/fees/:id', requireAuth, enforceAccountsWriteAccess, (_req, res) => {
+  res.status(403).json({ error: 'Prices cannot be deleted because historical rates must be preserved.' });
+});
+
+// Download official KLBA letterhead invoice PDF (Bearer auth + farm isolation for farmers)
+app.get('/api/accounts/invoices/:id/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  if (user.role === 'staff') {
+    res.status(403).json({ error: 'Accounts and invoices are not accessible to staff.' });
+    return;
+  }
+  const db = readDb();
+  ensureAccountsConfig(db);
+  const inv = db.invoices.find(
+    (i) => i.id === req.params.id || i.invoiceNumber === req.params.id
+  );
+  if (!inv) {
+    res.status(404).json({ error: 'Invoice not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!owned.includes(inv.farmId)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  }
+  const farm = db.farms.find((f) => f.id === inv.farmId);
+  const farmer = db.farmers.find((fm) => fm.id === inv.farmerId);
+  const postalLine = farmer?.postalAddress
+    ? `P.O. Box ${farmer.postalAddress.poBox}, ${farmer.postalAddress.town} ${farmer.postalAddress.postalCode}`.trim()
+    : undefined;
+
+  try {
+    const saved = await saveInvoicePdf({
+      invoiceNumber: inv.invoiceNumber,
+      status: inv.status,
+      issuedAt: inv.issuedAt,
+      dueDate: inv.dueDate,
+      farmerName: farmer?.fullName || inv.farmerName || 'KLBA Member',
+      farmerEmail: inv.emailedTo || farmer?.email || '',
+      postalAddress: postalLine,
+      farmName: farm?.name || 'Registered Farm',
+      herdNumber: farm?.herdNumber ?? null,
+      county: farm?.county || '',
+      lines: inv.lines,
+      totalKes: inv.totalKes,
+      paidKes: inv.paidKes,
+      creditedKes: inv.creditedKes,
+      paidAt: inv.paidAt,
+      paidMethod: inv.paidMethod,
+      paidReference: inv.paidReference,
+      receiptNumber: inv.receiptNumber,
+      registrationBatchId: inv.registrationBatchId,
+    });
+    const safePath = getInvoicePdfPath(saved.fileName);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${saved.fileName}"`);
+    res.sendFile(safePath);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate invoice PDF.' });
+  }
+});
+
+// Record payment (idempotent by idempotencyKey, supports mpesa, card, bank slip upload)
+app.post('/api/accounts/invoices/:id/payments', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const {
+    method,
+    reference,
+    amountKes,
+    idempotencyKey,
+    bankSlipDataUrl,
+    bankSlipName,
+    confirmImmediately,
+  } = req.body ?? {};
+
+  let storedSlipFile: string | undefined;
+  let storedSlipMime: string | undefined;
+  let originalSlipName: string | undefined;
+  if (method === 'bank' && bankSlipDataUrl) {
+    const parsed = validateBankSlipDataUrl(String(bankSlipDataUrl), String(bankSlipName || 'bank-slip.pdf'));
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error || 'Invalid bank slip file.' });
+      return;
+    }
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    storedSlipFile = `slip-inv-${String(req.params.id).replace(/[^a-zA-Z0-9_-]/g, '_')}-${Date.now()}${parsed.meta.ext}`;
+    const targetPath = path.resolve(UPLOADS_DIR, storedSlipFile);
+    if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
+      res.status(400).json({ error: 'Invalid upload path.' });
+      return;
+    }
+    fs.writeFileSync(targetPath, parsed.buffer);
+    storedSlipMime = parsed.meta.mimeType;
+    originalSlipName = parsed.safeOriginalName;
+  }
+
+  try {
+    const out = await withDbLock((draft) => {
+      ensureAccountsConfig(draft);
+      return recordInvoicePayment(
+        draft,
+        String(req.params.id),
+        {
+          method: method === 'bank' ? 'bank' : method === 'card' ? 'card' : 'mpesa',
+          reference,
+          amountKes,
+          idempotencyKey,
+          bankSlipFile: storedSlipFile,
+          bankSlipOriginalName: originalSlipName,
+          bankSlipMimeType: storedSlipMime,
+          confirmImmediately:
+            method === 'bank' ? (confirmImmediately === true ? true : bankSlipDataUrl ? false : true) : true,
+        },
+        user
+      );
+    });
+
+    if (out.receipt) {
+      await persistReceiptPdfSafely(readDb(), out.receipt);
+    }
+
+    res.status(out.duplicate ? 200 : 201).json(out);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Payment recording failed.' });
   }
+});
+
+// Accountant/CEO confirms a pending bank slip upload
+app.post('/api/accounts/payments/:id/confirm', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  try {
+    const out = await withDbLock((draft) => {
+      ensureAccountsConfig(draft);
+      return confirmBankSlipPayment(draft, String(req.params.id), user);
+    });
+    await persistReceiptPdfSafely(readDb(), out.receipt);
+    res.json(out);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Bank slip confirmation failed.' });
+  }
+});
+
+// Download uploaded bank slip attached to an invoice payment
+app.get('/api/accounts/payments/:id/bank-slip', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  if (user.role === 'staff') {
+    res.status(403).json({ error: 'Accounts and bank slips are not accessible to staff.' });
+    return;
+  }
+  const db = readDb();
+  const payment = db.payments.find((p) => p.id === req.params.id);
+  if (!payment || !payment.bankSlipFile) {
+    res.status(404).json({ error: 'Bank slip not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!owned.includes(payment.farmId)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  }
+  const safeName = path.basename(payment.bankSlipFile);
+  const fullPath = path.resolve(UPLOADS_DIR, safeName);
+  if (!fullPath.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(fullPath)) {
+    res.status(404).json({ error: 'Bank slip file is missing.' });
+    return;
+  }
+  res.setHeader('Content-Type', payment.bankSlipMimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.sendFile(fullPath);
 });
 
 app.post('/api/accounts/payments/:id/reverse', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
@@ -3428,24 +5732,18 @@ app.post('/api/accounts/payments/:id/reverse', requireAuth, enforceAccountsWrite
   const reason = String(req.body?.reason || 'Payment reversed by Accounts');
   try {
     const out = await withDbLock((draft) => {
-      const payment = draft.payments.find((p) => p.id === req.params.id);
-      if (!payment) throw new Error('Payment not found.');
-      if (payment.status === 'reversed') throw new Error('Payment already reversed.');
-      const inv = draft.invoices.find((i) => i.id === payment.invoiceId);
-      if (!inv) throw new Error('Invoice not found.');
-      const nowIso = new Date().toISOString();
-      payment.status = 'reversed';
-      payment.reversedBy = user.id;
-      payment.reversedAt = nowIso;
-      payment.reversalReason = reason;
-      inv.paidKes = Math.max(0, inv.paidKes - payment.amountKes);
-      inv.status = 'reversed'; // Immediately withdraws farmer certificate access on server!
-      appendAudit(draft, user, 'PAYMENT_REVERSED', 'payment', payment.id, { status: 'completed' }, {
-        status: 'reversed',
-        invoiceStatus: 'reversed',
-        reason,
-      });
-      return { payment, invoice: inv };
+      ensureAccountsConfig(draft);
+      const result = reversePaymentWithLock(draft, String(req.params.id), reason, user);
+      if (user.role !== 'ceo') {
+        pushCeoAlert(
+          draft,
+          'Accounts Alert: Payment Reversed',
+          `${user.name} reversed payment ${result.payment.reference || result.payment.id} (KES ${result.payment.amountKes.toLocaleString()}). Reason: ${reason}`,
+          'accounts',
+          result.payment.id
+        );
+      }
+      return result;
     });
     res.json(out);
   } catch (err) {
@@ -3458,36 +5756,166 @@ app.post('/api/accounts/invoices/:id/credit-notes', requireAuth, enforceAccounts
   const { amountKes, reason } = req.body ?? {};
   try {
     const out = await withDbLock((draft) => {
-      const inv = draft.invoices.find((i) => i.id === req.params.id);
-      if (!inv) throw new Error('Invoice not found.');
-      const amt = Math.round(Number(amountKes));
-      if (!Number.isFinite(amt) || amt <= 0 || amt > inv.totalKes) {
-        throw new Error(`Credit note amount must be between 1 and ${inv.totalKes}.`);
+      ensureAccountsConfig(draft);
+      const result = issueCreditNote(draft, String(req.params.id), { amountKes, reason }, user);
+      if (user.role !== 'ceo') {
+        pushCeoAlert(
+          draft,
+          `Accounts Alert: Credit Note ${result.creditNote.creditNoteNumber}`,
+          `${user.name} issued credit note for KES ${result.creditNote.amountKes.toLocaleString()} on invoice ${result.invoice.invoiceNumber}.`,
+          'accounts',
+          result.creditNote.id
+        );
       }
-      draft.numberCounters.creditNoteSeq += 1;
-      const cn = {
-        id: makeId('crn'),
-        creditNoteNumber: formatCreditNoteNumber(draft.numberCounters.creditNoteSeq),
-        invoiceId: inv.id,
-        farmId: inv.farmId,
-        amountKes: amt,
-        reason: String(reason || 'Billing adjustment'),
-        issuedBy: user.id,
-        issuedAt: new Date().toISOString(),
-      };
-      draft.creditNotes.unshift(cn);
-      if (amt >= inv.totalKes) inv.status = 'credited';
-      appendAudit(draft, user, 'CREDIT_NOTE_ISSUED', 'invoice', inv.id, null, {
-        creditNoteNumber: cn.creditNoteNumber,
-        amountKes: amt,
-        reason: cn.reason,
-      });
-      return { creditNote: cn, invoice: inv };
+      return result;
     });
     res.status(201).json(out);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Credit note failed.' });
   }
+});
+
+app.post('/api/accounts/invoices/:id/cancel', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const reason = String(req.body?.reason || 'Cancelled by Accounts').trim();
+  try {
+    const inv = await withDbLock((draft) => {
+      const target = draft.invoices.find((i) => i.id === req.params.id);
+      if (!target) throw new Error('Invoice not found.');
+      if (target.paidKes > 0) {
+        throw new Error('Cannot cancel an invoice that has payments recorded. Reverse payment or issue a credit note.');
+      }
+      const prev = target.status;
+      target.status = 'cancelled';
+      appendAudit(draft, user, 'INVOICE_CANCELLED', 'invoice', target.id, { status: prev }, {
+        invoiceNumber: target.invoiceNumber,
+        status: 'cancelled',
+        reason,
+      });
+      if (user.role !== 'ceo') {
+        pushCeoAlert(
+          draft,
+          `Accounts Alert: Invoice ${target.invoiceNumber} Cancelled`,
+          `${user.name} cancelled invoice ${target.invoiceNumber}. Reason: ${reason}`,
+          'accounts',
+          target.id
+        );
+      }
+      return target;
+    });
+    res.json({ invoice: inv });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Cancel failed.' });
+  }
+});
+
+// Accountant/CEO override for animal certificateReleased payment lock
+app.post('/api/accounts/animals/:id/certificate-release', requireAuth, enforceAccountsWriteAccess, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const released = Boolean(req.body?.released);
+  const reason = String(req.body?.reason || 'Manual override').trim();
+  try {
+    const animal = await withDbLock((draft) => {
+      ensureAccountsConfig(draft);
+      return overrideCertificateRelease(draft, String(req.params.id), released, reason, user);
+    });
+    res.json({ animal });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Override failed.' });
+  }
+});
+
+// Reports: Accountant & CEO (full access + export) and IT Admin (read-only inspection). Staff blocked.
+app.get('/api/accounts/reports/daily-payments', requireAuth, requireRoles('accountant', 'ceo', 'it_admin'), (req, res) => {
+  const db = readDb();
+  ensureAccountsConfig(db);
+  const dateFilter = typeof req.query.date === 'string' && req.query.date.trim() ? req.query.date.trim() : undefined;
+  res.json(buildDailyPaymentsReport(db, dateFilter));
+});
+
+app.get('/api/accounts/reports/unpaid', requireAuth, requireRoles('accountant', 'ceo', 'it_admin'), (_req, res) => {
+  const db = readDb();
+  ensureAccountsConfig(db);
+  res.json(buildUnpaidReport(db));
+});
+
+app.get('/api/accounts/reports/:type/export.csv', requireAuth, requireRoles('accountant', 'ceo'), (req, res) => {
+  const db = readDb();
+  ensureAccountsConfig(db);
+  const reportType = String(req.params.type);
+  if (reportType === 'daily-payments') {
+    const dateFilter = typeof req.query.date === 'string' && req.query.date.trim() ? req.query.date.trim() : undefined;
+    const report = buildDailyPaymentsReport(db, dateFilter);
+    const csv = buildCsvDocument(
+      ['Date', 'Receipt No.', 'Invoice No.', 'Farmer', 'Farm', 'Method', 'Reference', 'Amount (KES)'],
+      report.rows.map((r) => [r.date, r.receiptNumber, r.invoiceNumber, r.farmerName, r.farmName, r.method, r.reference, r.amountKes])
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="klba-daily-payments-${dateFilter || 'all'}.csv"`);
+    res.send(csv);
+    return;
+  }
+  if (reportType === 'unpaid') {
+    const report = buildUnpaidReport(db);
+    const csv = buildCsvDocument(
+      ['Invoice No.', 'Farmer', 'Farm', 'Animal', 'K Number', 'Class', 'Total (KES)', 'Paid (KES)', 'Balance (KES)', 'Status', 'Issued', 'Due Date'],
+      report.rows.map((r) => [r.invoiceNumber, r.farmerName, r.farmName, r.animalName, r.kNumber, r.animalClass, r.totalKes, r.paidKes, r.balanceKes, r.status, r.issuedAt, r.dueDate])
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="klba-unpaid-invoices.csv"');
+    res.send(csv);
+    return;
+  }
+  res.status(404).json({ error: 'Unknown report type.' });
+});
+
+app.get('/api/accounts/reports/:type/export.pdf', requireAuth, requireRoles('accountant', 'ceo'), async (req, res) => {
+  const db = readDb();
+  ensureAccountsConfig(db);
+  const reportType = String(req.params.type);
+  const generatedAt = new Date().toISOString();
+  try {
+    if (reportType === 'daily-payments') {
+      const dateFilter = typeof req.query.date === 'string' && req.query.date.trim() ? req.query.date.trim() : undefined;
+      const report = buildDailyPaymentsReport(db, dateFilter);
+      const buf = await generateAccountsReportPdfBuffer({
+        title: 'DAILY PAYMENTS REPORT',
+        subtitle: dateFilter ? `Date: ${dateFilter}` : 'All completed payments',
+        generatedAt,
+        summaryLine: `Transactions: ${report.count}  |  Total Collected: KES ${report.totalKes.toLocaleString()}  |  M-Pesa: KES ${(report.byMethod.mpesa ?? 0).toLocaleString()}  |  Card: KES ${(report.byMethod.card ?? 0).toLocaleString()}  |  Bank: KES ${(report.byMethod.bank ?? 0).toLocaleString()}`,
+        headers: ['Date', 'Receipt', 'Invoice', 'Farmer', 'Method', 'Reference', 'Amount (KES)'],
+        rows: report.rows.map((r) => [r.date, r.receiptNumber, r.invoiceNumber, r.farmerName, r.method, r.reference, r.amountKes.toLocaleString()]),
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="klba-daily-payments-${dateFilter || 'all'}.pdf"`);
+      res.send(buf);
+      return;
+    }
+    if (reportType === 'unpaid') {
+      const report = buildUnpaidReport(db);
+      const buf = await generateAccountsReportPdfBuffer({
+        title: 'UNPAID & OVERDUE INVOICES REPORT',
+        subtitle: `As of ${generatedAt.slice(0, 10)}`,
+        generatedAt,
+        summaryLine: `Open Invoices: ${report.rows.length}  |  Overdue: ${report.overdueCount}  |  Total Outstanding: KES ${report.totalOutstandingKes.toLocaleString()}`,
+        headers: ['Invoice', 'Farmer', 'Animal', 'K No.', 'Class', 'Balance (KES)', 'Due Date', 'Status'],
+        rows: report.rows.map((r) => [r.invoiceNumber, r.farmerName, r.animalName, r.kNumber, r.animalClass, r.balanceKes.toLocaleString(), r.dueDate, r.status.toUpperCase()]),
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename="klba-unpaid-invoices.pdf"');
+      res.send(buf);
+      return;
+    }
+    res.status(404).json({ error: 'Unknown report type.' });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'PDF export failed.' });
+  }
+});
+
+// CEO-only feed of every accounts change
+app.get('/api/accounts/change-feed', requireAuth, requireRoles('ceo'), (_req, res) => {
+  const db = readDb();
+  res.json({ entries: db.auditLog.filter(isAccountsAuditEntry).slice(0, 200) });
 });
 
 // -----------------------------------------------------------------------------
@@ -3524,6 +5952,14 @@ app.post('/api/class-rules', requireAuth, requireRoles('it_admin', 'ceo'), async
       updatedBy: user.id,
     };
     draft.classRules.unshift(newRule);
+    recordChangeReview(draft, user, {
+      entityType: 'class_rule',
+      entityId: newRule.id,
+      summary: `Created rule ${breedGroup} (${damClass} × ${sireClass}) → ${resultingClass} (v${newRule.version})`,
+      oldValue: null,
+      newValue: { breedGroup, damClass, sireClass, resultingClass, version: newRule.version },
+      riskLevel: 'high',
+    });
     appendAudit(draft, user, 'CLASS_RULE_CREATED', 'class_rules', newRule.id, null, {
       breedGroup,
       damClass,
@@ -3573,19 +6009,14 @@ app.put('/api/class-rules/:id', requireAuth, requireRoles('it_admin', 'ceo'), as
 
       const oldValue = { id: oldRule.id, resultingClass: oldRule.resultingClass, version: oldRule.version, active: false };
       const newValue = { id: newRule.id, resultingClass: newRule.resultingClass, version: newRule.version, active: true };
-      const review = {
-        id: makeId('rev'),
-        entityType: 'class_rule' as const,
+      const review = recordChangeReview(draft, user, {
+        entityType: 'class_rule',
         entityId: newRule.id,
         summary: `Updated ${oldRule.breedGroup} (${oldRule.damClass} × ${oldRule.sireClass}): ${oldRule.resultingClass} → ${resultingClass} (v${nextVersion})`,
-        madeBy: user.id,
-        madeByName: user.name,
-        madeAt: nowIso,
         oldValue,
         newValue,
-        status: user.role === 'ceo' ? ('approved' as const) : ('pending' as const),
-      };
-      draft.changeReviews.unshift(review);
+        riskLevel: 'high',
+      });
       appendAudit(draft, user, 'CLASS_RULE_VERSIONED', 'class_rules', newRule.id, oldValue, newValue);
       return { rule: newRule, previousRule: oldRule, review };
     });
@@ -3625,20 +6056,77 @@ app.put('/api/breeds/:id', requireAuth, requireRoles('it_admin', 'ceo'), async (
   res.json({ breed });
 });
 
+app.get('/api/learn', requireAuth, (_req: AuthedRequest, res) => {
+  const db = readDb();
+  res.json({ pages: getRichLearnPages(db) });
+});
+
+app.get('/api/learn/:id/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const db = readDb();
+  const pages = getRichLearnPages(db);
+  const page = pages.find((p) => p.id === req.params.id || p.breedId === req.params.id);
+  if (!page) {
+    res.status(404).json({ error: 'Learn page not found.' });
+    return;
+  }
+  try {
+    const pdfBuf = await generateLearnPagePdfBuffer(page);
+    const safeSlug = page.breedName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="KLBA-Learn-${safeSlug}.pdf"`);
+    res.send(pdfBuf);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate PDF guide.' });
+  }
+});
+
 app.put('/api/learn/:id', requireAuth, requireRoles('it_admin', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const { title, summary, gradingNotes, upgradePath } = req.body ?? {};
+  const { title, summary, gradingNotes, upgradePath, verificationSteps, inspectorChecklist, imageUrl } = req.body ?? {};
   const page = await withDbLock((draft) => {
     const p = draft.learnPages.find((item) => item.id === req.params.id);
     if (!p) throw new Error('Learn page not found.');
-    const oldVal = { title: p.title, summary: p.summary };
-    if (title) p.title = String(title);
-    if (summary) p.summary = String(summary);
-    if (gradingNotes) p.gradingNotes = String(gradingNotes);
-    if (upgradePath) p.upgradePath = String(upgradePath);
+    const oldVal = {
+      title: p.title,
+      summary: p.summary,
+      gradingNotes: p.gradingNotes,
+      upgradePath: p.upgradePath,
+      verificationSteps: p.verificationSteps ?? '',
+      inspectorChecklist: p.inspectorChecklist ?? '',
+      imageUrl: p.imageUrl ?? '',
+    };
+    if (title !== undefined) p.title = String(title);
+    if (summary !== undefined) p.summary = String(summary);
+    if (gradingNotes !== undefined) p.gradingNotes = String(gradingNotes);
+    if (upgradePath !== undefined) p.upgradePath = String(upgradePath);
+    if (verificationSteps !== undefined) p.verificationSteps = String(verificationSteps);
+    if (inspectorChecklist !== undefined) p.inspectorChecklist = String(inspectorChecklist);
+    if (imageUrl !== undefined) {
+      const cleaned = String(imageUrl).trim();
+      if (!cleaned || cleaned.startsWith('/') || cleaned.startsWith('https://')) {
+        p.imageUrl = cleaned || undefined;
+      }
+    }
     p.updatedAt = new Date().toISOString();
     p.updatedBy = user.id;
-    appendAudit(draft, user, 'LEARN_PAGE_UPDATED', 'learn_page', p.id, oldVal, { title: p.title, summary: p.summary });
+    const newVal = {
+      title: p.title,
+      summary: p.summary,
+      gradingNotes: p.gradingNotes,
+      upgradePath: p.upgradePath,
+      verificationSteps: p.verificationSteps ?? '',
+      inspectorChecklist: p.inspectorChecklist ?? '',
+      imageUrl: p.imageUrl ?? '',
+    };
+    recordChangeReview(draft, user, {
+      entityType: 'learn_page',
+      entityId: p.id,
+      summary: `Updated Learn page "${p.title}"`,
+      oldValue: oldVal,
+      newValue: newVal,
+      riskLevel: 'normal',
+    });
+    appendAudit(draft, user, 'LEARN_PAGE_UPDATED', 'learn_page', p.id, oldVal, newVal);
     return p;
   });
   res.json({ page });
@@ -3714,45 +6202,182 @@ app.post('/api/admin/change-reviews/:id/approve', requireAuth, requireRoles('ceo
 app.post('/api/admin/change-reviews/:id/rollback', requireAuth, requireRoles('ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
   try {
-    const review = await withDbLock((draft) => {
-      const rev = draft.changeReviews.find((r) => r.id === req.params.id);
-      if (!rev) throw new Error('Review entry not found.');
-      if (rev.status === 'rolled_back') throw new Error('Already rolled back.');
-
-      // Apply rollback to target entity while preserving complete history
-      if (rev.entityType === 'class_rule' && rev.oldValue) {
-        const rule = draft.classRules.find((r) => r.id === rev.entityId);
-        if (rule && typeof rev.oldValue.resultingClass === 'string') {
-          rule.resultingClass = rev.oldValue.resultingClass as AnimalClass;
-          rule.version += 1;
-          rule.updatedAt = new Date().toISOString();
-          rule.updatedBy = user.id;
-        }
-      } else if (rev.entityType === 'setting' && rev.oldValue) {
-        if (typeof rev.oldValue.minLactationVerifiedRecords === 'number') {
-          draft.settings.minLactationVerifiedRecords = rev.oldValue.minLactationVerifiedRecords;
-        }
-        if (typeof rev.oldValue.syncIntervalSeconds === 'number') {
-          draft.settings.syncIntervalSeconds = rev.oldValue.syncIntervalSeconds;
-        }
-      } else if (rev.entityType === 'breed' && rev.oldValue) {
-        const breed = draft.breeds.find((b) => b.id === rev.entityId);
-        if (breed && typeof rev.oldValue.purpose === 'string') {
-          breed.purpose = rev.oldValue.purpose as 'dairy' | 'beef' | 'both';
-        }
-      }
-
-      rev.status = 'rolled_back';
-      rev.reviewedBy = user.id;
-      rev.reviewedAt = new Date().toISOString();
-      rev.reviewNote = String(req.body?.note || 'Rolled back by CEO.');
-      appendAudit(draft, user, 'CHANGE_ROLLED_BACK', rev.entityType, rev.entityId, rev.newValue, rev.oldValue);
-      return rev;
-    });
-    res.json({ review });
+    const reason = String(req.body?.reason || req.body?.note || '').trim();
+    const out = await withDbLock((draft) =>
+      rollbackChangeReview(draft, user, String(req.params.id), reason || 'Rolled back by CEO.')
+    );
+    res.json(out);
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Rollback failed.' });
   }
+});
+
+// IT Admin Overview (settings, breeds, class rules, learn pages, notification rules, reviews)
+app.get('/api/admin/overview', requireAuth, requireRoles('it_admin', 'ceo'), (req: AuthedRequest, res) => {
+  const db = readDb();
+  const rules = ensureNotificationRules(db);
+  res.json({
+    breeds: db.breeds,
+    classRules: db.classRules,
+    learnPages: db.learnPages,
+    settings: { ...db.settings, notificationRules: rules },
+    changeReviews: db.changeReviews,
+    users: filterUsersForViewer(db.users, req.currentUser!.role),
+  });
+});
+
+app.put('/api/admin/notification-rules', requireAuth, requireRoles('it_admin', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const incoming = req.body?.rules;
+  if (!Array.isArray(incoming)) {
+    res.status(400).json({ error: 'rules array is required.' });
+    return;
+  }
+  const out = await withDbLock((draft) => {
+    const oldRules = ensureNotificationRules(draft).map((r) => ({ ...r, channels: [...r.channels], recipientRoles: [...r.recipientRoles] }));
+    const cleaned = incoming.map((raw) => ({
+      id: String(raw.id || makeId('nr')),
+      eventKey: String(raw.eventKey || ''),
+      label: String(raw.label || 'Notification Rule'),
+      enabled: Boolean(raw.enabled),
+      channels: (Array.isArray(raw.channels) ? raw.channels : ['in_app']).filter((c: string) =>
+        ['in_app', 'email', 'sms'].includes(c)
+      ) as Array<'in_app' | 'email' | 'sms'>,
+      recipientRoles: (Array.isArray(raw.recipientRoles) ? raw.recipientRoles : ['ceo']).filter((r: string) =>
+        ['farmer', 'staff', 'accountant', 'it_admin', 'ceo'].includes(r)
+      ) as UserRole[],
+      highRisk: Boolean(raw.highRisk),
+    }));
+    draft.settings.notificationRules = cleaned;
+    draft.settings.updatedAt = new Date().toISOString();
+    draft.settings.updatedBy = user.id;
+    recordChangeReview(draft, user, {
+      entityType: 'notification_rules',
+      entityId: 'notification_rules',
+      summary: `Updated ${cleaned.length} notification rules`,
+      oldValue: { rules: oldRules },
+      newValue: { rules: cleaned },
+      riskLevel: cleaned.some((r) => r.highRisk && !r.enabled) ? 'high' : 'normal',
+    });
+    appendAudit(draft, user, 'NOTIFICATION_RULES_UPDATED', 'settings', 'notification_rules', { rules: oldRules }, { rules: cleaned });
+    return cleaned;
+  });
+  res.json({ rules: out });
+});
+
+app.get('/api/ceo/dashboard', requireAuth, requireRoles('ceo', 'it_admin'), (_req, res) => {
+  const db = readDb();
+  ensureAccountsConfig(db);
+  res.json(computeCeoDashboard(db));
+});
+
+app.get('/api/ceo/change-reviews', requireAuth, requireRoles('ceo', 'it_admin'), (req, res) => {
+  const db = readDb();
+  const status = String(req.query.status || 'all').toLowerCase();
+  const risk = String(req.query.riskLevel || 'all').toLowerCase();
+  const reviews = db.changeReviews.filter((r) => {
+    if (status !== 'all' && r.status !== status) return false;
+    if (risk !== 'all' && (r.riskLevel || 'normal') !== risk) return false;
+    return true;
+  });
+  res.json({ reviews, pendingCount: db.changeReviews.filter((r) => r.status === 'pending').length });
+});
+
+app.get('/api/admin/workers', requireAuth, requireRoles('it_admin', 'ceo'), (req, res) => {
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  res.json(
+    computeWorkerPerformance(db, {
+      role: q.role,
+      region: q.region,
+      dateFrom: q.dateFrom,
+      dateTo: q.dateTo,
+    })
+  );
+});
+
+app.get('/api/admin/workers/export.:format', requireAuth, requireRoles('it_admin', 'ceo'), async (req, res) => {
+  const format = String(req.params.format || '').toLowerCase();
+  if (format !== 'csv' && format !== 'pdf') {
+    res.status(400).json({ error: 'Format must be csv or pdf.' });
+    return;
+  }
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  const report = buildPrebuiltReport(db, 'staff-performance', {
+    dateFrom: q.dateFrom,
+    dateTo: q.dateTo,
+  });
+  if (format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${report.fileNameBase}.csv"`);
+    res.send(reportToCsv(report));
+    return;
+  }
+  const pdf = await reportToPdfBuffer(report);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${report.fileNameBase}.pdf"`);
+  res.send(pdf);
+});
+
+app.get('/api/admin/workers/:id', requireAuth, requireRoles('it_admin', 'ceo'), (req, res) => {
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  const profile = buildWorkerProfile(db, String(req.params.id), {
+    dateFrom: q.dateFrom,
+    dateTo: q.dateTo,
+  });
+  if (!profile) {
+    res.status(404).json({ error: 'Worker not found.' });
+    return;
+  }
+  res.json(profile);
+});
+
+const VALID_REPORT_KEYS: PrebuiltReportKey[] = [
+  'registrations',
+  'revenue',
+  'unpaid-invoices',
+  'milk-by-farm',
+  'staff-performance',
+  'audit-trail',
+];
+
+app.get('/api/reports/:reportKey', requireAuth, requireRoles('it_admin', 'ceo'), (req, res) => {
+  const key = String(req.params.reportKey) as PrebuiltReportKey;
+  if (!VALID_REPORT_KEYS.includes(key)) {
+    res.status(404).json({ error: 'Report not found.' });
+    return;
+  }
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  res.json(buildPrebuiltReport(db, key, { dateFrom: q.dateFrom, dateTo: q.dateTo }));
+});
+
+app.get('/api/reports/:reportKey/export.:format', requireAuth, requireRoles('it_admin', 'ceo'), async (req, res) => {
+  const key = String(req.params.reportKey) as PrebuiltReportKey;
+  const format = String(req.params.format || '').toLowerCase();
+  if (!VALID_REPORT_KEYS.includes(key)) {
+    res.status(404).json({ error: 'Report not found.' });
+    return;
+  }
+  if (format !== 'csv' && format !== 'pdf') {
+    res.status(400).json({ error: 'Format must be csv or pdf.' });
+    return;
+  }
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  const report = buildPrebuiltReport(db, key, { dateFrom: q.dateFrom, dateTo: q.dateTo });
+  if (format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${report.fileNameBase}.csv"`);
+    res.send(reportToCsv(report));
+    return;
+  }
+  const pdf = await reportToPdfBuffer(report);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${report.fileNameBase}.pdf"`);
+  res.send(pdf);
 });
 
 app.get('/api/admin/worker-metrics', requireAuth, requireRoles('it_admin', 'ceo'), (req, res) => {
@@ -3815,22 +6440,28 @@ app.get('/api/admin/worker-metrics', requireAuth, requireRoles('it_admin', 'ceo'
 // USER MANAGEMENT (IT ADMIN ONLY FOR CREATE / EDIT / SPECIALIZATION / DEACTIVATE)
 // -----------------------------------------------------------------------------
 
-app.get('/api/admin/users', requireAuth, requireRoles('it_admin', 'ceo'), (_req, res) => {
+app.get('/api/admin/users', requireAuth, requireRoles('it_admin', 'ceo'), (req: AuthedRequest, res) => {
   const db = readDb();
-  res.json({ users: db.users.map(sanitizeUser) });
+  res.json({ users: filterUsersForViewer(db.users, req.currentUser!.role) });
 });
 
 app.post('/api/admin/users', requireAuth, requireRoles('it_admin'), async (req: AuthedRequest, res) => {
   const actor = req.currentUser!;
   const { name, email, phone, role, specializations, region, password } = req.body ?? {};
-  const validRoles: UserRole[] = ['farmer', 'staff', 'accountant', 'it_admin', 'ceo'];
+  const validRoles: UserRole[] = ['staff', 'accountant', 'it_admin', 'ceo'];
 
   if (!name?.trim() || !email?.trim() || !phone?.trim() || !region?.trim()) {
     res.status(400).json({ error: 'Name, email, phone, and region are required.' });
     return;
   }
+  if (role === 'farmer') {
+    res.status(403).json({
+      error: 'IT Admin can only create staff and employee accounts. Farmers register through self-service.',
+    });
+    return;
+  }
   if (!validRoles.includes(role)) {
-    res.status(400).json({ error: 'Select a valid role.' });
+    res.status(400).json({ error: 'Select a valid employee role.' });
     return;
   }
   const normalizedSpecs =
@@ -3894,12 +6525,19 @@ app.put('/api/admin/users/:id', requireAuth, requireRoles('it_admin'), async (re
   const actor = req.currentUser!;
   const targetId = String(req.params.id);
   const { name, phone, role, specializations, region, active, unlock } = req.body ?? {};
-  const validRoles: UserRole[] = ['farmer', 'staff', 'accountant', 'it_admin', 'ceo'];
+  const validRoles: UserRole[] = ['staff', 'accountant', 'it_admin', 'ceo'];
 
   try {
     const updated = await withDbLock((draft) => {
       const target = draft.users.find((u) => u.id === targetId);
       if (!target) throw new Error('User not found.');
+      if (!isEmployeeRole(target.role)) {
+        const err = new Error(
+          'IT Admin can only view and manage staff and employee accounts. Farmer accounts are only accessible via Account Deletion Requests.'
+        ) as Error & { status?: number };
+        err.status = 403;
+        throw err;
+      }
       const oldValue = {
         name: target.name,
         phone: target.phone,
@@ -3915,7 +6553,9 @@ app.put('/api/admin/users/:id', requireAuth, requireRoles('it_admin'), async (re
       if (typeof region === 'string' && region.trim()) target.region = region.trim();
 
       if (role !== undefined) {
-        if (!validRoles.includes(role)) throw new Error('Invalid role.');
+        if (!validRoles.includes(role)) {
+          throw new Error('Select a valid employee role.');
+        }
         target.role = role;
         const need2fa = requiresTwoFactor(role);
         target.twoFactorRequired = need2fa;
@@ -3964,12 +6604,23 @@ app.put('/api/admin/users/:id', requireAuth, requireRoles('it_admin'), async (re
         lockedUntil: target.lockedUntil ?? null,
       };
 
+      if (oldValue.role !== newValue.role) {
+        recordChangeReview(draft, actor, {
+          entityType: 'user',
+          entityId: target.id,
+          summary: `Changed role for ${target.name}: ${oldValue.role} → ${newValue.role}`,
+          oldValue,
+          newValue,
+          riskLevel: 'high',
+        });
+      }
       appendAudit(draft, actor, 'USER_UPDATED', 'users', target.id, oldValue, newValue);
       return sanitizeUser(target);
     });
     res.json({ user: updated });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update user.' });
+    const status = (err as { status?: number })?.status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed to update user.' });
   }
 });
 
@@ -3980,6 +6631,13 @@ app.post('/api/admin/users/:id/deactivate', requireAuth, requireRoles('it_admin'
     const updated = await withDbLock((draft) => {
       const target = draft.users.find((u) => u.id === targetId);
       if (!target) throw new Error('User not found.');
+      if (!canItAdminAccessUser(draft, target, true)) {
+        const err = new Error(
+          'IT Admin cannot manage regular farmer accounts. Only farmers with an active account deletion request are visible.'
+        ) as Error & { status?: number };
+        err.status = 403;
+        throw err;
+      }
       if (target.id === actor.id) throw new Error('You cannot deactivate your own account.');
       const oldValue = { active: !target.blocked, blocked: target.blocked };
       target.blocked = true;
@@ -3993,7 +6651,8 @@ app.post('/api/admin/users/:id/deactivate', requireAuth, requireRoles('it_admin'
     });
     res.json({ user: updated });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not deactivate user.' });
+    const status = (err as { status?: number })?.status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Could not deactivate user.' });
   }
 });
 
@@ -4004,6 +6663,13 @@ app.post('/api/admin/users/:id/reactivate', requireAuth, requireRoles('it_admin'
     const updated = await withDbLock((draft) => {
       const target = draft.users.find((u) => u.id === targetId);
       if (!target) throw new Error('User not found.');
+      if (!canItAdminAccessUser(draft, target, false)) {
+        const err = new Error(
+          'IT Admin can only reactivate staff and employee accounts.'
+        ) as Error & { status?: number };
+        err.status = 403;
+        throw err;
+      }
       const oldValue = { active: !target.blocked, blocked: target.blocked };
       target.blocked = false;
       target.active = true;
@@ -4017,7 +6683,191 @@ app.post('/api/admin/users/:id/reactivate', requireAuth, requireRoles('it_admin'
     });
     res.json({ user: updated });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not reactivate user.' });
+    const status = (err as { status?: number })?.status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Could not reactivate user.' });
+  }
+});
+
+app.post('/api/admin/users/:id/reset-password', requireAuth, requireRoles('it_admin'), async (req: AuthedRequest, res) => {
+  const actor = req.currentUser!;
+  const targetId = String(req.params.id);
+  const requestedPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+
+  if (requestedPassword && requestedPassword.length < 8) {
+    res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+    return;
+  }
+
+  const temporaryPassword =
+    requestedPassword || `KLBA-${crypto.randomBytes(6).toString('base64url').slice(0, 8)}`;
+
+  try {
+    const out = await withDbLock((draft) => {
+      const target = draft.users.find((u) => u.id === targetId);
+      if (!target) throw new Error('User not found.');
+      if (!isEmployeeRole(target.role)) {
+        const err = new Error(
+          'IT Admin can only reset passwords for staff and employee accounts. Farmers must use the email reset code flow.'
+        ) as Error & { status?: number };
+        err.status = 403;
+        throw err;
+      }
+
+      const nowIso = new Date().toISOString();
+      target.passwordHash = hashPassword(temporaryPassword);
+      target.failedLoginAttempts = 0;
+      target.lockedUntil = null;
+      revokeAllUserSessions(target.id);
+
+      draft.outboundMessages.unshift({
+        id: makeId('msg'),
+        channel: 'email',
+        to: target.email,
+        subject: 'Your KLBA staff password was reset by IT Admin',
+        body: `Hello ${target.name},\n\nYour KLBA staff account password was reset by ${actor.name} on ${nowIso.slice(0, 10)}. Please sign in using your new temporary password provided by IT Admin and change it from My Profile.\n\nKenya Livestock Breeders Association`,
+        status: 'queued',
+        createdAt: nowIso,
+      });
+
+      recordChangeReview(draft, actor, {
+        entityType: 'user',
+        entityId: target.id,
+        summary: `IT Admin reset password for staff member: ${target.name} (${target.email})`,
+        oldValue: { sessionsActive: true },
+        newValue: { passwordResetAt: nowIso, sessionsRevoked: true, resetBy: actor.name },
+        riskLevel: 'high',
+      });
+
+      appendAudit(draft, actor, 'STAFF_PASSWORD_RESET_BY_ADMIN', 'users', target.id, null, {
+        resetAt: nowIso,
+        targetEmail: target.email,
+        targetRole: target.role,
+        sessionsRevoked: true,
+      });
+
+      return {
+        user: sanitizeUser(target),
+        email: target.email,
+        temporaryPassword,
+      };
+    });
+
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    const status = (err as { status?: number })?.status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Could not reset password.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// AUTOMATED FARMER ACCOUNT DELETION REQUESTS
+// - Farmers submit/view/cancel their own deletion request.
+// - IT Admin automatically sees ONLY farmers who requested deletion (not regular farmers).
+// - Scheduler automatically processes overdue requests every 60s and on read.
+// -----------------------------------------------------------------------------
+
+app.get('/api/profile/deletion-request', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  const requests = (db.accountDeletionRequests ?? [])
+    .filter((r) => r.userId === user.id)
+    .sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
+  res.json({ request: requests[0] ?? null });
+});
+
+app.post('/api/profile/deletion-request', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const { reason, confirmation } = req.body ?? {};
+  try {
+    const created = await withDbLock((draft) =>
+      submitFarmerAccountDeletionRequest(draft, user, {
+        reason: String(reason ?? ''),
+        confirmation: String(confirmation ?? ''),
+      })
+    );
+    res.status(201).json({ request: created });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Could not submit deletion request.',
+    });
+  }
+});
+
+app.delete('/api/profile/deletion-request', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  try {
+    const cancelled = await withDbLock((draft) => {
+      const pending = (draft.accountDeletionRequests ?? []).find(
+        (r) => r.userId === user.id && r.status === 'pending'
+      );
+      if (!pending) throw new Error('No pending account deletion request found.');
+      return cancelFarmerDeletionRequest(
+        draft,
+        sanitizeUser(user),
+        pending.id,
+        'Cancelled by farmer.',
+        revokeAllUserSessions
+      );
+    });
+    res.json({ request: cancelled });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Could not cancel deletion request.',
+    });
+  }
+});
+
+app.get('/api/admin/deletion-requests', requireAuth, requireRoles('it_admin', 'ceo'), async (req: AuthedRequest, res) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : 'all';
+  // Automatically process any overdue deletion requests before returning the list
+  await withDbLock((draft) => {
+    processDueAccountDeletions(draft, revokeAllUserSessions);
+  });
+  const db = readDb();
+  const requests = listAccountDeletionRequests(db, status);
+  const pendingCount = (db.accountDeletionRequests ?? []).filter((r) => r.status === 'pending').length;
+  res.json({ requests, pendingCount });
+});
+
+app.post('/api/admin/deletion-requests/:id/process', requireAuth, requireRoles('it_admin', 'ceo'), async (req: AuthedRequest, res) => {
+  const actor = req.currentUser!;
+  const requestId = String(req.params.id);
+  try {
+    const completed = await withDbLock((draft) =>
+      completeAccountDeletion(
+        draft,
+        requestId,
+        { id: actor.id, name: actor.name, role: actor.role },
+        revokeAllUserSessions
+      )
+    );
+    res.json({ request: completed });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Could not process deletion request.',
+    });
+  }
+});
+
+app.post('/api/admin/deletion-requests/:id/cancel', requireAuth, requireRoles('it_admin', 'ceo'), async (req: AuthedRequest, res) => {
+  const actor = req.currentUser!;
+  const requestId = String(req.params.id);
+  const reason = String(req.body?.reason ?? '').trim();
+  try {
+    const cancelled = await withDbLock((draft) =>
+      cancelFarmerDeletionRequest(
+        draft,
+        sanitizeUser(actor),
+        requestId,
+        reason || `Cancelled by ${actor.name}.`,
+        revokeAllUserSessions
+      )
+    );
+    res.json({ request: cancelled });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Could not cancel deletion request.',
+    });
   }
 });
 
@@ -4141,16 +6991,16 @@ app.put('/api/settings/registration-fee', requireAuth, enforceAccountsWriteAcces
   }
   const rounded = Math.round(amountKes);
   const out = await withDbLock((draft) => {
+    ensureAccountsConfig(draft);
     const oldAmt = draft.settings.farmRegistrationFeeKes;
-    draft.settings.farmRegistrationFeeKes = rounded;
+    const activeFarmFee = resolveActiveFee(draft.feeSchedule, { category: 'farm_registration' });
+    if (activeFarmFee) {
+      updatePriceWithHistory(draft, activeFarmFee.id, { amountKes: rounded }, user);
+    } else {
+      draft.settings.farmRegistrationFeeKes = rounded;
+    }
     draft.settings.updatedAt = new Date().toISOString();
     draft.settings.updatedBy = user.id;
-    const feeItem = draft.feeSchedule.find((f) => f.category === 'farm_registration');
-    if (feeItem) {
-      feeItem.amountKes = rounded;
-      feeItem.updatedAt = draft.settings.updatedAt;
-      feeItem.updatedBy = user.id;
-    }
     appendAudit(draft, user, 'REGISTRATION_FEE_UPDATED', 'settings', 'system_settings', { farmRegistrationFeeKes: oldAmt }, { farmRegistrationFeeKes: rounded });
     return { farmRegistrationFeeKes: rounded };
   });
@@ -4167,15 +7017,7 @@ app.get('/api/notifications', requireAuth, (req: AuthedRequest, res) => {
     : [];
 
   const items = db.notifications
-    .filter((n) => {
-      if (n.recipientUserId) return n.recipientUserId === user.id;
-      if (user.role === 'ceo') return true;
-      if (n.recipientRole !== user.role) return false;
-      if (n.recipientSpecialization && user.role === 'staff') {
-        return userSpecs.includes(n.recipientSpecialization);
-      }
-      return true;
-    })
+    .filter((n) => canUserSeeNotification(n, user))
     .slice(0, 30)
     .map((n) => ({
       ...n,
@@ -4205,6 +7047,196 @@ app.post('/api/notifications/read-all', requireAuth, async (req: AuthedRequest, 
 });
 
 // -----------------------------------------------------------------------------
+// STAFF TOOLS (ALERT CENTRE, SEARCH, BREED TOTALS, ANALYTICS, EXPORTS & PDF)
+// -----------------------------------------------------------------------------
+
+app.get('/api/staff-tools/alerts', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req: AuthedRequest, res) => {
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  const result = queryAlertCentre(db, req.currentUser!, {
+    type: q.type,
+    region: q.region,
+    age: q.age,
+    search: q.search,
+    page: q.page,
+    pageSize: q.pageSize,
+  });
+  res.json(result);
+});
+
+app.post('/api/staff-tools/alerts/read', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const alertId = String(req.body?.alertId || '').trim();
+  if (!alertId || alertId.length > 160) {
+    res.status(400).json({ error: 'Valid alertId is required.' });
+    return;
+  }
+  await withDbLock((draft) => {
+    let existing = draft.notifications.find(
+      (n) => n.entityType === 'alert_centre_read' && n.entityId === alertId
+    );
+    if (!existing) {
+      const marker = {
+        id: `acr-${crypto.randomUUID()}`,
+        recipientRole: user.role,
+        title: 'Alert centre read marker',
+        message: '',
+        entityType: 'alert_centre_read',
+        entityId: alertId,
+        createdAt: new Date().toISOString(),
+        readBy: [user.id],
+      };
+      draft.notifications.push(marker);
+    } else if (!existing.readBy.includes(user.id)) {
+      existing.readBy.push(user.id);
+    }
+  });
+  res.json({ ok: true, alertId });
+});
+
+app.get('/api/staff-tools/farms', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req: AuthedRequest, res) => {
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  const result = queryFarmsServerSide(db, {
+    q: q.q,
+    county: q.county,
+    status: q.status,
+    page: q.page,
+    pageSize: q.pageSize,
+  });
+  res.json(result);
+});
+
+app.get('/api/staff-tools/animals', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req: AuthedRequest, res) => {
+  const db = readDb();
+  const q = req.query as Record<string, string | undefined>;
+  const result = queryAnimalsServerSide(db, {
+    q: q.q,
+    breedId: q.breedId,
+    animalClass: q.animalClass,
+    sex: q.sex,
+    species: q.species,
+    farmId: q.farmId,
+    county: q.county,
+    status: q.status,
+    year: q.year,
+    earTag: q.earTag,
+    kNumber: q.kNumber,
+    regNumber: q.regNumber,
+    page: q.page,
+    pageSize: q.pageSize,
+  });
+  res.json(result);
+});
+
+app.get('/api/staff-tools/breed-totals', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req: AuthedRequest, res) => {
+  const db = readDb();
+  const rawPurpose = String(req.query.purpose || 'all').toLowerCase();
+  const purpose = (['all', 'dairy', 'beef', 'both', 'unknown'].includes(rawPurpose)
+    ? rawPurpose
+    : 'all') as 'all' | 'dairy' | 'beef' | 'both' | 'unknown';
+  res.json(computeBreedTotals(db, purpose));
+});
+
+app.get('/api/staff-tools/analytics', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req: AuthedRequest, res) => {
+  const db = readDb();
+  const rawGran = String(req.query.granularity || 'month').toLowerCase();
+  const granularity = (['week', 'month', 'year'].includes(rawGran)
+    ? rawGran
+    : 'month') as 'week' | 'month' | 'year';
+  const dateFrom = typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined;
+  const dateTo = typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined;
+  res.json(computeAnalytics(db, { granularity, dateFrom, dateTo }));
+});
+
+app.get('/api/farms/:id/animals/export', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const farmId = String(req.params.id);
+  const db = readDb();
+  const farm = db.farms.find((f) => f.id === farmId);
+  if (!farm) {
+    res.status(404).json({ error: 'Farm not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!canAccessFarmRecord(user.role, owned, farm.id)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  } else if (!['staff', 'ceo', 'it_admin', 'accountant'].includes(user.role)) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+  const { fileName, csv } = buildFarmAnimalsCsv(db, farm.id);
+  const safeFile = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+  res.send(csv);
+});
+
+app.get('/api/farms/:id/details-sheet/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const farmId = String(req.params.id);
+  const db = readDb();
+  const farm = db.farms.find((f) => f.id === farmId);
+  if (!farm) {
+    res.status(404).json({ error: 'Farm not found.' });
+    return;
+  }
+  if (user.role === 'farmer') {
+    const owned = getFarmerOwnedFarmIds(user.id);
+    if (!canAccessFarmRecord(user.role, owned, farm.id)) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  } else if (!['staff', 'ceo', 'it_admin', 'accountant'].includes(user.role)) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+  const farmer = db.farmers.find((fm) => fm.id === farm.farmerId) ?? null;
+  const breedById = new Map(db.breeds.map((b) => [b.id, b]));
+  const animals = db.animals.filter((a) => a.farmId === farm.id);
+  try {
+    const pdfBuf = await generateFarmDetailsSheetPdfBuffer({
+      herdNumber: farm.herdNumber || 'Pending',
+      farmName: farm.name,
+      status: farm.status || (farm.verified ? 'verified' : 'draft'),
+      county: farm.county || '—',
+      subCounty: farm.subCounty || '—',
+      ward: farm.ward || '—',
+      physicalLocation: farm.physicalLocation || '—',
+      sizeAcres: farm.sizeAcres ? String(farm.sizeAcres) : '—',
+      speciesKept: farm.speciesKept?.length ? farm.speciesKept.join(', ') : '—',
+      productionType: farm.productionType || '—',
+      ownerName: farmer?.fullName || '—',
+      ownerIdOrReg: farmer?.nationalIdOrReg || '—',
+      ownerPhone: farmer?.phone || '—',
+      ownerEmail: farmer?.email || '—',
+      ownerAddress: farmer ? formatFarmerAddress(farmer, farm) : '—',
+      verifiedBy: farm.verifiedByName || '—',
+      verifiedAt: farm.verifiedAt ? new Date(farm.verifiedAt).toLocaleDateString('en-KE') : '—',
+      totalAnimals: animals.length,
+      verifiedAnimals: animals.filter((a) => a.status === 'verified').length,
+      animalsSummary: animals.map((a) => ({
+        kNumber: a.kNumber || a.tempRef || '—',
+        name: a.name,
+        breed: breedById.get(a.breedId)?.name || 'Unknown',
+        sex: a.sex,
+        grade: a.animalClass,
+        status: a.status,
+      })),
+    });
+    const safeHerd = (farm.herdNumber || farm.name).replace(/[^a-zA-Z0-9_-]/g, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="Farm-Details-${safeHerd}.pdf"`);
+    res.send(pdfBuf);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate farm sheet PDF.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
 // VITE MIDDLEWARE (DEV) OR STATIC ASSETS (PROD)
 // -----------------------------------------------------------------------------
 
@@ -4216,13 +7248,41 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    // HMR is disabled in this environment; stub /@vite/client so Vite 8 does not open a failing WebSocket
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript').send(
+        [
+          'export class ErrorOverlay extends (globalThis.HTMLElement || class {}) {}',
+          'export function createHotContext() { return { data: {}, accept() {}, acceptExports() {}, dispose() {}, prune() {}, invalidate() {}, decline() {}, on() {}, off() {}, send() {} }; }',
+          'function findStyle(id) { const nodes = document.querySelectorAll("style[data-vite-dev-id]"); for (const n of nodes) { if (n.getAttribute("data-vite-dev-id") === id) return n; } return null; }',
+          'export function updateStyle(id, content) { let el = findStyle(id); if (!el) { el = document.createElement("style"); el.setAttribute("data-vite-dev-id", id); document.head.appendChild(el); } el.textContent = content; }',
+          'export function removeStyle(id) { const el = findStyle(id); if (el) el.remove(); }',
+          'export function injectQuery(url) { return url; }',
+        ].join('\n')
+      );
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
+
+  // Automated sweep for due farmer account deletion requests (runs on startup and every 60s)
+  const runDeletionSweep = () => {
+    void withDbLock((draft) => {
+      const count = processDueAccountDeletions(draft, revokeAllUserSessions);
+      if (count > 0) {
+        console.log(`Automatically completed ${count} scheduled farmer account deletion request(s).`);
+      }
+    }).catch((err) => {
+      console.error('Account deletion sweep error:', err);
+    });
+  };
+  runDeletionSweep();
+  const deletionTimer = setInterval(runDeletionSweep, 60_000);
+  if (typeof deletionTimer.unref === 'function') deletionTimer.unref();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`KLBA Registry office server running on http://localhost:${PORT}`);

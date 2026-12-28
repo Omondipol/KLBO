@@ -3,6 +3,7 @@ import type { Animal, Breed, Lactation, MilkEntry } from './types';
 export interface MilkValidationResult {
   valid: boolean;
   errors: string[];
+  warnings: string[];
   totalYield: number;
 }
 
@@ -15,13 +16,24 @@ export function validateMilkEntry(input: {
   morningYield: number;
   eveningYield: number;
   todayStr: string;
+  excludeEntryId?: string;
 }): MilkValidationResult {
-  const { animal, breed, lactation, existingEntries, date, morningYield, eveningYield, todayStr } =
-    input;
+  const {
+    animal,
+    breed,
+    lactation,
+    existingEntries,
+    date,
+    morningYield,
+    eveningYield,
+    todayStr,
+    excludeEntryId,
+  } = input;
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   if (!animal || !breed) {
-    return { valid: false, errors: ['Animal record not found.'], totalYield: 0 };
+    return { valid: false, errors: ['Animal record not found.'], warnings: [], totalYield: 0 };
   }
 
   if (animal.status !== 'verified' || !animal.kNumber) {
@@ -39,12 +51,19 @@ export function validateMilkEntry(input: {
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     errors.push('Enter a valid date (YYYY-MM-DD).');
-  } else if (date > todayStr) {
-    errors.push('Future dates are not allowed for milk recording.');
+  } else {
+    if (date > todayStr) {
+      errors.push('Future dates are not allowed for milk recording.');
+    }
+    if (lactation && lactation.calvingDate && date < lactation.calvingDate) {
+      errors.push(
+        `Date cannot be before the active lactation start date (${lactation.calvingDate}).`
+      );
+    }
   }
 
   const dup = existingEntries.find(
-    (e) => e.animalId === animal.id && e.date === date
+    (e) => e.id !== excludeEntryId && e.animalId === animal.id && e.date === date
   );
   if (dup) {
     errors.push(`A milk entry already exists for ${animal.name} on ${date}.`);
@@ -53,25 +72,42 @@ export function validateMilkEntry(input: {
   const morning = Number(morningYield);
   const evening = Number(eveningYield);
 
-  if (Number.isNaN(morning) || morning < 0 || morning > 45) {
-    errors.push('Morning yield must be between 0 and 45 litres.');
+  if (!Number.isFinite(morning) || morning < 0 || morning > 60) {
+    errors.push('Morning yield must be a number between 0 and 60 litres.');
+  } else if (morning > 40) {
+    warnings.push(`High morning yield (${morning} L exceeds 40 L/milking). Please double-check.`);
   }
-  if (Number.isNaN(evening) || evening < 0 || evening > 45) {
-    errors.push('Evening yield must be between 0 and 45 litres.');
+  if (!Number.isFinite(evening) || evening < 0 || evening > 60) {
+    errors.push('Evening yield must be a number between 0 and 60 litres.');
+  } else if (evening > 40) {
+    warnings.push(`High evening yield (${evening} L exceeds 40 L/milking). Please double-check.`);
   }
 
-  const totalYield = Math.round((morning + evening) * 100) / 100;
+  const totalYield =
+    Number.isFinite(morning) && Number.isFinite(evening)
+      ? Math.round((morning + evening) * 100) / 100
+      : 0;
   if (totalYield <= 0) {
     errors.push('Combined daily yield must be greater than 0 litres.');
-  } else if (totalYield > 75) {
-    errors.push('Combined daily yield above 75 litres exceeds realistic bounds.');
   }
 
   return {
     valid: errors.length === 0,
     errors,
+    warnings,
     totalYield,
   };
+}
+
+export function calculateLabComponentKgs(
+  daysYield: number,
+  fatPercent: number,
+  proteinPercent: number
+): { fatKg: number; proteinKg: number } {
+  const safeYield = Number.isFinite(daysYield) && daysYield > 0 ? daysYield : 0;
+  const fatKg = Math.round(((safeYield * fatPercent) / 100) * 1000) / 1000;
+  const proteinKg = Math.round(((safeYield * proteinPercent) / 100) * 1000) / 1000;
+  return { fatKg, proteinKg };
 }
 
 export function validateLabEntry(input: {
@@ -83,16 +119,20 @@ export function validateLabEntry(input: {
 }): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
   if (!input.sampleNumber.trim()) errors.push('Sample number is required.');
-  if (input.fatPercent < 1 || input.fatPercent > 10) {
+  if (!Number.isFinite(input.fatPercent) || input.fatPercent < 1 || input.fatPercent > 10) {
     errors.push('Fat percent must be between 1.0% and 10.0%.');
   }
-  if (input.proteinPercent < 1 || input.proteinPercent > 7) {
+  if (
+    !Number.isFinite(input.proteinPercent) ||
+    input.proteinPercent < 1 ||
+    input.proteinPercent > 7
+  ) {
     errors.push('Protein percent must be between 1.0% and 7.0%.');
   }
-  if (input.cellCount < 0 || input.cellCount > 5000000) {
+  if (!Number.isFinite(input.cellCount) || input.cellCount < 0 || input.cellCount > 5000000) {
     errors.push('Somatic cell count must be between 0 and 5,000,000 cells/mL.');
   }
-  if (input.lactose < 2 || input.lactose > 7) {
+  if (!Number.isFinite(input.lactose) || input.lactose < 2 || input.lactose > 7) {
     errors.push('Lactose percent must be between 2.0% and 7.0%.');
   }
   return { valid: errors.length === 0, errors };

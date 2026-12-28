@@ -11,7 +11,14 @@ import {
   type StatusKind,
 } from '../ds/Primitives';
 import { foundationApi } from '../../lib/foundationApi';
-import type { Animal, AnimalStatus, Breed, Farm, User } from '../../domain/types';
+import { readCached, writeCached } from '../../lib/offlineCache';
+import type { Animal, AnimalClass, AnimalStatus, Breed, Farm, User } from '../../domain/types';
+
+interface CachedHerdPayload {
+  animals: Animal[];
+  breeds: Breed[];
+  farms: Farm[];
+}
 
 function mapAnimalStatus(status: AnimalStatus): { kind: StatusKind; label: string } {
   switch (status) {
@@ -26,6 +33,10 @@ function mapAnimalStatus(status: AnimalStatus): { kind: StatusKind; label: strin
   }
 }
 
+function isDairyPurpose(purpose?: string): boolean {
+  return purpose === 'dairy' || purpose === 'both';
+}
+
 export function AnimalsListPage({
   currentUser,
   onNavigateHome,
@@ -37,11 +48,16 @@ export function AnimalsListPage({
   onOpenAnimal: (id: string) => void;
   onRegisterAnimal: () => void;
 }) {
-  const [animals, setAnimals] = useState<Animal[]>([]);
-  const [breeds, setBreeds] = useState<Breed[]>([]);
-  const [farms, setFarms] = useState<Farm[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `herd-list:${currentUser.id}`;
+  const cached = readCached<CachedHerdPayload>(cacheKey);
+
+  const [animals, setAnimals] = useState<Animal[]>(cached?.data.animals ?? []);
+  const [breeds, setBreeds] = useState<Breed[]>(cached?.data.breeds ?? []);
+  const [farms, setFarms] = useState<Farm[]>(cached?.data.farms ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [search, setSearch] = useState('');
+  const [purposeFilter, setPurposeFilter] = useState<'all' | 'dairy' | 'beef'>('all');
+  const [classFilter, setClassFilter] = useState<'all' | AnimalClass>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | AnimalStatus | 'flagged'>('all');
 
   useEffect(() => {
@@ -54,26 +70,43 @@ export function AnimalsListPage({
         setAnimals(aRes.animals);
         setBreeds(bRes.breeds);
         setFarms(fRes.farms);
+        writeCached<CachedHerdPayload>(cacheKey, {
+          animals: aRes.animals,
+          breeds: bRes.breeds,
+          farms: fRes.farms,
+        });
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [cacheKey]);
 
   const breedMap = useMemo(() => new Map(breeds.map((b) => [b.id, b])), [breeds]);
   const farmMap = useMemo(() => new Map(farms.map((f) => [f.id, f])), [farms]);
   const hasVerifiedFarm = farms.some((f) => f.status === 'verified' || f.verified);
-  const canAdd =
-    currentUser.role !== 'accountant' && hasVerifiedFarm;
+  const canAdd = currentUser.role !== 'accountant' && hasVerifiedFarm;
+
+  const dairyCount = useMemo(
+    () => animals.filter((a) => isDairyPurpose(breedMap.get(a.breedId)?.purpose)).length,
+    [animals, breedMap]
+  );
+  const beefCount = useMemo(
+    () => animals.filter((a) => breedMap.get(a.breedId)?.purpose === 'beef').length,
+    [animals, breedMap]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return animals.filter((a) => {
+      const breed = breedMap.get(a.breedId);
+      if (purposeFilter === 'dairy' && !isDairyPurpose(breed?.purpose)) return false;
+      if (purposeFilter === 'beef' && breed?.purpose !== 'beef') return false;
+      if (classFilter !== 'all' && a.animalClass !== classFilter) return false;
       if (statusFilter === 'flagged') {
         if (!a.flaggedForStaff) return false;
       } else if (statusFilter !== 'all' && a.status !== statusFilter) {
         return false;
       }
       if (!q) return true;
-      const breedName = breedMap.get(a.breedId)?.name.toLowerCase() ?? '';
+      const breedName = breed?.name.toLowerCase() ?? '';
       const farmName = farmMap.get(a.farmId)?.name.toLowerCase() ?? '';
       return (
         a.name.toLowerCase().includes(q) ||
@@ -85,21 +118,37 @@ export function AnimalsListPage({
         farmName.includes(q)
       );
     });
-  }, [animals, search, statusFilter, breedMap, farmMap]);
+  }, [animals, search, purposeFilter, classFilter, statusFilter, breedMap, farmMap]);
 
-  const filterChips: { id: 'all' | AnimalStatus | 'flagged'; label: string }[] = [
+  const statusChips: { id: 'all' | AnimalStatus | 'flagged'; label: string }[] = [
     { id: 'all', label: `All (${animals.length})` },
-    { id: 'draft', label: `Draft (${animals.filter((a) => a.status === 'draft').length})` },
+    { id: 'verified', label: `Verified (${animals.filter((a) => a.status === 'verified').length})` },
     {
       id: 'pending_verification',
       label: `Pending (${animals.filter((a) => a.status === 'pending_verification').length})`,
     },
-    { id: 'verified', label: `Verified (${animals.filter((a) => a.status === 'verified').length})` },
+    { id: 'draft', label: `Draft (${animals.filter((a) => a.status === 'draft').length})` },
+    { id: 'rejected', label: `Rejected (${animals.filter((a) => a.status === 'rejected').length})` },
   ];
   const flaggedCount = animals.filter((a) => a.flaggedForStaff).length;
   if (flaggedCount > 0 && currentUser.role !== 'farmer') {
-    filterChips.push({ id: 'flagged', label: `Rule check (${flaggedCount})` });
+    statusChips.push({ id: 'flagged', label: `Rule check (${flaggedCount})` });
   }
+
+  const classOptions: Array<'all' | AnimalClass> = [
+    'all',
+    'Pedigree',
+    'Purebred',
+    'Foundation',
+    'Pool',
+  ];
+
+  const clearFilters = () => {
+    setSearch('');
+    setPurposeFilter('all');
+    setClassFilter('all');
+    setStatusFilter('all');
+  };
 
   return (
     <div className="space-y-6">
@@ -107,13 +156,15 @@ export function AnimalsListPage({
         <div>
           <Breadcrumbs
             items={[
-              { label: 'Dashboard', onClick: onNavigateHome },
-              { label: 'Animals' },
+              { label: currentUser.role === 'farmer' ? 'Farm Home' : 'Dashboard', onClick: onNavigateHome },
+              { label: currentUser.role === 'farmer' ? 'My Herd' : 'Animals' },
             ]}
           />
-          <h1 className="klba-page-title">Animals</h1>
+          <h1 className="klba-page-title">{currentUser.role === 'farmer' ? 'My Herd' : 'Animals'}</h1>
           <p className="text-[14px] text-[var(--text-muted)] mt-1">
-            Registered livestock, draft applications, K numbers, and class upgrades.
+            {currentUser.role === 'farmer'
+              ? 'Search and filter your herd by dairy or beef purpose, class, and verification status.'
+              : 'Registered livestock, draft applications, K numbers, and class upgrades.'}
           </p>
         </div>
         {canAdd && (
@@ -131,8 +182,8 @@ export function AnimalsListPage({
       )}
 
       <Card className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative flex-1 min-w-[240px] max-w-md">
+        <div className="space-y-3">
+          <div className="relative max-w-lg">
             <Search
               className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -147,15 +198,67 @@ export function AnimalsListPage({
             />
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {filterChips.map((chip) => {
+          {/* Purpose + Class + Status filter chips */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-bold uppercase text-[var(--text-muted)] mr-1">
+              Type:
+            </span>
+            {[
+              { id: 'all' as const, label: 'All types' },
+              { id: 'dairy' as const, label: `Dairy (${dairyCount})` },
+              { id: 'beef' as const, label: `Beef (${beefCount})` },
+            ].map((chip) => {
+              const active = purposeFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setPurposeFilter(chip.id)}
+                  className={`min-h-[34px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
+                    active
+                      ? 'bg-[#B0E888] border-[#3E7D1F] text-[#7B1113]'
+                      : 'bg-[var(--bg-surface)] border-[var(--line)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+
+            <span className="text-[12px] font-bold uppercase text-[var(--text-muted)] ml-2 mr-1">
+              Class:
+            </span>
+            {classOptions.map((cls) => {
+              const active = classFilter === cls;
+              return (
+                <button
+                  key={cls}
+                  type="button"
+                  onClick={() => setClassFilter(cls)}
+                  className={`min-h-[34px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
+                    active
+                      ? 'bg-[#B0E888] border-[#3E7D1F] text-[#7B1113]'
+                      : 'bg-[var(--bg-surface)] border-[var(--line)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
+                  }`}
+                >
+                  {cls === 'all' ? 'All classes' : cls}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-bold uppercase text-[var(--text-muted)] mr-1">
+              Status:
+            </span>
+            {statusChips.map((chip) => {
               const active = statusFilter === chip.id;
               return (
                 <button
                   key={chip.id}
                   type="button"
                   onClick={() => setStatusFilter(chip.id)}
-                  className={`min-h-[38px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
+                  className={`min-h-[34px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
                     active
                       ? 'bg-[#B0E888] border-[#3E7D1F] text-[#7B1113]'
                       : 'bg-[var(--bg-surface)] border-[var(--line)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
@@ -175,17 +278,10 @@ export function AnimalsListPage({
             message={
               animals.length === 0
                 ? 'No animals recorded yet.'
-                : 'No animals match the current search or filter.'
+                : 'No animals match the current search or filters.'
             }
-            actionLabel={canAdd ? 'Register first animal' : 'Clear filters'}
-            onAction={
-              canAdd && animals.length === 0
-                ? onRegisterAnimal
-                : () => {
-                    setSearch('');
-                    setStatusFilter('all');
-                  }
-            }
+            actionLabel={canAdd && animals.length === 0 ? 'Register first animal' : 'Clear filters'}
+            onAction={canAdd && animals.length === 0 ? onRegisterAnimal : clearFilters}
           />
         ) : (
           <div className="overflow-x-auto max-h-[65vh] rounded-lg border border-[var(--line)]">

@@ -1,4 +1,5 @@
 import type {
+  AccountDeletionRequest,
   AuditLogEntry,
   Farm,
   FeeScheduleItem,
@@ -11,18 +12,152 @@ import type {
   UserRole,
   Animal,
   AnimalClass,
+  AnimalStatus,
   Breed,
   BreedPurpose,
+  BreedSpecies,
   Certificate,
+  CertificateLogEntry,
+  ChangeReview,
   ClassHistoryEntry,
   ClassRule,
   Farmer,
   FarmerAccountType,
   FarmStatus,
   CreditNote,
+  FeeCategory,
+  LabTestDay,
+  Lactation,
+  LactationStartCode,
+  LearnPage,
+  MilkEntry,
   NotificationItem,
+  NotificationRule,
+  OwnershipTransfer,
   PostalAddress,
+  CorrectionRequest,
+  SystemSettings,
+  VerificationRequest,
+  VerificationRoute,
+  Sex,
 } from '../domain/types';
+
+export interface AccountsFarmLite {
+  id: string;
+  name: string;
+  county: string;
+  herdNumber: string | null;
+  farmerId: string;
+}
+
+export interface AccountsFarmerLite {
+  id: string;
+  fullName: string;
+  email: string;
+}
+
+export interface AccountsAnimalLite {
+  id: string;
+  name: string;
+  kNumber: string | null;
+  animalClass: AnimalClass;
+  farmId: string;
+  certificateReleased: boolean;
+  certificateReleasedOverride: boolean;
+  certificateReleasedOverrideByName?: string;
+  certificateReleasedOverrideReason?: string;
+}
+
+export interface DailyPaymentsReportResponse {
+  rows: {
+    paymentId: string;
+    receiptNumber: string;
+    invoiceNumber: string;
+    farmerName: string;
+    farmName: string;
+    method: string;
+    reference: string;
+    amountKes: number;
+    recordedAt: string;
+    date: string;
+  }[];
+  totalKes: number;
+  count: number;
+  byMethod: Record<string, number>;
+}
+
+export interface UnpaidReportResponse {
+  rows: {
+    invoiceId: string;
+    invoiceNumber: string;
+    farmerName: string;
+    farmName: string;
+    animalName: string;
+    kNumber: string;
+    animalClass: string;
+    totalKes: number;
+    paidKes: number;
+    balanceKes: number;
+    status: string;
+    issuedAt: string;
+    dueDate: string;
+    overdue: boolean;
+  }[];
+  totalOutstandingKes: number;
+  overdueCount: number;
+}
+
+export interface LineageCheckClientItem {
+  key: 'parents_exist' | 'parents_verified' | 'breeds_consistent' | 'ear_tag_unique';
+  label: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+}
+
+export interface VerificationParentInfo {
+  id: string;
+  name: string;
+  kNumber: string | null;
+  regNumber: string | null;
+  animalClass: AnimalClass;
+  breedId: string;
+  breedName: string | null;
+  status: string;
+  earTag: string;
+}
+
+export interface InspectorOption {
+  id: string;
+  name: string;
+  region: string;
+  phone?: string;
+}
+
+export interface VerificationQueueItem {
+  verificationRequest: VerificationRequest;
+  animal: Animal | null;
+  farm: Farm | null;
+  farmer: Farmer | null;
+  breed: Breed | null;
+  dam: VerificationParentInfo | null;
+  sire: VerificationParentInfo | null;
+  lineageChecklist: LineageCheckClientItem[];
+  isNewFarm: boolean;
+  regionalInspectors: InspectorOption[];
+}
+
+export interface NumberingSettingsResponse {
+  kNumberPrefix: string;
+  kNumberStartOffset: number;
+  currentKNumberSeq: number;
+  nextKNumberPreview: string;
+  herdBookVolume: number;
+  herdBookTemplates: Record<AnimalClass, string>;
+  herdBookSeqByClass: Record<AnimalClass, number>;
+  herdBookPreviews: Record<AnimalClass, string | null>;
+  minPhotos: number;
+  maxPhotos: number;
+}
 
 export interface ParentSummary {
   id: string;
@@ -38,6 +173,44 @@ export interface ParentSummary {
   status: string;
 }
 
+export interface PedigreeNode {
+  id: string;
+  name: string;
+  kNumber: string | null;
+  regNumber: string | null;
+  earTag: string;
+  breedName: string;
+  animalClass: AnimalClass;
+  sex: Sex;
+  status: string;
+  generation: number;
+  sire: PedigreeNode | null;
+  dam: PedigreeNode | null;
+}
+
+export interface OffspringSummary {
+  id: string;
+  name: string;
+  kNumber: string | null;
+  earTag: string;
+  sex: Sex;
+  birthDate: string;
+  animalClass: AnimalClass;
+  status: string;
+  breedName: string;
+}
+
+export interface PerformancePoint {
+  date: string;
+  totalYield: number;
+  morningYield: number;
+  eveningYield: number;
+  fatPercent: number | null;
+  proteinPercent: number | null;
+  cellCount: number | null;
+  verified: boolean;
+}
+
 export interface AnimalDetailResponse {
   animal: Animal;
   breed: Breed | null;
@@ -46,6 +219,263 @@ export interface AnimalDetailResponse {
   sire: ParentSummary | null;
   classHistory: ClassHistoryEntry[];
   activeCertificate: Certificate | null;
+  certificateLockedForFarmer?: boolean;
+  certificates?: Certificate[];
+  certificateLogs?: CertificateLogEntry[];
+  lactations?: Lactation[];
+  milkEntries?: MilkEntry[];
+  isDairy?: boolean;
+  milkEligible?: boolean;
+  milkIneligibleReasons?: string[];
+  pedigree?: PedigreeNode | null;
+  offspring?: OffspringSummary[];
+  performanceSeries?: PerformancePoint[];
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AlertCentreItem {
+  id: string;
+  type: 'farm' | 'farmer' | 'business' | 'animal';
+  title: string;
+  subtitle: string;
+  region: string;
+  status: string;
+  createdAt: string;
+  waitMinutes: number;
+  waitLabel: string;
+  ageHours: number;
+  entityId: string;
+  openTarget: {
+    page: 'farm-detail' | 'animal-detail' | 'farm-verifications' | 'animal-verifications';
+    id: string;
+  };
+  read: boolean;
+}
+
+export interface AlertCentreResponse extends PaginatedResponse<AlertCentreItem> {
+  countsByType: Record<string, number>;
+  regions: string[];
+}
+
+export interface FarmSearchRow extends Farm {
+  ownerName: string;
+  ownerPhone: string;
+  ownerEmail: string;
+  ownerType: 'individual' | 'business';
+  animalCount: number;
+  verifiedAnimalCount: number;
+}
+
+export interface AnimalSearchRow extends Animal {
+  breedName: string;
+  breedCode: string;
+  species: BreedSpecies;
+  breedPurpose: BreedPurpose;
+  farmName: string;
+  herdNumber: string;
+  county: string;
+  ownerName: string;
+  regYear: string;
+}
+
+export interface AnimalSearchResponse extends PaginatedResponse<AnimalSearchRow> {
+  years: string[];
+  counties: string[];
+}
+
+export interface BreedTotalRow {
+  breedId: string;
+  code: string;
+  name: string;
+  species: BreedSpecies;
+  purpose: BreedPurpose;
+  total: number;
+  verified: number;
+  pending: number;
+}
+
+export interface BreedTotalsResponse {
+  rows: BreedTotalRow[];
+  totalAnimals: number;
+  totalVerified: number;
+}
+
+export interface StaffAnalyticsResponse {
+  granularity: 'week' | 'month' | 'year';
+  dateFrom: string;
+  dateTo: string;
+  prevDateFrom: string;
+  prevDateTo: string;
+  cards: {
+    totalFarms: number;
+    totalAnimals: number;
+    awaitingVerification: number;
+    avgDaysToVerify: number;
+  };
+  comparison: {
+    currentPeriodFarms: number;
+    prevYearFarms: number;
+    currentPeriodAnimals: number;
+    prevYearAnimals: number;
+  };
+  series: Array<{
+    period: string;
+    newFarms: number;
+    prevYearFarms: number;
+    newAnimals: number;
+    prevYearAnimals: number;
+  }>;
+}
+
+export interface AdminOverviewResponse {
+  breeds: Breed[];
+  classRules: ClassRule[];
+  learnPages: LearnPage[];
+  settings: SystemSettings & { notificationRules: NotificationRule[] };
+  changeReviews: ChangeReview[];
+  users: User[];
+}
+
+export interface EnrichedWorkerMetric {
+  userId: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  specializations: string[];
+  region: string;
+  blocked: boolean;
+  visitsCompleted: number;
+  animalsVerified: number;
+  approvals: number;
+  rejections: number;
+  approvalRatePct: number;
+  qualityScorePct: number;
+  avgActionHours: number;
+  backlogCount: number;
+  correctionsNeeded: number;
+  milkEntriesVerified: number;
+  labTestsEntered: number;
+  totalActionsLogged: number;
+}
+
+export interface CeoDashboardResponse {
+  cards: {
+    totalFarms: number;
+    verifiedFarms: number;
+    totalAnimals: number;
+    verifiedAnimals: number;
+    awaitingAnimals: number;
+    revenueCollectedKes: number;
+    outstandingKes: number;
+    certificatesIssued: number;
+    pendingReviewsTotal: number;
+    highRiskPendingReviews: number;
+  };
+  verificationSplit: Array<{ name: string; value: number }>;
+  revenueSplit: Array<{ name: string; value: number }>;
+  topRegions: Array<{ region: string; farms: number; animals: number }>;
+  monthlyTrend: Array<{ month: string; farms: number; animals: number; revenueKes: number }>;
+  workerActivity: EnrichedWorkerMetric[];
+}
+
+export type PrebuiltReportKey =
+  | 'registrations'
+  | 'revenue'
+  | 'unpaid-invoices'
+  | 'milk-by-farm'
+  | 'staff-performance'
+  | 'audit-trail';
+
+export interface BuiltReportResponse {
+  key: PrebuiltReportKey;
+  title: string;
+  subtitle: string;
+  summaryLine: string;
+  headers: string[];
+  rows: Array<Array<string | number>>;
+  fileNameBase: string;
+}
+
+export interface MilkOverviewAnimal extends Animal {
+  breedName: string;
+  breedPurpose: BreedPurpose;
+  farmName: string;
+  herdNumber: string;
+  county: string;
+  milkEligible: boolean;
+  milkIneligibleReasons: string[];
+  activeLactation: Lactation | null;
+  lactations: Lactation[];
+  verifiedMilkCount: number;
+  lactationCert: Certificate | null;
+}
+
+export interface MilkOverviewResponse {
+  hasDairyAnimals: boolean;
+  minLactationVerifiedRecords: number;
+  dairyFarms: Farm[];
+  dairyAnimals: MilkOverviewAnimal[];
+  eligibleAnimals: MilkOverviewAnimal[];
+  milkEntries: MilkEntry[];
+  labTestDays: LabTestDay[];
+}
+
+export interface PublicVerifyCertResponse {
+  valid: boolean;
+  isLatest: boolean;
+  certNumber: string;
+  type: Certificate['type'];
+  status: 'active' | 'superseded' | 'revoked';
+  version: number;
+  latestVersion: number;
+  kNumber: string;
+  regNumber: string;
+  animalName: string;
+  breed: string;
+  animalClass: AnimalClass;
+  issuedAt: string;
+  latestIssuedAt: string;
+}
+
+export interface TransferAnimalOption {
+  id: string;
+  name: string;
+  kNumber: string | null;
+  earTag: string;
+  regNumber: string | null;
+  sex: Sex;
+  animalClass: AnimalClass;
+  breedName: string;
+  farmId: string;
+  farmName: string;
+  herdNumber: string;
+  breederName: string;
+  breederAddress: string;
+  currentOwnerName: string;
+  currentOwnerAddress: string;
+}
+
+export interface TransferFarmerOption {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  address: string;
+}
+
+export interface TransferFarmOption {
+  id: string;
+  farmerId: string;
+  name: string;
+  herdNumber: string | null;
+  county: string;
 }
 
 export interface OnboardingConfig {
@@ -165,15 +595,19 @@ export const foundationApi = {
     });
   },
   forgotPassword(email: string) {
-    return request<{ ok: boolean; message: string; previewResetToken?: string }>(
-      '/api/auth/forgot-password',
-      { method: 'POST', body: JSON.stringify({ email }) }
-    );
+    return request<{
+      ok: boolean;
+      channel?: 'code' | 'token';
+      message: string;
+      previewResetCode?: string;
+      previewResetToken?: string;
+      staffOnlyReset?: boolean;
+    }>('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
   },
-  resetPassword(token: string, newPassword: string) {
+  resetPassword(payload: { email?: string; code?: string; token?: string; newPassword: string }) {
     return request<{ ok: boolean; email: string; message: string }>('/api/auth/reset-password', {
       method: 'POST',
-      body: JSON.stringify({ token, newPassword }),
+      body: JSON.stringify(payload),
     });
   },
   logout() {
@@ -278,6 +712,52 @@ export const foundationApi = {
       method: 'POST',
       body: JSON.stringify({ blocked }),
     });
+  },
+  resetEmployeePassword(id: string, newPassword?: string) {
+    return request<{
+      ok: boolean;
+      user: User;
+      email: string;
+      temporaryPassword: string;
+    }>(`/api/admin/users/${encodeURIComponent(id)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify(newPassword ? { newPassword } : {}),
+    });
+  },
+  getMyDeletionRequest() {
+    return request<{ request: AccountDeletionRequest | null }>('/api/profile/deletion-request');
+  },
+  requestAccountDeletion(reason: string, confirmation: string) {
+    return request<{ request: AccountDeletionRequest }>('/api/profile/deletion-request', {
+      method: 'POST',
+      body: JSON.stringify({ reason, confirmation }),
+    });
+  },
+  cancelMyDeletionRequest() {
+    return request<{ request: AccountDeletionRequest }>('/api/profile/deletion-request', {
+      method: 'DELETE',
+    });
+  },
+  listDeletionRequests(status = 'all') {
+    const qs = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ requests: AccountDeletionRequest[]; pendingCount: number }>(
+      `/api/admin/deletion-requests${qs}`
+    );
+  },
+  processDeletionRequest(id: string) {
+    return request<{ request: AccountDeletionRequest }>(
+      `/api/admin/deletion-requests/${encodeURIComponent(id)}/process`,
+      { method: 'POST' }
+    );
+  },
+  cancelDeletionRequest(id: string, reason: string) {
+    return request<{ request: AccountDeletionRequest }>(
+      `/api/admin/deletion-requests/${encodeURIComponent(id)}/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }
+    );
   },
   getAuditLog(filters: {
     user?: string;
@@ -633,13 +1113,154 @@ export const foundationApi = {
       payments: Payment[];
       receipts: Receipt[];
       creditNotes: CreditNote[];
+      farms: AccountsFarmLite[];
+      farmers: AccountsFarmerLite[];
+      animals: AccountsAnimalLite[];
+      accountsFeed: AuditLogEntry[];
     }>('/api/accounts');
   },
-  updateFee(id: string, amountKes: number) {
-    return request<{ fee: FeeScheduleItem }>(`/api/accounts/fees/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ amountKes }),
+  createFee(payload: {
+    code: string;
+    label: string;
+    category: FeeCategory;
+    breedGroup?: string;
+    animalClass?: AnimalClass;
+    amountKes: number;
+    validFrom?: string;
+  }) {
+    return request<{ fee: FeeScheduleItem }>('/api/accounts/fees', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
+  },
+  updateFee(
+    id: string,
+    payload: number | { amountKes: number; label?: string; breedGroup?: string; validFrom?: string }
+  ) {
+    const body = typeof payload === 'number' ? { amountKes: payload } : payload;
+    return request<{ fee: FeeScheduleItem; archivedFee: FeeScheduleItem }>(
+      `/api/accounts/fees/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      }
+    );
+  },
+  recordInvoicePayment(
+    invoiceId: string,
+    payload: {
+      method: 'mpesa' | 'card' | 'bank';
+      reference?: string;
+      amountKes?: number;
+      idempotencyKey: string;
+      bankSlipDataUrl?: string;
+      bankSlipName?: string;
+      confirmImmediately?: boolean;
+    }
+  ) {
+    return request<{
+      duplicate: boolean;
+      payment: Payment;
+      receipt: Receipt | null;
+      invoice: Invoice;
+    }>(`/api/accounts/invoices/${encodeURIComponent(invoiceId)}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  confirmBankSlipPayment(paymentId: string) {
+    return request<{ payment: Payment; receipt: Receipt; invoice: Invoice }>(
+      `/api/accounts/payments/${encodeURIComponent(paymentId)}/confirm`,
+      { method: 'POST' }
+    );
+  },
+  reversePayment(paymentId: string, reason: string) {
+    return request<{ payment: Payment; invoice: Invoice; certificateReleased: boolean | null }>(
+      `/api/accounts/payments/${encodeURIComponent(paymentId)}/reverse`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+  },
+  issueCreditNote(invoiceId: string, payload: { amountKes: number; reason: string }) {
+    return request<{ creditNote: CreditNote; invoice: Invoice }>(
+      `/api/accounts/invoices/${encodeURIComponent(invoiceId)}/credit-notes`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+  cancelInvoice(invoiceId: string, reason: string) {
+    return request<{ invoice: Invoice }>(
+      `/api/accounts/invoices/${encodeURIComponent(invoiceId)}/cancel`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+  },
+  overrideCertificateRelease(animalId: string, payload: { released: boolean; reason: string }) {
+    return request<{ animal: Animal }>(
+      `/api/accounts/animals/${encodeURIComponent(animalId)}/certificate-release`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+  getDailyPaymentsReport(date?: string) {
+    const q = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request<DailyPaymentsReportResponse>(`/api/accounts/reports/daily-payments${q}`);
+  },
+  getUnpaidReport() {
+    return request<UnpaidReportResponse>('/api/accounts/reports/unpaid');
+  },
+  getAccountsChangeFeed() {
+    return request<{ entries: AuditLogEntry[] }>('/api/accounts/change-feed');
+  },
+  async downloadInvoicePdf(invoiceId: string, fileName: string): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/accounts/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
+      headers,
+    });
+    if (!res.ok) throw new ApiError(res.status, 'Could not download invoice PDF.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  async downloadAccountsReport(
+    type: 'daily-payments' | 'unpaid',
+    format: 'csv' | 'pdf',
+    date?: string
+  ): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    const res = await fetch(`/api/accounts/reports/${type}/export.${format}${qs}`, { headers });
+    if (!res.ok) throw new ApiError(res.status, 'Could not export report.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `klba-${type}${date ? `-${date}` : ''}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  async downloadPaymentBankSlip(paymentId: string, fileName: string): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/accounts/payments/${encodeURIComponent(paymentId)}/bank-slip`, {
+      headers,
+    });
+    if (!res.ok) throw new ApiError(res.status, 'Could not download bank slip.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
   updateRegistrationFeeSetting(amountKes: number) {
     return request<{ farmRegistrationFeeKes: number }>('/api/settings/registration-fee', {
@@ -659,6 +1280,790 @@ export const foundationApi = {
   },
   markAllNotificationsRead() {
     return request<{ ok: boolean }>('/api/notifications/read-all', { method: 'POST' });
+  },
+  listVerifications(params: {
+    route?: VerificationRoute | 'all';
+    status?: string;
+    mine?: boolean;
+  } = {}) {
+    const qs = new URLSearchParams();
+    if (params.route && params.route !== 'all') qs.set('route', params.route);
+    if (params.status) qs.set('status', params.status);
+    if (params.mine) qs.set('mine', 'true');
+    const q = qs.toString();
+    return request<{ items: VerificationQueueItem[]; inspectors: InspectorOption[] }>(
+      `/api/verifications${q ? `?${q}` : ''}`
+    );
+  },
+  getVerification(id: string) {
+    return request<
+      VerificationQueueItem & { inspectors: InspectorOption[]; breeds: Breed[] }
+    >(`/api/verifications/${encodeURIComponent(id)}`);
+  },
+  async fetchVerificationPhotoUrl(vrId: string, fileName: string): Promise<string> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(
+      `/api/verifications/${encodeURIComponent(vrId)}/photos/${encodeURIComponent(fileName)}`,
+      { headers }
+    );
+    if (!res.ok) throw new ApiError(res.status, 'Could not load photo.');
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+  assignVerificationInspector(id: string, inspectorId?: string, visitDate?: string) {
+    return request<{ verificationRequest: VerificationRequest }>(
+      `/api/verifications/${encodeURIComponent(id)}/assign`,
+      { method: 'POST', body: JSON.stringify({ inspectorId, visitDate }) }
+    );
+  },
+  requestVerificationInfo(id: string, note: string) {
+    return request<{ verificationRequest: VerificationRequest }>(
+      `/api/verifications/${encodeURIComponent(id)}/request-info`,
+      { method: 'POST', body: JSON.stringify({ note }) }
+    );
+  },
+  approveVerification(
+    id: string,
+    payload: {
+      notes?: string;
+      gps?: { lat: number; lng: number };
+      structuredPhotos?: {
+        dataUrl: string;
+        capturedAt: string;
+        gps: { lat: number; lng: number } | null;
+      }[];
+      confirmedBreedId?: string;
+      confirmedSex?: Sex;
+      confirmedEarTag?: string;
+      confirmedClass?: AnimalClass;
+      requirePhotos?: boolean;
+    } = {}
+  ) {
+    return request<{
+      animal: Animal;
+      farm: Farm;
+      verificationRequest: VerificationRequest;
+      certificate: Certificate;
+      invoice: Invoice;
+    }>(`/api/verifications/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  escalateVerification(id: string, payload: { reason?: string; inspectorId?: string }) {
+    return request<{ verificationRequest: VerificationRequest }>(
+      `/api/verifications/${encodeURIComponent(id)}/escalate`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+  rejectVerification(id: string, reason: string) {
+    return request<{ verificationRequest: VerificationRequest; animal: Animal | null }>(
+      `/api/verifications/${encodeURIComponent(id)}/reject`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+  },
+  getNumberingSettings() {
+    return request<NumberingSettingsResponse>('/api/admin/numbering-settings');
+  },
+  updateNumberingSettings(payload: {
+    kNumberStartOffset?: number;
+    kNumberPrefix?: string;
+    herdBookVolume?: number;
+    herdBookTemplates?: Partial<Record<AnimalClass, string>>;
+  }) {
+    return request<{ settings: Record<string, unknown> }>('/api/admin/numbering-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  listAnimalCorrectionRequests(animalId: string) {
+    return request<{ correctionRequests: CorrectionRequest[] }>(
+      `/api/animals/${encodeURIComponent(animalId)}/correction-requests`
+    );
+  },
+  createCorrectionRequest(
+    animalId: string,
+    payload: {
+      requestedField: 'kNumber' | 'regNumber' | 'both' | 'other';
+      proposedValue: string;
+      reason: string;
+    }
+  ) {
+    return request<{ correctionRequest: CorrectionRequest }>(
+      `/api/animals/${encodeURIComponent(animalId)}/correction-requests`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+  listAllCorrectionRequests() {
+    return request<{ correctionRequests: CorrectionRequest[] }>(
+      '/api/admin/correction-requests'
+    );
+  },
+  removeCorrectionRequest(id: string) {
+    return request<{ ok: boolean; removed: CorrectionRequest }>(
+      `/api/admin/correction-requests/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+  },
+  verifyCertificatePublic(certNumber: string, version?: number | null) {
+    const qs = version != null && Number.isFinite(version) ? `?v=${encodeURIComponent(String(version))}` : '';
+    return request<PublicVerifyCertResponse>(
+      `/api/public/verify-cert/${encodeURIComponent(certNumber)}${qs}`
+    );
+  },
+  async downloadCertificatePdf(
+    certId: string,
+    fileName: string,
+    mode: 'download' | 'print' = 'download'
+  ): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(
+      `/api/certificates/${encodeURIComponent(certId)}/pdf?mode=${mode}`,
+      { headers }
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      let msg = 'Could not download certificate PDF.';
+      try {
+        const parsed = JSON.parse(text) as { error?: string };
+        if (parsed.error) msg = parsed.error;
+      } catch {
+        if (text) msg = text;
+      }
+      throw new ApiError(res.status, msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (mode === 'print') {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.src = url;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        window.setTimeout(() => {
+          iframe.remove();
+          URL.revokeObjectURL(url);
+        }, 60_000);
+      };
+      document.body.appendChild(iframe);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  editCertificate(
+    certId: string,
+    payload: {
+      snapshotAnimalName?: string;
+      snapshotEarTag?: string;
+      snapshotBreedName?: string;
+      snapshotOwnerName?: string;
+      snapshotOwnerAddress?: string;
+      note?: string;
+    }
+  ) {
+    return request<{
+      certificate: Certificate;
+      supersededCertificate: Certificate | null;
+      versioned: boolean;
+    }>(`/api/certificates/${encodeURIComponent(certId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  logCertificateAction(certId: string, action: 'view' | 'print' | 'download', note?: string) {
+    return request<{ log: CertificateLogEntry }>(
+      `/api/certificates/${encodeURIComponent(certId)}/log`,
+      { method: 'POST', body: JSON.stringify({ action, note }) }
+    );
+  },
+  issueLactationCertificate(animalId: string) {
+    return request<{ certificate: Certificate }>('/api/certificates/lactation', {
+      method: 'POST',
+      body: JSON.stringify({ animalId }),
+    });
+  },
+  async downloadAnimalDetailsSheetPdf(animalId: string, fileName: string): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(
+      `/api/animals/${encodeURIComponent(animalId)}/details-sheet/pdf`,
+      { headers }
+    );
+    if (!res.ok) throw new ApiError(res.status, 'Could not generate Animal Details Sheet PDF.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  listTransfers() {
+    return request<{
+      transfers: OwnershipTransfer[];
+      animals: TransferAnimalOption[];
+      farmers: TransferFarmerOption[];
+      farms: TransferFarmOption[];
+      transferFeeKes: number;
+    }>('/api/transfers');
+  },
+  createTransfer(payload: {
+    animalIds: string[];
+    transferDate?: string;
+    newOwnerFarmerId?: string;
+    newOwnerFarmId?: string;
+    newOwnerName?: string;
+    newOwnerAddress?: string;
+  }) {
+    return request<{ transfer: OwnershipTransfer; invoice: Invoice | null }>('/api/transfers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async downloadTransferLetterPdf(transferId: string, fileName: string): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/transfers/${encodeURIComponent(transferId)}/pdf`, {
+      headers,
+    });
+    if (!res.ok) throw new ApiError(res.status, 'Could not download Transfer Certificate Letter PDF.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  getMilkOverview() {
+    return request<MilkOverviewResponse>('/api/milk/overview');
+  },
+  addMilkEntry(payload: {
+    animalId: string;
+    date: string;
+    morningYield: number | string;
+    eveningYield: number | string;
+    notes?: string;
+    clientSubmissionId?: string;
+  }) {
+    return request<{
+      duplicate?: boolean;
+      entry: MilkEntry;
+      warnings: string[];
+      abnormalAlert: boolean;
+    }>('/api/milk/entries', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  editMilkEntry(
+    id: string,
+    payload: { morningYield: number; eveningYield: number; date?: string; notes?: string; reason: string }
+  ) {
+    return request<{ entry: MilkEntry }>(`/api/milk/entries/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  verifyMilkEntry(id: string) {
+    return request<{ entry: MilkEntry }>(`/api/milk/entries/${encodeURIComponent(id)}/verify`, {
+      method: 'POST',
+    });
+  },
+  flagMilkEntry(id: string, reason: string) {
+    return request<{ entry: MilkEntry }>(`/api/milk/entries/${encodeURIComponent(id)}/flag`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+  saveMilkLabResult(
+    entryId: string,
+    payload: {
+      fatPercent: number;
+      proteinPercent: number;
+      cellCount: number;
+      lactose: number;
+      sampleNumber: string;
+      amYield?: number;
+      pmYield?: number;
+      daysYield?: number;
+      testGroup?: string;
+      testDayType?: string;
+    }
+  ) {
+    return request<{ entry: MilkEntry }>(`/api/milk/entries/${encodeURIComponent(entryId)}/lab`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  recordLabTestDay(payload: {
+    farmId: string;
+    date: string;
+    type: LabTestDay['type'];
+    results: Array<{
+      animalId: string;
+      amYield: number;
+      pmYield: number;
+      daysYield?: number;
+      fatPercent: number;
+      proteinPercent: number;
+      cellCount: number;
+      lactose: number;
+      sampleNumber: string;
+      testGroup?: string;
+    }>;
+  }) {
+    return request<{ testDay: LabTestDay; updatedEntries: MilkEntry[] }>('/api/milk/lab-test-days', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  openLactation(payload: {
+    animalId: string;
+    calvingDate?: string;
+    startCode?: LactationStartCode;
+    calvingHerd?: string;
+    terminationCode?: string;
+  }) {
+    return request<{ lactation: Lactation }>('/api/milk/lactations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  endLactation(id: string, payload: { endDate?: string; terminationCode?: string }) {
+    return request<{ lactation: Lactation }>(`/api/milk/lactations/${encodeURIComponent(id)}/end`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getStaffAlerts(params: {
+    type?: string;
+    region?: string;
+    age?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const qs = new URLSearchParams();
+    if (params.type) qs.set('type', params.type);
+    if (params.region) qs.set('region', params.region);
+    if (params.age) qs.set('age', params.age);
+    if (params.search) qs.set('search', params.search);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    const q = qs.toString();
+    return request<AlertCentreResponse>(`/api/staff-tools/alerts${q ? `?${q}` : ''}`);
+  },
+  markStaffAlertRead(alertId: string) {
+    return request<{ ok: boolean; alertId: string }>('/api/staff-tools/alerts/read', {
+      method: 'POST',
+      body: JSON.stringify({ alertId }),
+    });
+  },
+  searchFarms(params: {
+    q?: string;
+    county?: string;
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.county) qs.set('county', params.county);
+    if (params.status) qs.set('status', params.status);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    const q = qs.toString();
+    return request<PaginatedResponse<FarmSearchRow>>(`/api/staff-tools/farms${q ? `?${q}` : ''}`);
+  },
+  searchAnimals(params: {
+    q?: string;
+    breedId?: string;
+    animalClass?: string;
+    sex?: string;
+    species?: string;
+    farmId?: string;
+    county?: string;
+    status?: string;
+    year?: string;
+    earTag?: string;
+    kNumber?: string;
+    regNumber?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v) !== '') qs.set(k, String(v));
+    });
+    const q = qs.toString();
+    return request<AnimalSearchResponse>(`/api/staff-tools/animals${q ? `?${q}` : ''}`);
+  },
+  getBreedTotals(purpose: 'all' | 'dairy' | 'beef' | 'both' | 'unknown' = 'all') {
+    return request<BreedTotalsResponse>(
+      `/api/staff-tools/breed-totals?purpose=${encodeURIComponent(purpose)}`
+    );
+  },
+  getStaffAnalytics(params: {
+    granularity?: 'week' | 'month' | 'year';
+    dateFrom?: string;
+    dateTo?: string;
+  }) {
+    const qs = new URLSearchParams();
+    if (params.granularity) qs.set('granularity', params.granularity);
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    const q = qs.toString();
+    return request<StaffAnalyticsResponse>(`/api/staff-tools/analytics${q ? `?${q}` : ''}`);
+  },
+  async downloadFarmAnimalsCsv(farmId: string, fallbackName: string): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/farms/${encodeURIComponent(farmId)}/animals/export`, { headers });
+    if (!res.ok) throw new ApiError(res.status, 'Could not export farm animals.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  async downloadFarmDetailsSheetPdf(farmId: string, fallbackName: string, print?: boolean): Promise<void> {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/farms/${encodeURIComponent(farmId)}/details-sheet/pdf`, { headers });
+    if (!res.ok) throw new ApiError(res.status, 'Could not generate farm details sheet PDF.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (print) {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.src = url;
+      document.body.appendChild(iframe);
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          // fallback below
+        }
+        window.setTimeout(() => {
+          iframe.remove();
+          URL.revokeObjectURL(url);
+        }, 60_000);
+      };
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  getAdminOverview() {
+    return request<AdminOverviewResponse>('/api/admin/overview');
+  },
+  updateBreedPurpose(id: string, payload: { purpose?: BreedPurpose; gradingGroup?: string }) {
+    return request<{ breed: Breed }>(`/api/breeds/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateAdminSettings(payload: {
+    minLactationVerifiedRecords?: number;
+    syncIntervalSeconds?: number;
+    dataSaverDefault?: boolean;
+  }) {
+    return request<{ settings: SystemSettings }>('/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateNotificationRules(rules: NotificationRule[]) {
+    return request<{ rules: NotificationRule[] }>('/api/admin/notification-rules', {
+      method: 'PUT',
+      body: JSON.stringify({ rules }),
+    });
+  },
+  updateLearnPage(
+    id: string,
+    payload: {
+      title?: string;
+      summary?: string;
+      gradingNotes?: string;
+      upgradePath?: string;
+      verificationSteps?: string;
+      inspectorChecklist?: string;
+      imageUrl?: string;
+    }
+  ) {
+    return request<{ page: LearnPage }>(`/api/learn/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  getFarmerHome() {
+    return request<{
+      farms: Array<{
+        id: string;
+        name: string;
+        herdNumber: string | null;
+        county: string;
+        verified: boolean;
+        status: FarmStatus;
+      }>;
+      primaryFarm: {
+        id: string;
+        name: string;
+        herdNumber: string | null;
+        county: string;
+        verified: boolean;
+        status: FarmStatus;
+      } | null;
+      hasDairyAnimals: boolean;
+      cards: {
+        totalAnimals: number;
+        dairyAnimals: number;
+        beefAnimals: number;
+        waitingVerification: number;
+      };
+      latestAnimals: Array<{
+        id: string;
+        name: string;
+        earTag: string;
+        kNumber: string | null;
+        tempRef: string | null;
+        breedName: string;
+        breedPurpose: string;
+        animalClass: AnimalClass;
+        status: AnimalStatus;
+        sex: Sex;
+        createdAt: string;
+        certificateReleased: boolean;
+      }>;
+      unpaidInvoicesCount: number;
+    }>('/api/farmer/home');
+  },
+  createAnimalBatch(payload: {
+    farmId: string;
+    animals: Array<{
+      name: string;
+      earTag: string;
+      breedId: string;
+      sex: Sex;
+      birthDate: string;
+      damId?: string | null;
+      sireId?: string | null;
+      birthWeightKg?: number | null;
+      colourMarkings?: string;
+      notes?: string;
+    }>;
+    saveAs: 'draft' | 'submit';
+  }) {
+    return request<{
+      registrationBatchId: string;
+      animals: Animal[];
+      verificationRequests: VerificationRequest[];
+    }>('/api/animals/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  payFarmerInvoice(
+    invoiceId: string,
+    payload: { method: 'mpesa' | 'card'; reference?: string; idempotencyKey?: string }
+  ) {
+    return request<{
+      invoice: Invoice;
+      payment: Payment;
+      receipt: Receipt | null;
+      duplicate?: boolean;
+    }>(`/api/farmer/invoices/${encodeURIComponent(invoiceId)}/pay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  payFarmerBatch(payload: {
+    batchId?: string;
+    invoiceIds?: string[];
+    method: 'mpesa' | 'card';
+    reference?: string;
+    idempotencyKey?: string;
+  }) {
+    return request<{
+      invoice: Invoice;
+      coveredInvoices: Invoice[];
+      payment: Payment;
+      receipt: Receipt | null;
+      duplicate?: boolean;
+    }>('/api/farmer/batches/pay', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  requestAnimalRemoval(animalId: string, reason: string) {
+    return request<{ removalRequest: CorrectionRequest }>(
+      `/api/animals/${encodeURIComponent(animalId)}/request-removal`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+  },
+  getLearnPages() {
+    return request<{ pages: LearnPage[] }>('/api/learn');
+  },
+  async downloadLearnPdf(id: string, breedName: string) {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/learn/${encodeURIComponent(id)}/pdf`, { headers });
+    if (!res.ok) throw new ApiError(res.status, 'Could not download Learn guide PDF.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const slug = breedName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `KLBA-Learn-${slug}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  getCeoDashboard() {
+    return request<CeoDashboardResponse>('/api/ceo/dashboard');
+  },
+  getCeoChangeReviews(params: { status?: string; riskLevel?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.riskLevel) qs.set('riskLevel', params.riskLevel);
+    const q = qs.toString();
+    return request<{ reviews: ChangeReview[]; pendingCount: number }>(
+      `/api/ceo/change-reviews${q ? `?${q}` : ''}`
+    );
+  },
+  approveChangeReview(id: string) {
+    return request<{ review: ChangeReview }>(
+      `/api/admin/change-reviews/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' }
+    );
+  },
+  rollbackChangeReview(id: string, reason: string) {
+    return request<{ review: ChangeReview; note: string }>(
+      `/api/admin/change-reviews/${encodeURIComponent(id)}/rollback`,
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    );
+  },
+  ceoBlockUser(userId: string, blocked: boolean) {
+    return request<{ user: User }>(`/api/admin/users/${encodeURIComponent(userId)}/block`, {
+      method: 'POST',
+      body: JSON.stringify({ blocked }),
+    });
+  },
+  getWorkerPerformance(params: { role?: string; region?: string; dateFrom?: string; dateTo?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.role) qs.set('role', params.role);
+    if (params.region) qs.set('region', params.region);
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    const q = qs.toString();
+    return request<{ workers: EnrichedWorkerMetric[]; regions: string[]; roles: string[] }>(
+      `/api/admin/workers${q ? `?${q}` : ''}`
+    );
+  },
+  getWorkerProfile(userId: string, params: { dateFrom?: string; dateTo?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    const q = qs.toString();
+    return request<{ metric: EnrichedWorkerMetric; timeline: AuditLogEntry[] }>(
+      `/api/admin/workers/${encodeURIComponent(userId)}${q ? `?${q}` : ''}`
+    );
+  },
+  async downloadWorkersExport(format: 'csv' | 'pdf', params: { dateFrom?: string; dateTo?: string } = {}) {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const qs = new URLSearchParams();
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    const q = qs.toString();
+    const res = await fetch(`/api/admin/workers/export.${format}${q ? `?${q}` : ''}`, { headers });
+    if (!res.ok) throw new ApiError(res.status, 'Could not export worker performance.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `KLBA-Staff-Performance-Report.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  getPrebuiltReport(key: PrebuiltReportKey, params: { dateFrom?: string; dateTo?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    const q = qs.toString();
+    return request<BuiltReportResponse>(`/api/reports/${encodeURIComponent(key)}${q ? `?${q}` : ''}`);
+  },
+  async downloadPrebuiltReport(
+    key: PrebuiltReportKey,
+    format: 'csv' | 'pdf',
+    params: { dateFrom?: string; dateTo?: string } = {}
+  ) {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const qs = new URLSearchParams();
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    const q = qs.toString();
+    const res = await fetch(
+      `/api/reports/${encodeURIComponent(key)}/export.${format}${q ? `?${q}` : ''}`,
+      { headers }
+    );
+    if (!res.ok) throw new ApiError(res.status, 'Could not export report.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `KLBA-${key}-report.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
 };
 

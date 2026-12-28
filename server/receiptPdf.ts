@@ -56,19 +56,24 @@ export function generateReceiptPdfBuffer(
     const right = pageW - doc.page.margins.right;
     const contentW = right - left;
 
-    // Official KLBA emblem graphic at left (matches brand green + maroon palette)
-    const emblemX = left + 30;
-    const emblemY = 74;
-    doc.save();
-    doc.circle(emblemX, emblemY, 27).fill('#B0E888');
-    doc.circle(emblemX, emblemY, 27).lineWidth(1.5).stroke('#3E7D1F');
-    doc.circle(emblemX, emblemY, 21).lineWidth(0.75).stroke('#7B1113');
-    doc
-      .fillColor('#111111')
-      .font('Helvetica-Bold')
-      .fontSize(10)
-      .text('KLBA', emblemX - 20, emblemY - 5, { width: 40, align: 'center' });
-    doc.restore();
+    // Official KLBA logo graphic at left
+    const logoPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'image_a2245cda.png');
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, left + 2, 46, { width: 56, height: 56 });
+    } else {
+      const emblemX = left + 30;
+      const emblemY = 74;
+      doc.save();
+      doc.circle(emblemX, emblemY, 27).fill('#B0E888');
+      doc.circle(emblemX, emblemY, 27).lineWidth(1.5).stroke('#3E7D1F');
+      doc.circle(emblemX, emblemY, 21).lineWidth(0.75).stroke('#7B1113');
+      doc
+        .fillColor('#111111')
+        .font('Helvetica-Bold')
+        .fontSize(10)
+        .text('KLBA', emblemX - 20, emblemY - 5, { width: 40, align: 'center' });
+      doc.restore();
+    }
 
     // Centred official letterhead text
     const headerTextLeft = left + 62;

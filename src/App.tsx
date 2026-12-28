@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Bell,
   BookOpen,
   Building2,
   ClipboardCheck,
+  Hash,
   Home,
+  LayoutDashboard,
   LogOut,
   MailWarning,
+  MapPin,
   Menu,
+  Milk,
   Moon,
   PawPrint,
   Printer,
@@ -18,6 +23,7 @@ import {
   Sun,
   User as UserIcon,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { KlbaLogo } from './components/ds/KlbaLogo';
@@ -36,10 +42,15 @@ import { ProfilePage } from './components/foundation/ProfilePage';
 import { UserManagementPage } from './components/foundation/UserManagementPage';
 import { AuditLogPage } from './components/foundation/AuditLogPage';
 import {
-  AccountsFoundationPage,
   FarmDetailPage,
   FarmsListPage,
 } from './components/foundation/RecordViews';
+import { AccountsSectionPage } from './components/accounts/AccountsSectionPage';
+import { PublicVerifyCertPage } from './components/certificates/PublicVerifyCertPage';
+import { TransfersPage } from './components/certificates/TransfersPage';
+import { MilkRecordingPage } from './components/milk/MilkRecordingPage';
+import { StaffToolsPage, type StaffToolsTab } from './components/staff/StaffToolsPage';
+import { AdminExecutivePage, type AdminExecTab } from './components/admin/AdminExecutivePage';
 import { RegisterFarmerPage, VerifyEmailPage } from './components/onboarding/RegisterFarmerPage';
 import { NewFarmPage } from './components/onboarding/NewFarmPage';
 import { FarmVerificationsPage } from './components/onboarding/FarmVerificationsPage';
@@ -47,6 +58,19 @@ import { AnimalsListPage } from './components/animals/AnimalsListPage';
 import { AnimalRegistrationPage } from './components/animals/AnimalRegistrationPage';
 import { AnimalDetailPage } from './components/animals/AnimalDetailPage';
 import { BreedsAndRulesPage } from './components/animals/BreedsAndRulesPage';
+import { OfficeReviewPage } from './components/verifications/OfficeReviewPage';
+import { InspectorVisitsPage } from './components/verifications/InspectorVisitsPage';
+import { InspectorVisitDetailPage } from './components/verifications/InspectorVisitDetailPage';
+import { NumberingSettingsPage } from './components/verifications/NumberingSettingsPage';
+import { FarmerHomePage } from './components/farmer/FarmerHomePage';
+import { FarmerPaymentsPage } from './components/farmer/FarmerPaymentsPage';
+import { LearnPagesView } from './components/farmer/LearnPagesView';
+import {
+  DataSaverToggle,
+  OfflineIndicator,
+  PWAInstallButton,
+} from './components/pwa/PWAInstallControls';
+import { readCached } from './lib/offlineCache';
 import {
   foundationApi,
   formatRoleLabel,
@@ -62,6 +86,7 @@ type RouteState =
   | { page: 'login' }
   | { page: 'register' }
   | { page: 'verify-email'; token: string }
+  | { page: 'verify-cert'; certNumber: string; version?: number | null }
   | { page: 'forgot-password'; resetToken?: string }
   | { page: 'dashboard' }
   | { page: 'profile' }
@@ -69,11 +94,21 @@ type RouteState =
   | { page: 'farm-new' }
   | { page: 'farm-detail'; farmId: string }
   | { page: 'farm-verifications' }
+  | { page: 'animal-verifications' }
+  | { page: 'inspector-visits' }
+  | { page: 'inspector-visit-detail'; vrId: string }
+  | { page: 'numbering-settings' }
   | { page: 'animals' }
   | { page: 'animal-new'; farmId?: string }
   | { page: 'animal-detail'; animalId: string }
   | { page: 'breeds-rules' }
+  | { page: 'milk' }
+  | { page: 'staff-tools'; initialTab?: StaffToolsTab }
+  | { page: 'admin-executive'; initialTab?: AdminExecTab }
+  | { page: 'transfers' }
   | { page: 'accounts' }
+  | { page: 'payments' }
+  | { page: 'learn' }
   | { page: 'users' }
   | { page: 'audit-log' }
   | { page: 'letterhead' }
@@ -89,6 +124,18 @@ function parseHashRoute(rawHash: string): RouteState {
   if (pathPart === '/verify-email') {
     return { page: 'verify-email', token: queryParams.get('token') || '' };
   }
+  if (pathPart.startsWith('/verify-cert/')) {
+    const certNumber = decodeURIComponent(pathPart.slice('/verify-cert/'.length));
+    const vRaw = queryParams.get('v');
+    const parsedV = vRaw !== null && vRaw !== '' ? Number(vRaw) : null;
+    if (certNumber) {
+      return {
+        page: 'verify-cert',
+        certNumber,
+        version: Number.isFinite(parsedV) ? parsedV : null,
+      };
+    }
+  }
   if (pathPart === '/forgot-password') {
     return { page: 'forgot-password', resetToken: queryParams.get('token') || undefined };
   }
@@ -100,6 +147,13 @@ function parseHashRoute(rawHash: string): RouteState {
     if (farmId) return { page: 'farm-detail', farmId };
   }
   if (pathPart === '/farm-verifications') return { page: 'farm-verifications' };
+  if (pathPart === '/animal-verifications') return { page: 'animal-verifications' };
+  if (pathPart === '/inspector-visits') return { page: 'inspector-visits' };
+  if (pathPart.startsWith('/inspector-visits/')) {
+    const vrId = decodeURIComponent(pathPart.slice('/inspector-visits/'.length));
+    if (vrId) return { page: 'inspector-visit-detail', vrId };
+  }
+  if (pathPart === '/numbering-settings') return { page: 'numbering-settings' };
   if (pathPart === '/animals') return { page: 'animals' };
   if (pathPart === '/animals/new') {
     return { page: 'animal-new', farmId: queryParams.get('farmId') || undefined };
@@ -109,7 +163,25 @@ function parseHashRoute(rawHash: string): RouteState {
     if (animalId) return { page: 'animal-detail', animalId };
   }
   if (pathPart === '/breeds-rules') return { page: 'breeds-rules' };
+  if (pathPart === '/milk') return { page: 'milk' };
+  if (pathPart === '/staff-tools') {
+    const rawTab = queryParams.get('tab') || '';
+    const tab = (['alerts', 'farms', 'animals', 'breeds', 'analytics'].includes(rawTab)
+      ? rawTab
+      : undefined) as StaffToolsTab | undefined;
+    return { page: 'staff-tools', initialTab: tab };
+  }
+  if (pathPart === '/admin-executive') {
+    const rawTab = queryParams.get('tab') || '';
+    const tab = (['dashboard', 'reviews', 'tools', 'workers', 'reports'].includes(rawTab)
+      ? rawTab
+      : undefined) as AdminExecTab | undefined;
+    return { page: 'admin-executive', initialTab: tab };
+  }
+  if (pathPart === '/transfers') return { page: 'transfers' };
   if (pathPart === '/accounts') return { page: 'accounts' };
+  if (pathPart === '/payments') return { page: 'payments' };
+  if (pathPart === '/learn') return { page: 'learn' };
   if (pathPart === '/users') return { page: 'users' };
   if (pathPart === '/audit-log') return { page: 'audit-log' };
   if (pathPart === '/letterhead') return { page: 'letterhead' };
@@ -127,6 +199,10 @@ function buildHashForRoute(route: RouteState): string {
       return route.token
         ? `#/verify-email?token=${encodeURIComponent(route.token)}`
         : '#/verify-email';
+    case 'verify-cert':
+      return route.version != null && Number.isFinite(route.version)
+        ? `#/verify-cert/${encodeURIComponent(route.certNumber)}?v=${encodeURIComponent(String(route.version))}`
+        : `#/verify-cert/${encodeURIComponent(route.certNumber)}`;
     case 'forgot-password':
       return route.resetToken
         ? `#/forgot-password?token=${encodeURIComponent(route.resetToken)}`
@@ -141,6 +217,14 @@ function buildHashForRoute(route: RouteState): string {
       return `#/farms/${encodeURIComponent(route.farmId)}`;
     case 'farm-verifications':
       return '#/farm-verifications';
+    case 'animal-verifications':
+      return '#/animal-verifications';
+    case 'inspector-visits':
+      return '#/inspector-visits';
+    case 'inspector-visit-detail':
+      return `#/inspector-visits/${encodeURIComponent(route.vrId)}`;
+    case 'numbering-settings':
+      return '#/numbering-settings';
     case 'animals':
       return '#/animals';
     case 'animal-new':
@@ -151,8 +235,22 @@ function buildHashForRoute(route: RouteState): string {
       return `#/animals/${encodeURIComponent(route.animalId)}`;
     case 'breeds-rules':
       return '#/breeds-rules';
+    case 'milk':
+      return '#/milk';
+    case 'staff-tools':
+      return route.initialTab ? `#/staff-tools?tab=${encodeURIComponent(route.initialTab)}` : '#/staff-tools';
+    case 'admin-executive':
+      return route.initialTab
+        ? `#/admin-executive?tab=${encodeURIComponent(route.initialTab)}`
+        : '#/admin-executive';
+    case 'transfers':
+      return '#/transfers';
     case 'accounts':
       return '#/accounts';
+    case 'payments':
+      return '#/payments';
+    case 'learn':
+      return '#/learn';
     case 'users':
       return '#/users';
     case 'audit-log':
@@ -186,13 +284,85 @@ const NAV_ITEMS: NavEntry[] = [
     visible: (u) => u.role === 'staff' || u.role === 'ceo',
   },
   {
+    id: 'animal-verifications',
+    label: 'Animal Verification',
+    mobileLabel: 'Review',
+    icon: ShieldCheck,
+    visible: (u) => u.role === 'staff' || u.role === 'ceo',
+  },
+  {
+    id: 'inspector-visits',
+    label: 'My Visits',
+    mobileLabel: 'Visits',
+    icon: MapPin,
+    visible: (u) =>
+      u.role === 'ceo' ||
+      u.role === 'it_admin' ||
+      (u.role === 'staff' && (u.specializations?.includes('inspector') ?? u.specialization === 'inspector')),
+  },
+  {
+    id: 'numbering-settings',
+    label: 'Numbers & Formats',
+    mobileLabel: 'Numbers',
+    icon: Hash,
+    visible: (u) => u.role === 'staff' || u.role === 'it_admin' || u.role === 'ceo',
+  },
+  {
     id: 'breeds-rules',
     label: 'Breeds & Rules',
     mobileLabel: 'Breeds',
     icon: BookOpen,
     visible: (u) => u.role === 'staff' || u.role === 'it_admin' || u.role === 'ceo',
   },
-  { id: 'accounts', label: 'Accounts & Billing', mobileLabel: 'Accounts', icon: Receipt, visible: () => true },
+  {
+    id: 'milk',
+    label: 'Milk Recording',
+    mobileLabel: 'Milk',
+    icon: Milk,
+    visible: (u) => u.role === 'farmer' || u.role === 'staff' || u.role === 'ceo',
+  },
+  {
+    id: 'staff-tools',
+    label: 'Staff Tools',
+    mobileLabel: 'Tools',
+    icon: Wrench,
+    visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
+  },
+  {
+    id: 'admin-executive',
+    label: 'Admin & Executive',
+    mobileLabel: 'Executive',
+    icon: LayoutDashboard,
+    visible: (u) => u.role === 'ceo' || u.role === 'it_admin',
+  },
+  {
+    id: 'transfers',
+    label: 'Ownership Transfers',
+    mobileLabel: 'Transfers',
+    icon: ArrowRightLeft,
+    visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
+  },
+  {
+    id: 'learn',
+    label: 'Learn',
+    mobileLabel: 'Learn',
+    icon: BookOpen,
+    visible: () => true,
+  },
+  {
+    id: 'accounts',
+    label: 'Accounts & Billing',
+    mobileLabel: 'Accounts',
+    icon: Receipt,
+    visible: (u) => u.role !== 'staff' && u.role !== 'farmer',
+  },
+  {
+    id: 'payments',
+    label: 'Payments',
+    mobileLabel: 'Payments',
+    icon: Receipt,
+    visible: (u) => u.role === 'farmer',
+  },
   {
     id: 'users',
     label: 'User Management',
@@ -228,15 +398,8 @@ export default function App() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [previewVerifyToken, setPreviewVerifyToken] = useState<string | null>(null);
   const [unclassifiedBreeds, setUnclassifiedBreeds] = useState<Breed[]>([]);
-  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [hasDairyAnimals, setHasDairyAnimals] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-
-  // Google Maps Platform quota exhaustion listener (Case A)
-  useEffect(() => {
-    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
-    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
-  }, []);
 
   // Apply .dark class on <html>
   useEffect(() => {
@@ -306,9 +469,24 @@ export default function App() {
       setNotifications([]);
       setUnreadCount(0);
       setUnclassifiedBreeds([]);
+      setHasDairyAnimals(true);
       return;
     }
     void refreshNotifications();
+    if (currentUser.role === 'farmer') {
+      const cachedHome = readCached<{ hasDairyAnimals: boolean }>(`farmer-home:${currentUser.id}`);
+      if (cachedHome) {
+        setHasDairyAnimals(cachedHome.data.hasDairyAnimals);
+      }
+      foundationApi
+        .getFarmerHome()
+        .then((res) => setHasDairyAnimals(res.hasDairyAnimals))
+        .catch(() => {
+          if (!cachedHome) setHasDairyAnimals(false);
+        });
+    } else {
+      setHasDairyAnimals(true);
+    }
     if (currentUser.role === 'it_admin') {
       foundationApi
         .listBreeds()
@@ -410,28 +588,10 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [currentUser, navigate, refreshNotifications, showToast]);
 
-  const quotaBanner = mapsQuotaExceeded ? (
-    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-      <span>
-        Google Maps Platform quota reached. If you are the app owner, visit{' '}
-        <a
-          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline font-semibold text-amber-950 hover:text-amber-800"
-        >
-          maps developer site
-        </a>{' '}
-        for instructions to update your account.
-      </span>
-    </div>
-  ) : null;
-
   // Verify email screen (works both signed-out and signed-in)
   if (route.page === 'verify-email') {
     return (
       <>
-        {quotaBanner}
         <VerifyEmailPage
           token={route.token}
           onVerified={(updatedUser) => {
@@ -449,12 +609,25 @@ export default function App() {
     );
   }
 
+  // Public QR Certificate verification screen (works signed-out and signed-in)
+  if (route.page === 'verify-cert') {
+    return (
+      <>
+        <PublicVerifyCertPage
+          certNumber={route.certNumber}
+          version={route.version}
+          onGoHome={() => navigate({ page: currentUser ? 'dashboard' : 'login' })}
+        />
+        <ToastHost toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
   // Unauthenticated screens: Register, Forgot Password, Login
   if (!currentUser) {
     if (route.page === 'register') {
       return (
         <>
-          {quotaBanner}
           <RegisterFarmerPage
             darkMode={darkMode}
             onToggleDark={() => setDarkMode((d) => !d)}
@@ -469,7 +642,6 @@ export default function App() {
     if (route.page === 'forgot-password') {
       return (
         <>
-          {quotaBanner}
           <ForgotPasswordPage
             initialToken={route.resetToken}
             onBackToLogin={() => navigate({ page: 'login' })}
@@ -481,7 +653,6 @@ export default function App() {
     }
     return (
       <>
-        {quotaBanner}
         <LoginPage
           darkMode={darkMode}
           onToggleDark={() => setDarkMode((d) => !d)}
@@ -495,7 +666,10 @@ export default function App() {
     );
   }
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.visible(currentUser));
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (item.id === 'milk' && currentUser.role === 'farmer' && !hasDairyAnimals) return false;
+    return item.visible(currentUser);
+  });
   const mobilePrimary = visibleNav.slice(0, 4);
   const mobileMore = visibleNav.slice(4);
   const activePageId =
@@ -503,6 +677,8 @@ export default function App() {
       ? 'farms'
       : route.page === 'animal-detail' || route.page === 'animal-new'
       ? 'animals'
+      : route.page === 'inspector-visit-detail'
+      ? 'inspector-visits'
       : route.page;
   const moreIsActive = mobileMore.some((i) => i.id === activePageId);
 
@@ -513,7 +689,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
-      {quotaBanner}
+      <OfflineIndicator />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:bg-[var(--green-700)] focus:px-4 focus:py-2 focus:text-white focus:font-bold"
@@ -612,6 +788,20 @@ export default function App() {
                                     ? { page: 'farm-verifications' }
                                     : { page: 'farm-detail', farmId: item.entityId };
                                 navigate(targetRoute);
+                              } else if (item.entityType === 'verification' && item.entityId) {
+                                const isInspector =
+                                  currentUser.role === 'staff' &&
+                                  (currentUser.specializations?.includes('inspector') ?? false) &&
+                                  !(currentUser.specializations?.includes('recording_officer') ?? false);
+                                navigate(
+                                  isInspector
+                                    ? { page: 'inspector-visit-detail', vrId: item.entityId }
+                                    : { page: 'animal-verifications' }
+                                );
+                              } else if (item.entityType === 'animal' && item.entityId) {
+                                navigate({ page: 'animal-detail', animalId: item.entityId });
+                              } else if (item.entityType === 'correction_request') {
+                                navigate({ page: 'numbering-settings' });
                               }
                             }}
                             className="w-full text-left"
@@ -675,7 +865,9 @@ export default function App() {
             })}
           </nav>
 
-          <div className="mt-auto pt-4 border-t border-[var(--line)] space-y-3">
+          <div className="mt-auto pt-4 border-t border-[var(--line)] space-y-2.5">
+            <DataSaverToggle />
+            <PWAInstallButton />
             <Button variant="secondary" onClick={handleLogout} className="w-full justify-start">
               <LogOut className="w-4 h-4" aria-hidden="true" />
               Sign out
@@ -766,7 +958,21 @@ export default function App() {
               </div>
             )}
 
-          {route.page === 'dashboard' && (
+          {route.page === 'dashboard' && currentUser.role === 'farmer' && (
+            <FarmerHomePage
+              currentUser={currentUser}
+              onOpenHerd={() => navigate({ page: 'animals' })}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+              onRegisterAnimal={(farmId) => navigate({ page: 'animal-new', farmId })}
+              onRegisterFarm={() => navigate({ page: 'farm-new' })}
+              onOpenPayments={() => navigate({ page: 'payments' })}
+              onOpenLearn={() => navigate({ page: 'learn' })}
+              onOpenMilk={() => navigate({ page: 'milk' })}
+              onDairyVisibilityChange={setHasDairyAnimals}
+            />
+          )}
+
+          {route.page === 'dashboard' && currentUser.role !== 'farmer' && (
             <div className="space-y-6">
               <div>
                 <Breadcrumbs items={[{ label: 'Dashboard' }]} />
@@ -825,14 +1031,29 @@ export default function App() {
                   <Button variant="secondary" onClick={() => navigate({ page: 'animals' })}>
                     View Animals
                   </Button>
-                  {currentUser.role === 'farmer' && (
-                    <Button variant="secondary" onClick={() => navigate({ page: 'farm-new' })}>
-                      Register New Farm
+                  {(currentUser.role === 'staff' || currentUser.role === 'ceo') && (
+                    <>
+                      <Button variant="secondary" onClick={() => navigate({ page: 'farm-verifications' })}>
+                        Farm Verifications
+                      </Button>
+                      <Button variant="secondary" onClick={() => navigate({ page: 'animal-verifications' })}>
+                        Animal Verification
+                      </Button>
+                    </>
+                  )}
+                  {(currentUser.role === 'ceo' ||
+                    (currentUser.role === 'staff' &&
+                      (currentUser.specializations?.includes('inspector') ??
+                        currentUser.specialization === 'inspector'))) && (
+                    <Button variant="secondary" onClick={() => navigate({ page: 'inspector-visits' })}>
+                      My Visits
                     </Button>
                   )}
-                  {(currentUser.role === 'staff' || currentUser.role === 'ceo') && (
-                    <Button variant="secondary" onClick={() => navigate({ page: 'farm-verifications' })}>
-                      Farm Verifications
+                  {(currentUser.role === 'staff' ||
+                    currentUser.role === 'it_admin' ||
+                    currentUser.role === 'ceo') && (
+                    <Button variant="secondary" onClick={() => navigate({ page: 'numbering-settings' })}>
+                      Numbers &amp; Formats
                     </Button>
                   )}
                   {(currentUser.role === 'it_admin' || currentUser.role === 'ceo') && (
@@ -840,9 +1061,11 @@ export default function App() {
                       Breeds &amp; Class Rules
                     </Button>
                   )}
-                  <Button variant="secondary" onClick={() => navigate({ page: 'accounts' })}>
-                    Accounts &amp; Billing
-                  </Button>
+                  {currentUser.role !== 'staff' && (
+                    <Button variant="secondary" onClick={() => navigate({ page: 'accounts' })}>
+                      Accounts &amp; Billing
+                    </Button>
+                  )}
                   <Button variant="secondary" onClick={() => navigate({ page: 'profile' })}>
                     My Profile
                   </Button>
@@ -907,6 +1130,45 @@ export default function App() {
             />
           )}
 
+          {route.page === 'animal-verifications' && (
+            <OfficeReviewPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+              onOpenInspectorVisit={(vrId) =>
+                navigate({ page: 'inspector-visit-detail', vrId })
+              }
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'inspector-visits' && (
+            <InspectorVisitsPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onOpenVisit={(vrId) => navigate({ page: 'inspector-visit-detail', vrId })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'inspector-visit-detail' && (
+            <InspectorVisitDetailPage
+              vrId={route.vrId}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onBack={() => navigate({ page: 'inspector-visits' })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'numbering-settings' && (
+            <NumberingSettingsPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+              onShowToast={showToast}
+            />
+          )}
+
           {route.page === 'animals' && (
             <AnimalsListPage
               currentUser={currentUser}
@@ -948,8 +1210,64 @@ export default function App() {
             />
           )}
 
-          {route.page === 'accounts' && (
-            <AccountsFoundationPage
+          {route.page === 'milk' && (
+            <MilkRecordingPage
+              currentUser={currentUser}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'staff-tools' && (
+            <StaffToolsPage
+              currentUser={currentUser}
+              initialTab={route.initialTab}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onOpenFarm={(farmId) => navigate({ page: 'farm-detail', farmId })}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+              onOpenFarmVerifications={() => navigate({ page: 'farm-verifications' })}
+              onOpenAnimalVerifications={() => navigate({ page: 'animal-verifications' })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'admin-executive' && (
+            <AdminExecutivePage
+              currentUser={currentUser}
+              initialTab={route.initialTab}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onOpenBreedsRules={() => navigate({ page: 'breeds-rules' })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'transfers' && (
+            <TransfersPage
+              currentUser={currentUser}
+              onToast={(message, tone = 'info') => showToast(tone, message)}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+            />
+          )}
+
+          {route.page === 'accounts' && currentUser.role !== 'farmer' && (
+            <AccountsSectionPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {(route.page === 'payments' ||
+            (route.page === 'accounts' && currentUser.role === 'farmer')) && (
+            <FarmerPaymentsPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onShowToast={showToast}
+            />
+          )}
+
+          {route.page === 'learn' && (
+            <LearnPagesView
               onNavigateHome={() => navigate({ page: 'dashboard' })}
               onShowToast={showToast}
             />
@@ -1081,6 +1399,10 @@ export default function App() {
                   </button>
                 );
               })}
+              <div className="pt-2 space-y-2 border-t border-[var(--line)]">
+                <DataSaverToggle />
+                <PWAInstallButton />
+              </div>
               <Button variant="secondary" onClick={handleLogout} className="mt-2 w-full justify-start">
                 <LogOut className="w-4 h-4" aria-hidden="true" />
                 Sign out

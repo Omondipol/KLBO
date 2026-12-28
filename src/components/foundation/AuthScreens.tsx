@@ -515,19 +515,20 @@ export function ForgotPasswordPage({
 }: ForgotPasswordPageProps) {
   const [step, setStep] = useState<'request' | 'reset'>(initialToken ? 'reset' : 'request');
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [token, setToken] = useState(initialToken);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
-  const [previewToken, setPreviewToken] = useState<string | null>(null);
+  const [previewCode, setPreviewCode] = useState<string | null>(null);
 
   const handleRequest = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
-    setPreviewToken(null);
+    setPreviewCode(null);
     if (!email.trim().includes('@')) {
       setError('Enter a valid email address.');
       return;
@@ -536,9 +537,10 @@ export function ForgotPasswordPage({
     try {
       const res = await foundationApi.forgotPassword(email.trim());
       setInfoMessage(res.message);
-      if (res.previewResetToken) {
-        setPreviewToken(res.previewResetToken);
+      if (res.previewResetCode) {
+        setPreviewCode(res.previewResetCode);
       }
+      setStep('reset');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed.');
     } finally {
@@ -549,9 +551,16 @@ export function ForgotPasswordPage({
   const handleReset = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!token.trim()) {
-      setError('Enter your reset link token.');
-      return;
+    const usingLegacyToken = Boolean(token.trim()) && !code.trim();
+    if (!usingLegacyToken) {
+      if (!email.trim().includes('@')) {
+        setError('Enter the farmer email address.');
+        return;
+      }
+      if (!/^\d{6}$/.test(code.trim())) {
+        setError('Enter the 6-digit code sent to your email.');
+        return;
+      }
     }
     if (newPassword.length < 8) {
       setError('Password must be at least 8 characters long.');
@@ -563,7 +572,11 @@ export function ForgotPasswordPage({
     }
     setSubmitting(true);
     try {
-      const res = await foundationApi.resetPassword(token.trim(), newPassword);
+      const res = await foundationApi.resetPassword(
+        usingLegacyToken
+          ? { token: token.trim(), newPassword }
+          : { email: email.trim(), code: code.trim(), newPassword }
+      );
       onShowToast('success', res.message);
       onBackToLogin();
     } catch (err) {
@@ -588,13 +601,13 @@ export function ForgotPasswordPage({
             <div className="flex items-center gap-2 text-[var(--text-heading)]">
               <KeyRound className="w-6 h-6" aria-hidden="true" />
               <h1 className="klba-page-title">
-                {step === 'request' ? 'Reset password' : 'Set a new password'}
+                {step === 'request' ? 'Farmer password reset' : 'Enter reset code'}
               </h1>
             </div>
             <p className="text-[15px] text-[var(--text-muted)]">
               {step === 'request'
-                ? 'Enter the email address linked to your account. We will send a one-time reset link valid for 30 minutes.'
-                : 'Enter the reset token from your email and choose a new password.'}
+                ? 'Farmers: enter your account email to receive a 6-digit password reset code valid for 15 minutes. Staff and employees: please contact the IT Admin to reset your password.'
+                : 'Enter the 6-digit code sent to your email and choose a new password.'}
             </p>
           </div>
 
@@ -623,17 +636,19 @@ export function ForgotPasswordPage({
               className="rounded-lg border px-4 py-3 text-[14px] space-y-2"
             >
               <p className="font-bold">{infoMessage}</p>
-              {previewToken && (
-                <div className="pt-2 border-t border-[var(--green-700)]/30 space-y-2">
-                  <p className="text-[13px]">Preview email token ready:</p>
+              {previewCode && (
+                <div className="pt-2 border-t border-[var(--green-700)]/30 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[13px]">
+                    Preview email code: <strong className="font-mono text-[15px]">{previewCode}</strong>
+                  </p>
                   <Button
                     variant="secondary"
                     onClick={() => {
-                      setToken(previewToken);
+                      setCode(previewCode);
                       setStep('reset');
                     }}
                   >
-                    Open reset link
+                    Use code
                   </Button>
                 </div>
               )}
@@ -644,7 +659,7 @@ export function ForgotPasswordPage({
             <form onSubmit={handleRequest} className="space-y-4">
               <TextField
                 id="forgot-email"
-                label="Email address"
+                label="Farmer email address"
                 type="email"
                 required
                 placeholder="you@example.com"
@@ -652,7 +667,7 @@ export function ForgotPasswordPage({
                 onChange={(e) => setEmail(e.target.value)}
               />
               <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
-                {submitting ? 'Sending reset link...' : 'Send reset email'}
+                {submitting ? 'Sending code...' : 'Send 6-digit reset code'}
               </Button>
               <div className="flex flex-wrap justify-between gap-2 pt-2">
                 <button
@@ -667,19 +682,43 @@ export function ForgotPasswordPage({
                   onClick={() => setStep('reset')}
                   className="text-[14px] text-[var(--text-link)] hover:underline min-h-[44px]"
                 >
-                  Already have a reset token?
+                  Already have a 6-digit code?
                 </button>
               </div>
             </form>
           ) : (
             <form onSubmit={handleReset} className="space-y-4">
-              <TextField
-                id="reset-token"
-                label="One-time reset token"
-                required
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-              />
+              {!initialToken && (
+                <>
+                  <TextField
+                    id="reset-email"
+                    label="Farmer email address"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <TextField
+                    id="reset-code"
+                    label="6-digit email code"
+                    required
+                    maxLength={6}
+                    inputMode="numeric"
+                    placeholder="123456"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  />
+                </>
+              )}
+              {initialToken && (
+                <TextField
+                  id="reset-token"
+                  label="One-time reset token"
+                  required
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                />
+              )}
               <TextField
                 id="reset-new-password"
                 label="New password"
@@ -700,13 +739,25 @@ export function ForgotPasswordPage({
               <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
                 {submitting ? 'Saving password...' : 'Save new password'}
               </Button>
-              <button
-                type="button"
-                onClick={onBackToLogin}
-                className="text-[14px] font-bold text-[var(--text-link)] hover:underline min-h-[44px]"
-              >
-                Back to sign in
-              </button>
+              <div className="flex flex-wrap justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('request');
+                    setError(null);
+                  }}
+                  className="text-[14px] text-[var(--text-link)] hover:underline min-h-[44px]"
+                >
+                  Request a new code
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToLogin}
+                  className="text-[14px] font-bold text-[var(--text-link)] hover:underline min-h-[44px]"
+                >
+                  Back to sign in
+                </button>
+              </div>
             </form>
           )}
         </Card>

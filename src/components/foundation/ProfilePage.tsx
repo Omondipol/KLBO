@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { ShieldCheck, Smartphone, Monitor } from 'lucide-react';
+import { ShieldCheck, Smartphone, Monitor, Trash2 } from 'lucide-react';
 import {
   Breadcrumbs,
   Button,
   Card,
   SkeletonCard,
   StatusChip,
+  TextAreaField,
   TextField,
   type ToastItem,
 } from '../ds/Primitives';
@@ -16,7 +17,7 @@ import {
   formatSpecLabel,
   type SessionMeta,
 } from '../../lib/foundationApi';
-import type { User } from '../../domain/types';
+import type { AccountDeletionRequest, User } from '../../domain/types';
 
 interface ProfilePageProps {
   onNavigateHome: () => void;
@@ -56,6 +57,13 @@ export function ProfilePage({ onNavigateHome, onUserUpdated, onShowToast }: Prof
   const [twoFaError, setTwoFaError] = useState<string | null>(null);
   const [busy2Fa, setBusy2Fa] = useState(false);
 
+  // Farmer automated account deletion state
+  const [deletionRequest, setDeletionRequest] = useState<AccountDeletionRequest | null>(null);
+  const [deletionReason, setDeletionReason] = useState('');
+  const [deletionConfirm, setDeletionConfirm] = useState('');
+  const [deletionBusy, setDeletionBusy] = useState(false);
+  const [deletionError, setDeletionError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -66,6 +74,10 @@ export function ProfilePage({ onNavigateHome, onUserUpdated, onShowToast }: Prof
       setRegion(res.user.region);
       setTwoFactorRequired(res.twoFactorRequired);
       setSessions(res.activeSessions);
+      if (res.user.role === 'farmer') {
+        const delRes = await foundationApi.getMyDeletionRequest().catch(() => ({ request: null }));
+        setDeletionRequest(delRes.request);
+      }
     } catch (err) {
       onShowToast('error', err instanceof Error ? err.message : 'Failed to load profile.');
     } finally {
@@ -204,6 +216,51 @@ export function ProfilePage({ onNavigateHome, onUserUpdated, onShowToast }: Prof
       await load();
     } catch (err) {
       onShowToast('error', err instanceof Error ? err.message : 'Failed to revoke sessions.');
+    }
+  };
+
+  const handleRequestDeletion = async (e: FormEvent) => {
+    e.preventDefault();
+    setDeletionError(null);
+    if (deletionConfirm.trim().toUpperCase() !== 'DELETE') {
+      setDeletionError('Type DELETE in uppercase to confirm.');
+      return;
+    }
+    setDeletionBusy(true);
+    try {
+      const res = await foundationApi.requestAccountDeletion(
+        deletionReason.trim(),
+        deletionConfirm.trim()
+      );
+      setDeletionRequest(res.request);
+      setDeletionReason('');
+      setDeletionConfirm('');
+      onShowToast(
+        'info',
+        'Account deletion requested. IT Admin has been notified automatically.'
+      );
+    } catch (err) {
+      setDeletionError(
+        err instanceof Error ? err.message : 'Could not submit deletion request.'
+      );
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
+  const handleCancelMyDeletion = async () => {
+    setDeletionBusy(true);
+    setDeletionError(null);
+    try {
+      const res = await foundationApi.cancelMyDeletionRequest();
+      setDeletionRequest(res.request);
+      onShowToast('success', 'Your account deletion request has been cancelled.');
+    } catch (err) {
+      setDeletionError(
+        err instanceof Error ? err.message : 'Could not cancel deletion request.'
+      );
+    } finally {
+      setDeletionBusy(false);
     }
   };
 
@@ -484,6 +541,83 @@ export function ProfilePage({ onNavigateHome, onUserUpdated, onShowToast }: Prof
           ))}
         </ul>
       </Card>
+
+      {/* Automated Account Deletion Request (Farmers Only) */}
+      {user.role === 'farmer' && (
+        <Card className="space-y-4 border-[#7B1113]/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-[#7B1113]" aria-hidden="true" />
+              <h2 className="klba-section-heading text-[#7B1113]">Delete My Account</h2>
+            </div>
+            {deletionRequest?.status === 'pending' && (
+              <StatusChip status="pending" label="Deletion scheduled" />
+            )}
+          </div>
+
+          <p className="text-[14px] text-[var(--text-muted)]">
+            When you submit an account deletion request, IT Admin is automatically granted visibility to review it and your account is scheduled for automatic deactivation and login-data removal after <strong>7 days</strong>. Registered animal histories, certificates, and financial receipts stay archived for compliance.
+          </p>
+
+          {deletionError && (
+            <p role="alert" className="text-[14px] font-bold text-[var(--text-heading)]">
+              {deletionError}
+            </p>
+          )}
+
+          {deletionRequest?.status === 'pending' ? (
+            <div className="rounded-[12px] border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-950">
+              <p className="text-[14px] font-bold">
+                Your account is scheduled for automatic deletion on{' '}
+                {new Date(deletionRequest.scheduledFor).toLocaleDateString('en-KE', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+                .
+              </p>
+              <p className="text-[13px]">
+                Reason: <strong>{deletionRequest.reason}</strong>
+              </p>
+              <Button
+                variant="secondary"
+                disabled={deletionBusy}
+                onClick={() => void handleCancelMyDeletion()}
+              >
+                {deletionBusy ? 'Cancelling...' : 'Cancel deletion request'}
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleRequestDeletion} className="space-y-3 max-w-xl">
+              {deletionRequest?.status === 'cancelled' && (
+                <p className="text-[13px] text-[var(--text-muted)]">
+                  Previous deletion request was cancelled on{' '}
+                  {new Date(deletionRequest.cancelledAt || deletionRequest.requestedAt).toLocaleDateString('en-KE')}.
+                </p>
+              )}
+              <TextAreaField
+                id="del-reason"
+                label="Reason for leaving (optional)"
+                placeholder="Tell us why you want to delete your account..."
+                value={deletionReason}
+                onChange={(e) => setDeletionReason(e.target.value)}
+              />
+              <TextField
+                id="del-confirm"
+                label="Type DELETE to confirm"
+                required
+                placeholder="DELETE"
+                value={deletionConfirm}
+                onChange={(e) => setDeletionConfirm(e.target.value)}
+              />
+              <Button type="submit" variant="danger" disabled={deletionBusy}>
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                {deletionBusy ? 'Submitting...' : 'Request account deletion'}
+              </Button>
+            </form>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

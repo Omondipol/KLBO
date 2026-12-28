@@ -288,6 +288,8 @@ export function NewFarmPage({
             <FarmMapPicker
               lat={lat}
               lng={lng}
+              county={county}
+              placeLabel={name || 'New farm'}
               onChange={(nextLat, nextLng) => {
                 setLat(nextLat);
                 setLng(nextLng);

@@ -9,6 +9,7 @@ import {
   Lock,
   MessageSquareWarning,
   Plus,
+  Printer,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -220,6 +221,8 @@ export function FarmDetailPage({
   const [lng, setLng] = useState('');
   const [saving, setSaving] = useState(false);
   const [resubmitting, setResubmitting] = useState(false);
+  const [printingSheet, setPrintingSheet] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   // Payment state
   const [payMethod, setPayMethod] = useState<'mpesa' | 'card' | 'bank'>('mpesa');
@@ -479,24 +482,70 @@ export function FarmDetailPage({
               </span>
             )}
             {farmer && (
-              <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+              <span className="inline-flex flex-wrap items-center gap-1.5 text-[var(--text-muted)]">
                 Owner: <strong className="text-[var(--text-primary)]">{farmer.fullName}</strong>
+                {farmer.phone && <span>· {farmer.phone}</span>}
+                {farmer.email && <span>· {farmer.email}</span>}
                 {farmer.verified && <StatusChip status="verified" label="Verified" />}
               </span>
             )}
           </div>
         </div>
 
-        {/* Add animal button appears ONLY when the farm is verified */}
-        {showAddAnimalButton && (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant="primary"
-            onClick={() => (onAddAnimal ? onAddAnimal(farm.id) : void openAddAnimalModal())}
+            variant="secondary"
+            disabled={printingSheet}
+            onClick={async () => {
+              setPrintingSheet(true);
+              try {
+                await foundationApi.downloadFarmDetailsSheetPdf(
+                  farm.id,
+                  `Farm-Details-${(farm.herdNumber || farm.name).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
+                  true
+                );
+              } catch (err) {
+                onShowToast('error', err instanceof Error ? err.message : 'Could not print farm sheet.');
+              } finally {
+                setPrintingSheet(false);
+              }
+            }}
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add animal
+            <Printer className="w-4 h-4" aria-hidden="true" />
+            {printingSheet ? 'Preparing...' : 'Print details'}
           </Button>
-        )}
+          <Button
+            variant="secondary"
+            disabled={exportingCsv}
+            onClick={async () => {
+              setExportingCsv(true);
+              try {
+                await foundationApi.downloadFarmAnimalsCsv(
+                  farm.id,
+                  `Farm-Animals-${(farm.herdNumber || farm.name).replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`
+                );
+                onShowToast('success', 'Exported registered animals to Excel CSV.');
+              } catch (err) {
+                onShowToast('error', err instanceof Error ? err.message : 'Could not export animals.');
+              } finally {
+                setExportingCsv(false);
+              }
+            }}
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            {exportingCsv ? 'Exporting...' : 'Export to Excel'}
+          </Button>
+          {/* Add animal button appears ONLY when the farm is verified */}
+          {showAddAnimalButton && (
+            <Button
+              variant="primary"
+              onClick={() => (onAddAnimal ? onAddAnimal(farm.id) : void openAddAnimalModal())}
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add animal
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Needs Information Banner */}
@@ -790,6 +839,8 @@ export function FarmDetailPage({
             <FarmMapPicker
               lat={lat}
               lng={lng}
+              county={county}
+              placeLabel={name || 'Farm location'}
               readOnly={!canEdit}
               onChange={(nextLat, nextLng) => {
                 setLat(nextLat);

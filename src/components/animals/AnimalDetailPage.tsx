@@ -3,7 +3,14 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpCircle,
+  Download,
+  ExternalLink,
+  FileText,
   FileWarning,
+  Lock,
+  Milk,
+  Pencil,
+  Printer,
   Save,
   Send,
   ShieldAlert,
@@ -24,13 +31,68 @@ import {
 } from '../ds/Primitives';
 import { ParentPicker } from './ParentPicker';
 import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   ApiError,
   foundationApi,
   type AnimalDetailResponse,
   type ParentSummary,
+  type PedigreeNode,
 } from '../../lib/foundationApi';
 import { calculateAnimalClass, validateUpgrade } from '../../domain/classRules';
-import type { Animal, AnimalStatus, Breed, ClassRule, User } from '../../domain/types';
+import type { Animal, AnimalStatus, Breed, Certificate, ClassRule, User } from '../../domain/types';
+
+function PedigreeBox({
+  node,
+  roleLabel,
+  onOpenAnimal,
+  isSubject,
+}: {
+  node: PedigreeNode | null | undefined;
+  roleLabel: string;
+  onOpenAnimal: (id: string) => void;
+  isSubject?: boolean;
+}) {
+  if (!node) {
+    return (
+      <div className="rounded-lg border border-dashed border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-2 text-[12px] text-[var(--text-muted)]">
+        <p className="text-[10px] font-bold uppercase tracking-wide">{roleLabel}</p>
+        <p>Not recorded</p>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!isSubject) onOpenAnimal(node.id);
+      }}
+      className={`w-full text-left rounded-lg border px-2.5 py-2 text-[12px] transition-colors ${
+        isSubject
+          ? 'border-[#3E7D1F] bg-[#EBF7E2] cursor-default'
+          : node.sex === 'male'
+          ? 'border-[#9AC0DA] bg-[#F2F8FC] hover:bg-[#E4F0F8]'
+          : 'border-[#D9B4B4] bg-[#FDF5F5] hover:bg-[#F7EAEA]'
+      }`}
+    >
+      <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+        {roleLabel}
+      </p>
+      <p className="font-bold text-[12px] truncate text-[var(--text-primary)]">{node.name}</p>
+      <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">
+        {node.kNumber || node.earTag} · {node.animalClass}
+      </p>
+    </button>
+  );
+}
 
 function mapAnimalStatus(status: AnimalStatus): { kind: StatusKind; label: string } {
   switch (status) {
@@ -89,6 +151,33 @@ export function AnimalDetailPage({
   const [upgradeSire, setUpgradeSire] = useState<ParentSummary | null>(null);
   const [upgrading, setUpgrading] = useState(false);
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
+
+  // Correction Request modal state (K number / herd book number cannot be edited directly)
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [removalOpen, setRemovalOpen] = useState(false);
+  const [removalReason, setRemovalReason] = useState('');
+  const [removalBusy, setRemovalBusy] = useState(false);
+  const [removalError, setRemovalError] = useState<string | null>(null);
+  const [correctionField, setCorrectionField] = useState<'kNumber' | 'regNumber' | 'both' | 'other'>('kNumber');
+  const [correctionProposed, setCorrectionProposed] = useState('');
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionBusy, setCorrectionBusy] = useState(false);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+
+  // Certificates & Details Sheet state
+  const [certBusy, setCertBusy] = useState<string | null>(null);
+  const [printingSheet, setPrintingSheet] = useState(false);
+  const [issuingLact, setIssuingLact] = useState(false);
+  const [editCertOpen, setEditCertOpen] = useState(false);
+  const [editCertTarget, setEditCertTarget] = useState<Certificate | null>(null);
+  const [editCertName, setEditCertName] = useState('');
+  const [editCertTag, setEditCertTag] = useState('');
+  const [editCertBreed, setEditCertBreed] = useState('');
+  const [editCertOwner, setEditCertOwner] = useState('');
+  const [editCertOwnerAddr, setEditCertOwnerAddr] = useState('');
+  const [editCertNote, setEditCertNote] = useState('');
+  const [editCertBusy, setEditCertBusy] = useState(false);
+  const [editCertError, setEditCertError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -264,6 +353,146 @@ export function AnimalDetailPage({
     }
   };
 
+  const handleConfirmCorrection = async (e: FormEvent) => {
+    e.preventDefault();
+    setCorrectionError(null);
+    if (!correctionReason.trim()) {
+      setCorrectionError('Explain why a number correction is requested.');
+      return;
+    }
+    setCorrectionBusy(true);
+    try {
+      await foundationApi.createCorrectionRequest(animalId, {
+        requestedField: correctionField,
+        proposedValue: correctionProposed.trim(),
+        reason: correctionReason.trim(),
+      });
+      setCorrectionOpen(false);
+      setCorrectionProposed('');
+      setCorrectionReason('');
+      onShowToast('success', 'Correction request sent to the CEO.');
+    } catch (err) {
+      setCorrectionError(err instanceof Error ? err.message : 'Could not submit request.');
+    } finally {
+      setCorrectionBusy(false);
+    }
+  };
+
+  const handleConfirmRemoval = async (e: FormEvent) => {
+    e.preventDefault();
+    setRemovalError(null);
+    if (!removalReason.trim()) {
+      setRemovalError('Please explain why you are requesting removal of this animal.');
+      return;
+    }
+    setRemovalBusy(true);
+    try {
+      await foundationApi.requestAnimalRemoval(animalId, removalReason.trim());
+      setRemovalOpen(false);
+      setRemovalReason('');
+      onShowToast('success', 'Removal request sent to KLBA staff for review.');
+    } catch (err) {
+      setRemovalError(err instanceof Error ? err.message : 'Could not submit removal request.');
+    } finally {
+      setRemovalBusy(false);
+    }
+  };
+
+  const handlePrintDetailsSheet = async () => {
+    setPrintingSheet(true);
+    try {
+      const tag = data?.animal.kNumber || data?.animal.earTag || animalId;
+      await foundationApi.downloadAnimalDetailsSheetPdf(
+        animalId,
+        `Animal-Details-${tag}.pdf`
+      );
+      onShowToast('success', 'Animal details sheet PDF downloaded.');
+    } catch (err) {
+      onShowToast('error', err instanceof Error ? err.message : 'Could not print details sheet.');
+    } finally {
+      setPrintingSheet(false);
+    }
+  };
+
+  const handleCertPdf = async (cert: Certificate, mode: 'download' | 'print') => {
+    setCertBusy(`${cert.id}:${mode}`);
+    try {
+      await foundationApi.downloadCertificatePdf(
+        cert.id,
+        `${cert.certNumber}-v${cert.version}.pdf`,
+        mode
+      );
+      onShowToast(
+        'success',
+        mode === 'print'
+          ? `Opened ${cert.certNumber} v${cert.version} for printing.`
+          : `Downloaded ${cert.certNumber}-v${cert.version}.pdf.`
+      );
+      await load();
+    } catch (err) {
+      onShowToast('error', err instanceof Error ? err.message : 'Certificate PDF failed.');
+    } finally {
+      setCertBusy(null);
+    }
+  };
+
+  const openEditCertModal = (cert: Certificate) => {
+    setEditCertTarget(cert);
+    setEditCertName(cert.snapshotAnimalName);
+    setEditCertTag(cert.snapshotEarTag);
+    setEditCertBreed(cert.snapshotBreedName);
+    setEditCertOwner(cert.snapshotOwnerName);
+    setEditCertOwnerAddr(cert.snapshotOwnerAddress || '');
+    setEditCertNote('');
+    setEditCertError(null);
+    setEditCertOpen(true);
+  };
+
+  const handleConfirmEditCert = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editCertTarget) return;
+    setEditCertBusy(true);
+    setEditCertError(null);
+    try {
+      const res = await foundationApi.editCertificate(editCertTarget.id, {
+        snapshotAnimalName: editCertName.trim(),
+        snapshotEarTag: editCertTag.trim(),
+        snapshotBreedName: editCertBreed.trim(),
+        snapshotOwnerName: editCertOwner.trim(),
+        snapshotOwnerAddress: editCertOwnerAddr.trim(),
+        note: editCertNote.trim() || undefined,
+      });
+      setEditCertOpen(false);
+      onShowToast(
+        'success',
+        res.versioned
+          ? `New version v${res.certificate.version} created. Previous version marked superseded.`
+          : `Certificate ${res.certificate.certNumber} updated.`
+      );
+      await load();
+    } catch (err) {
+      setEditCertError(err instanceof Error ? err.message : 'Could not update certificate.');
+    } finally {
+      setEditCertBusy(false);
+    }
+  };
+
+  const handleIssueLactationCert = async () => {
+    setIssuingLact(true);
+    try {
+      const res = await foundationApi.issueLactationCertificate(animalId);
+      onShowToast('success', `Lactation certificate ${res.certificate.certNumber} issued.`);
+      await load();
+    } catch (err) {
+      onShowToast(
+        'error',
+        err instanceof Error ? err.message : 'Animal is not eligible for a lactation certificate.'
+      );
+    } finally {
+      setIssuingLact(false);
+    }
+  };
+
   if (loading) return <SkeletonCard />;
 
   if (error || !data) {
@@ -347,6 +576,39 @@ export function AnimalDetailPage({
               Upgrade class
             </Button>
           )}
+          {animal.status === 'verified' && currentUser.role !== 'accountant' && (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCorrectionError(null);
+                  setCorrectionOpen(true);
+                }}
+              >
+                <FileWarning className="w-4 h-4" aria-hidden="true" />
+                Request correction
+              </Button>
+              {currentUser.role === 'farmer' && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setRemovalError(null);
+                    setRemovalOpen(true);
+                  }}
+                >
+                  Request removal
+                </Button>
+              )}
+            </>
+          )}
+          <Button
+            variant="secondary"
+            onClick={handlePrintDetailsSheet}
+            disabled={printingSheet}
+          >
+            <Printer className="w-4 h-4" aria-hidden="true" />
+            {printingSheet ? 'Preparing PDF...' : 'Print details'}
+          </Button>
           <Button variant="secondary" onClick={onBack}>
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             Back to animals
@@ -545,6 +807,24 @@ export function AnimalDetailPage({
                   '—'
                 )}
               </dd>
+              <dt className="text-[var(--text-muted)]">Breeder / 1st owner</dt>
+              <dd>
+                <span className="font-bold">{animal.breederName || '—'}</span>
+                {animal.breederAddress && (
+                  <span className="block text-[12px] text-[var(--text-muted)]">
+                    {animal.breederAddress}
+                  </span>
+                )}
+              </dd>
+              <dt className="text-[var(--text-muted)]">Current owner</dt>
+              <dd>
+                <span className="font-bold">{animal.currentOwnerName || '—'}</span>
+                {animal.currentOwnerAddress && (
+                  <span className="block text-[12px] text-[var(--text-muted)]">
+                    {animal.currentOwnerAddress}
+                  </span>
+                )}
+              </dd>
               <dt className="text-[var(--text-muted)]">Notes</dt>
               <dd>{animal.notes || '—'}</dd>
             </dl>
@@ -603,6 +883,285 @@ export function AnimalDetailPage({
         </div>
       )}
 
+      {/* Certificates & Letters Card */}
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-[var(--green-700)]" aria-hidden="true" />
+            <h2 className="klba-section-heading">Certificates &amp; Letters</h2>
+          </div>
+          {animal.status === 'verified' &&
+            (currentUser.role === 'staff' || currentUser.role === 'ceo') && (
+              <Button
+                variant="secondary"
+                disabled={issuingLact}
+                onClick={handleIssueLactationCert}
+              >
+                <Milk className="w-4 h-4" aria-hidden="true" />
+                {issuingLact ? 'Issuing...' : 'Issue lactation certificate'}
+              </Button>
+            )}
+        </div>
+
+        {/* Farmer payment lock notice */}
+        {currentUser.role === 'farmer' && data.certificateLockedForFarmer && (
+          <div className="rounded-lg border border-[#B26A00] bg-[var(--status-pending-bg)] p-4 flex items-start gap-3 text-[var(--status-pending-fg)]">
+            <Lock className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-[14px]">
+              <p className="font-bold">Verified, awaiting payment</p>
+              <p>
+                This animal has been verified by KLBA. Your Registration Certificate will unlock
+                for viewing and download as soon as the registration invoice is paid in full.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Active Registration Certificate */}
+        {activeCertificate && (
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-zebra)] p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-bold text-[15px]">
+                  {activeCertificate.certNumber}
+                </span>
+                <StatusChip status="verified" label={`Active · v${activeCertificate.version}`} />
+              </div>
+              <p className="text-[13px] text-[var(--text-muted)]">
+                Certificate of Registration · Issued{' '}
+                {new Date(activeCertificate.issuedAt).toLocaleDateString('en-GB', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+                {currentUser.role !== 'farmer' && ' · Official copy (no unpaid watermark)'}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                disabled={certBusy === `${activeCertificate.id}:download`}
+                onClick={() => handleCertPdf(activeCertificate, 'download')}
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                {certBusy === `${activeCertificate.id}:download` ? 'Generating...' : 'Download PDF'}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={certBusy === `${activeCertificate.id}:print`}
+                onClick={() => handleCertPdf(activeCertificate, 'print')}
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                Print
+              </Button>
+              <a
+                href={`#/verify-cert/${encodeURIComponent(activeCertificate.certNumber)}?v=${activeCertificate.version}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-[13px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-table-head)]"
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                Verify QR
+              </a>
+              {(currentUser.role === 'staff' || currentUser.role === 'ceo') && (
+                <Button
+                  variant="secondary"
+                  onClick={() => openEditCertModal(activeCertificate)}
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                  Edit certificate
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Lactation Certificates & Superseded Versions */}
+        {(() => {
+          const allCerts = data.certificates ?? [];
+          const lactCerts = allCerts.filter((c) => c.type === 'lactation');
+          const supersededCerts = allCerts.filter((c) => c.status === 'superseded');
+          return (
+            <>
+              {lactCerts.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[13px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                    Lactation Certificates
+                  </h3>
+                  <div className="space-y-2">
+                    {lactCerts.map((lc) => (
+                      <div
+                        key={lc.id}
+                        className="rounded-lg border border-[var(--line)] p-3 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="text-[14px]">
+                          <span className="font-mono font-bold">{lc.certNumber}</span>{' '}
+                          <span className="text-[var(--text-muted)]">
+                            · Avg {lc.avgDailyYield?.toFixed(2) ?? '—'} kg/day ·{' '}
+                            {lc.verifiedRecordsCount ?? 0} verified records
+                          </span>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          disabled={certBusy === `${lc.id}:download`}
+                          onClick={() => handleCertPdf(lc, 'download')}
+                        >
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          Download LAC PDF
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {currentUser.role !== 'farmer' && supersededCerts.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[13px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                    Previous Superseded Versions ({supersededCerts.length})
+                  </h3>
+                  <div className="space-y-1.5">
+                    {supersededCerts.map((sc) => (
+                      <div
+                        key={sc.id}
+                        className="rounded-lg border border-[var(--line)] bg-[#FAFBF8] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[13px]"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold">{sc.certNumber}</span>
+                          <StatusChip status="error" label={`Superseded · v${sc.version}`} />
+                          <span className="text-[var(--text-muted)]">
+                            Issued {new Date(sc.issuedAt).toLocaleDateString('en-GB')}
+                          </span>
+                        </div>
+                        <a
+                          href={`#/verify-cert/${encodeURIComponent(sc.certNumber)}?v=${sc.version}`}
+                          className="text-[var(--text-link)] font-bold hover:underline"
+                        >
+                          Check old QR status
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
+
+        {!activeCertificate &&
+          !(currentUser.role === 'farmer' && data.certificateLockedForFarmer) &&
+          (data.certificates?.length ?? 0) === 0 && (
+            <p className="text-[14px] text-[var(--text-muted)]">
+              No certificate has been issued yet. Certificates are issued automatically once the
+              animal is verified.
+            </p>
+          )}
+
+        {/* Certificate Access Log (staff/CEO/IT admin/accountant only) */}
+        {currentUser.role !== 'farmer' && (data.certificateLogs?.length ?? 0) > 0 && (
+          <div className="space-y-2 pt-2">
+            <h3 className="text-[13px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+              Certificate Access Log ({data.certificateLogs?.length})
+            </h3>
+            <div className="overflow-x-auto rounded-lg border border-[var(--line)] max-h-56">
+              <table className="w-full border-collapse text-[13px] text-left">
+                <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)] sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2 font-bold">When</th>
+                    <th className="px-3 py-2 font-bold">Certificate No.</th>
+                    <th className="px-3 py-2 font-bold">Action</th>
+                    <th className="px-3 py-2 font-bold">User</th>
+                    <th className="px-3 py-2 font-bold">Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.certificateLogs?.map((log, i) => (
+                    <tr
+                      key={log.id}
+                      className={`border-b border-[var(--line)] last:border-b-0 ${
+                        i % 2 === 1 ? 'bg-[var(--bg-zebra)]' : ''
+                      }`}
+                    >
+                      <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
+                        {new Date(log.timestamp).toLocaleString('en-KE')}
+                      </td>
+                      <td className="px-3 py-1.5 font-mono font-semibold">
+                        {log.certificateNumber || log.certificateId}
+                      </td>
+                      <td className="px-3 py-1.5 capitalize font-bold">{log.action}</td>
+                      <td className="px-3 py-1.5">
+                        {log.actorName} ({log.actorRole})
+                      </td>
+                      <td className="px-3 py-1.5 text-[var(--text-muted)]">{log.note || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Lactation History Table (dairy & dual-purpose animals only; beef animals excluded) */}
+      {data.isDairy && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="klba-section-heading">
+              Lactation History ({data.lactations?.length ?? 0})
+            </h2>
+            {(data.milkEntries?.length ?? 0) > 0 && (
+              <span className="text-[13px] text-[var(--text-muted)]">
+                {data.milkEntries!.length} milk record(s) logged
+              </span>
+            )}
+          </div>
+          {(data.lactations?.length ?? 0) === 0 ? (
+            <p className="text-[14px] text-[var(--text-muted)]">
+              No lactations recorded yet. Staff open the first lactation when a calving is recorded.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+              <table className="w-full border-collapse klba-table-text text-left">
+                <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
+                  <tr>
+                    <th className="px-4 py-2.5 font-bold">Lactation #</th>
+                    <th className="px-4 py-2.5 font-bold">Start date</th>
+                    <th className="px-4 py-2.5 font-bold">Start code</th>
+                    <th className="px-4 py-2.5 font-bold">Calving herd</th>
+                    <th className="px-4 py-2.5 font-bold">Status</th>
+                    <th className="px-4 py-2.5 font-bold">Termination date / code</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.lactations ?? []).map((lac, idx) => (
+                    <tr
+                      key={lac.id}
+                      className={`border-b border-[var(--line)] last:border-b-0 ${
+                        idx % 2 === 1 ? 'bg-[var(--bg-zebra)]' : ''
+                      }`}
+                    >
+                      <td className="px-4 py-2.5 font-bold">#{lac.lactationNumber}</td>
+                      <td className="px-4 py-2.5 tabular-nums">{lac.calvingDate}</td>
+                      <td className="px-4 py-2.5 capitalize">{lac.startCode || 'calving'}</td>
+                      <td className="px-4 py-2.5">{lac.calvingHerd || farm?.herdNumber || '—'}</td>
+                      <td className="px-4 py-2.5">
+                        <StatusChip
+                          status={lac.status === 'active' ? 'verified' : 'locked'}
+                          label={lac.status}
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 text-[var(--text-muted)]">
+                        {lac.endDate
+                          ? `${lac.endDate} (${lac.terminationCode || 'ended'})`
+                          : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
       {/* Class History Table */}
       <Card className="space-y-4">
         <h2 className="klba-section-heading">Class History ({classHistory.length})</h2>
@@ -648,6 +1207,168 @@ export function AnimalDetailPage({
           </div>
         )}
       </Card>
+
+      {/* 4-Generation Pedigree Tree */}
+      {data.pedigree && (
+        <Card className="space-y-4">
+          <div>
+            <h2 className="klba-section-heading">Pedigree Tree (4 Generations)</h2>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              Click any sire, dam, grandparent, or great-grandparent to open their record.
+            </p>
+          </div>
+          {(() => {
+            const g0 = data.pedigree;
+            const s = g0.sire;
+            const d = g0.dam;
+            const ss = s?.sire ?? null;
+            const sd = s?.dam ?? null;
+            const ds = d?.sire ?? null;
+            const dd = d?.dam ?? null;
+            const gen4: Array<{ label: string; node: PedigreeNode | null }> = [
+              { label: 'SSS (Sire·Sire·Sire)', node: ss?.sire ?? null },
+              { label: 'SSD (Sire·Sire·Dam)', node: ss?.dam ?? null },
+              { label: 'SDS (Sire·Dam·Sire)', node: sd?.sire ?? null },
+              { label: 'SDD (Sire·Dam·Dam)', node: sd?.dam ?? null },
+              { label: 'DSS (Dam·Sire·Sire)', node: ds?.sire ?? null },
+              { label: 'DSD (Dam·Sire·Dam)', node: ds?.dam ?? null },
+              { label: 'DDS (Dam·Dam·Sire)', node: dd?.sire ?? null },
+              { label: 'DDD (Dam·Dam·Dam)', node: dd?.dam ?? null },
+            ];
+            return (
+              <div className="overflow-x-auto pb-2">
+                <div className="min-w-[820px] grid grid-cols-4 gap-3 items-stretch">
+                  <div className="flex flex-col justify-center gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                      Gen 1 · Subject
+                    </p>
+                    <PedigreeBox node={g0} roleLabel="Subject" isSubject onOpenAnimal={onOpenAnimal} />
+                  </div>
+                  <div className="flex flex-col justify-around gap-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                      Gen 2 · Parents
+                    </p>
+                    <PedigreeBox node={s} roleLabel="Sire (Father)" onOpenAnimal={onOpenAnimal} />
+                    <PedigreeBox node={d} roleLabel="Dam (Mother)" onOpenAnimal={onOpenAnimal} />
+                  </div>
+                  <div className="flex flex-col justify-around gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                      Gen 3 · Grandparents
+                    </p>
+                    <PedigreeBox node={ss} roleLabel="Paternal Grandsire" onOpenAnimal={onOpenAnimal} />
+                    <PedigreeBox node={sd} roleLabel="Paternal Granddam" onOpenAnimal={onOpenAnimal} />
+                    <PedigreeBox node={ds} roleLabel="Maternal Grandsire" onOpenAnimal={onOpenAnimal} />
+                    <PedigreeBox node={dd} roleLabel="Maternal Granddam" onOpenAnimal={onOpenAnimal} />
+                  </div>
+                  <div className="flex flex-col justify-between gap-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                      Gen 4 · Great-Grandparents
+                    </p>
+                    {gen4.map((item) => (
+                      <PedigreeBox
+                        key={item.label}
+                        node={item.node}
+                        roleLabel={item.label}
+                        onOpenAnimal={onOpenAnimal}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </Card>
+      )}
+
+      {/* Offspring List */}
+      <Card className="space-y-3">
+        <h2 className="klba-section-heading">
+          Offspring ({data.offspring?.length ?? 0})
+        </h2>
+        {!data.offspring || data.offspring.length === 0 ? (
+          <p className="text-[14px] text-[var(--text-muted)]">
+            No registered offspring linked to this animal yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+            <table className="w-full text-left border-collapse text-[14px]">
+              <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
+                <tr>
+                  <th className="px-3 py-2 font-bold">K Number</th>
+                  <th className="px-3 py-2 font-bold">Name</th>
+                  <th className="px-3 py-2 font-bold">Ear Tag</th>
+                  <th className="px-3 py-2 font-bold">Breed</th>
+                  <th className="px-3 py-2 font-bold">Sex</th>
+                  <th className="px-3 py-2 font-bold">Birth Date</th>
+                  <th className="px-3 py-2 font-bold">Class</th>
+                  <th className="px-3 py-2 font-bold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {data.offspring.map((o) => {
+                  const chip = mapAnimalStatus(o.status as AnimalStatus);
+                  return (
+                    <tr
+                      key={o.id}
+                      onClick={() => onOpenAnimal(o.id)}
+                      className="cursor-pointer hover:bg-[var(--bg-zebra)]"
+                    >
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {o.kNumber ? <KNumberTag value={o.kNumber} /> : '—'}
+                      </td>
+                      <td className="px-3 py-2 font-bold text-[var(--text-link)]">{o.name}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{o.earTag}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{o.breedName}</td>
+                      <td className="px-3 py-2 capitalize">{o.sex}</td>
+                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">{o.birthDate}</td>
+                      <td className="px-3 py-2 font-bold">{o.animalClass}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <StatusChip status={chip.kind} label={chip.label} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {/* Dairy Performance & Lab Test Results Chart */}
+      {data.isDairy && (
+        <Card className="space-y-3">
+          <div>
+            <h2 className="klba-section-heading flex items-center gap-2">
+              <Milk className="w-5 h-5 text-[var(--green-700)]" aria-hidden="true" />
+              Lactation Yield &amp; Lab Test Results Over Time
+            </h2>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              Tracks total daily milk yield (litres) alongside lab-tested Fat % and Protein %.
+            </p>
+          </div>
+          {!data.performanceSeries || data.performanceSeries.length === 0 ? (
+            <p className="text-[14px] text-[var(--text-muted)]">
+              No milk entries or lab test results recorded for this animal yet.
+            </p>
+          ) : (
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={data.performanceSeries} margin={{ top: 10, right: 24, left: 0, bottom: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E0E0E0" />
+                  <XAxis dataKey="date" fontSize={11} />
+                  <YAxis yAxisId="yield" fontSize={11} label={{ value: 'Litres', angle: -90, position: 'insideLeft', fontSize: 11 }} />
+                  <YAxis yAxisId="pct" orientation="right" fontSize={11} label={{ value: '%', angle: 90, position: 'insideRight', fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend />
+                  <Line yAxisId="yield" type="monotone" dataKey="totalYield" name="Daily Yield (L)" stroke="#3E7D1F" strokeWidth={2.5} dot={{ r: 3 }} />
+                  <Line yAxisId="pct" type="monotone" dataKey="fatPercent" name="Fat %" stroke="#7B1113" strokeWidth={2} connectNulls dot={{ r: 3 }} />
+                  <Line yAxisId="pct" type="monotone" dataKey="proteinPercent" name="Protein %" stroke="#1D5D88" strokeWidth={2} connectNulls dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Upgrade Class Modal (Database-only parent selection) */}
       {upgradeOpen && (
@@ -742,6 +1463,217 @@ export function AnimalDetailPage({
                   disabled={upgrading || !upgradeDam || !upgradeSire || (upgradePreview ? !upgradePreview.valid : false)}
                 >
                   {upgrading ? 'Upgrading...' : 'Confirm upgrade'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {correctionOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="correction-modal-title"
+        >
+          <Card className="w-full max-w-lg space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+              <h2 id="correction-modal-title" className="klba-section-heading">
+                Request Number Correction
+              </h2>
+              <button
+                type="button"
+                aria-label="Close correction dialog"
+                onClick={() => setCorrectionOpen(false)}
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg hover:bg-[var(--bg-zebra)]"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-[14px] text-[var(--text-muted)]">
+              K numbers (<strong className="font-mono">{animal.kNumber ?? '—'}</strong>) and herd book numbers (<strong className="font-mono">{animal.regNumber ?? '—'}</strong>) are locked and cannot be edited directly. Submit a request for the CEO to review.
+            </p>
+            <form onSubmit={handleConfirmCorrection} className="space-y-4">
+              <SelectField
+                id="cor-field"
+                label="Number to correct"
+                value={correctionField}
+                onChange={(e) => setCorrectionField(e.target.value as typeof correctionField)}
+              >
+                <option value="kNumber">K Number</option>
+                <option value="regNumber">Herd Book Number</option>
+                <option value="both">Both K Number &amp; Herd Book Number</option>
+                <option value="other">Other registry detail</option>
+              </SelectField>
+              <TextField
+                id="cor-proposed"
+                label="Proposed value (optional)"
+                placeholder="e.g. K26003778 or 3484.LXXXV"
+                value={correctionProposed}
+                onChange={(e) => setCorrectionProposed(e.target.value)}
+              />
+              <TextAreaField
+                id="cor-reason"
+                label="Reason for correction (required)"
+                rows={3}
+                placeholder="Describe the discrepancy or old herd book reference..."
+                value={correctionReason}
+                onChange={(e) => setCorrectionReason(e.target.value)}
+              />
+              {correctionError && (
+                <p role="alert" className="text-[14px] font-bold text-[var(--status-error-fg)]">
+                  {correctionError}
+                </p>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="secondary" onClick={() => setCorrectionOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={correctionBusy}>
+                  {correctionBusy ? 'Submitting...' : 'Send request'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {removalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="removal-modal-title"
+        >
+          <Card className="w-full max-w-lg space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+              <h2 id="removal-modal-title" className="klba-section-heading">
+                Request Animal Removal
+              </h2>
+              <button
+                type="button"
+                aria-label="Close removal dialog"
+                onClick={() => setRemovalOpen(false)}
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg hover:bg-[var(--bg-zebra)]"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-[14px] text-[var(--text-muted)]">
+              Registered animals cannot be deleted by farmers. Submit a removal request for{' '}
+              <strong>{animal.name}</strong> ({animal.kNumber ?? animal.earTag}) and KLBA staff will review it.
+            </p>
+            <form onSubmit={handleConfirmRemoval} className="space-y-4">
+              <TextAreaField
+                id="rmv-reason"
+                label="Reason for removal request (required)"
+                rows={3}
+                placeholder="e.g. Animal sold, deceased, or entered in error..."
+                value={removalReason}
+                onChange={(e) => setRemovalReason(e.target.value)}
+              />
+              {removalError && (
+                <p role="alert" className="text-[14px] font-bold text-[var(--status-error-fg)]">
+                  {removalError}
+                </p>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="secondary" onClick={() => setRemovalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={removalBusy}>
+                  {removalBusy ? 'Submitting...' : 'Send removal request'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Edit Certificate Modal (creates new version if already downloaded) */}
+      {editCertOpen && editCertTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-cert-modal-title"
+        >
+          <Card className="w-full max-w-lg space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+              <h2 id="edit-cert-modal-title" className="klba-section-heading">
+                Edit Certificate — {editCertTarget.certNumber} (v{editCertTarget.version})
+              </h2>
+              <button
+                type="button"
+                aria-label="Close edit certificate dialog"
+                onClick={() => setEditCertOpen(false)}
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg hover:bg-[var(--bg-zebra)]"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              If this certificate has already been downloaded, saving creates a new official version
+              (v{editCertTarget.version + 1}), marks version {editCertTarget.version} as{' '}
+              <strong>superseded</strong>, and updates the public QR verification status.
+            </p>
+            <form onSubmit={handleConfirmEditCert} className="space-y-3.5">
+              <TextField
+                id="ec-name"
+                label="Animal registered name"
+                value={editCertName}
+                onChange={(e) => setEditCertName(e.target.value)}
+                required
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <TextField
+                  id="ec-tag"
+                  label="Ear tag"
+                  value={editCertTag}
+                  onChange={(e) => setEditCertTag(e.target.value)}
+                  required
+                />
+                <TextField
+                  id="ec-breed"
+                  label="Breed"
+                  value={editCertBreed}
+                  onChange={(e) => setEditCertBreed(e.target.value)}
+                  required
+                />
+              </div>
+              <TextField
+                id="ec-owner"
+                label="Current owner name"
+                value={editCertOwner}
+                onChange={(e) => setEditCertOwner(e.target.value)}
+                required
+              />
+              <TextField
+                id="ec-owner-addr"
+                label="Current owner address"
+                value={editCertOwnerAddr}
+                onChange={(e) => setEditCertOwnerAddr(e.target.value)}
+              />
+              <TextAreaField
+                id="ec-note"
+                label="Reason for edit"
+                rows={2}
+                value={editCertNote}
+                onChange={(e) => setEditCertNote(e.target.value)}
+                placeholder="e.g. Corrected spelling of registered name"
+              />
+              {editCertError && (
+                <p role="alert" className="text-[14px] font-bold text-[var(--status-error-fg)]">
+                  {editCertError}
+                </p>
+              )}
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <Button variant="secondary" onClick={() => setEditCertOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={editCertBusy}>
+                  {editCertBusy ? 'Saving...' : 'Save certificate'}
                 </Button>
               </div>
             </form>

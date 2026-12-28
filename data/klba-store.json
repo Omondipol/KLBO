@@ -18,7 +18,7 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-24T04:16:33.987Z",
+      "lastLoginAt": "2026-12-25T13:28:09.521Z",
       "emailVerified": true
     },
     {
@@ -38,7 +38,7 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-24T03:51:27.422Z",
+      "lastLoginAt": "2026-12-24T04:57:15.262Z",
       "emailVerified": true
     },
     {
@@ -63,7 +63,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "emailVerified": true,
-      "lastLoginAt": "2026-12-24T04:11:00.378Z"
+      "lastLoginAt": "2026-12-28T13:05:57.312Z"
     },
     {
       "id": "u-staff-milk",
@@ -149,7 +149,7 @@
       "totpSecret": "S7FN5OK5TVGYFCCRS7OUZOFCYXVJAOS5",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-24T04:07:31.786Z",
+      "lastLoginAt": "2026-12-25T13:28:28.902Z",
       "emailVerified": true
     },
     {
@@ -170,7 +170,7 @@
       "totpSecret": "FOIUC5VWQNSJNDFOB25ELVRDNZVMKZFD",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-24T04:17:31.318Z",
+      "lastLoginAt": "2026-12-25T13:28:28.914Z",
       "emailVerified": true
     },
     {
@@ -191,7 +191,7 @@
       "totpSecret": "KVEERNU35VSKMTSSBDWQSQDYA7XPY5MQ",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-24T04:03:14.125Z",
+      "lastLoginAt": "2026-12-25T13:28:28.928Z",
       "emailVerified": true
     },
     {
@@ -390,7 +390,7 @@
       "species": "cattle",
       "purpose": "dairy",
       "gradingGroup": "FRIESIAN",
-      "description": "High-yielding black-and-white dairy breed widely maintained in Kenyan highlands."
+      "description": "Official Dairy (Bos taurus, Netherlands). Highest milk-volume breed in Kenya; thrives in highland zero-grazing and intensive systems."
     },
     {
       "id": "b-jr",
@@ -399,223 +399,223 @@
       "species": "cattle",
       "purpose": "dairy",
       "gradingGroup": "JERSEY",
-      "description": "Compact dairy breed prized for high butterfat, protein solids, and feed efficiency."
+      "description": "Official Dairy (Bos taurus, Channel Islands). Compact breed prized for highest butterfat, protein solids, and feed efficiency."
     },
     {
       "id": "b-ay",
       "code": "AY",
       "name": "Ayrshire",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "dairy",
       "gradingGroup": "AYRSHIRE",
-      "description": "Hardy red-and-white dairy breed suited to medium and high-altitude pasture systems."
+      "description": "Official Dairy (Bos taurus, Scotland). Hardy red-and-white breed with balanced butterfat, well suited to medium and high-altitude grazing."
     },
     {
       "id": "b-bn",
       "code": "BN",
       "name": "Boran",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "BORAN",
-      "description": "Indigenous East African beef breed renowned for heat tolerance and carcass quality."
+      "description": "Official Beef (Bos indicus, indigenous East African). Kenya’s premier ranching beef breed; renowned for heat tolerance, tick resistance, and carcass quality."
     },
     {
       "id": "b-sw",
       "code": "SW",
       "name": "Sahiwal",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "SAHIWAL",
-      "description": "Dual-purpose zebu breed suitable for both milk production and beef in ASAL regions."
+      "description": "Official Dual-Purpose (Bos indicus, Kenyan stud line developed at Naivasha). Combines good milk yield with strong semi-arid heat and tick tolerance."
     },
     {
       "id": "b-ch",
       "code": "CH",
       "name": "Charolais",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "CHAROLAIS",
-      "description": "Large-framed French cattle breed."
+      "description": "Official Beef (Bos taurus, France). Large-framed continental terminal-sire breed bred for rapid growth and high carcass weight."
     },
     {
       "id": "b-aa",
       "code": "AA",
       "name": "Aberdeen Angus",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "ABERDEEN_ANGUS",
-      "description": "Polled Scottish cattle breed."
+      "description": "Official Beef (Bos taurus, Scotland). Polled black/red breed valued for superior marbling, fertility, and maternal traits."
     },
     {
       "id": "b-sm",
       "code": "SM",
       "name": "Simmental",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "SIMMENTAL",
-      "description": "Large Swiss/European cattle breed."
+      "description": "Official Dual-Purpose (Bos taurus, Switzerland). Heavy-framed breed selected globally for both strong milk production and beef carcass growth."
     },
     {
       "id": "b-gu",
       "code": "GU",
       "name": "Guernsey",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "dairy",
       "gradingGroup": "GUERNSEY",
-      "description": "Fawn-and-white Channel Islands cattle breed."
+      "description": "Official Dairy (Bos taurus, Channel Islands). Fawn-and-white breed producing rich golden milk high in beta-carotene and butterfat."
     },
     {
       "id": "b-he",
       "code": "HE",
       "name": "Hereford",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "HEREFORD",
-      "description": "Distinctive red-and-white cattle breed."
+      "description": "Official Beef (Bos taurus, England). Distinctive red-and-white-faced hardy grazing breed known for docility and feed efficiency."
     },
     {
       "id": "b-ak",
       "code": "AK",
       "name": "Ankole",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "ANKOLE",
-      "description": "Long-horned indigenous East African cattle breed."
+      "description": "Official Heritage / Multi-Purpose (East African Sanga). Iconic long-horned indigenous breed valued for both milk and meat in harsh pastoral systems."
     },
     {
       "id": "b-lm",
       "code": "LM",
       "name": "Limousine",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "LIMOUSINE",
-      "description": "French cattle breed noted for muscling."
+      "description": "Official Beef (Bos taurus, France). Golden-red continental breed famed for heavy muscling and high lean-meat dressing percentage."
     },
     {
       "id": "b-bm",
       "code": "BM",
       "name": "Brahman",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "BRAHMAN",
-      "description": "Heat-tolerant Bos indicus cattle breed."
+      "description": "Official Beef (Bos indicus, zebu). Humped tropical beef breed prized for extreme heat tolerance, parasite resistance, and crossbreeding."
     },
     {
       "id": "b-sg",
       "code": "SG",
       "name": "Santa Gertrudis",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "SANTA_GERTRUDIS",
-      "description": "Composite cattle breed."
+      "description": "Official Composite Beef (3/8 Brahman × 5/8 Shorthorn). Solid red breed built for efficient beef production in hot, arid rangelands."
     },
     {
       "id": "b-gy",
       "code": "GY",
       "name": "Gyrolando",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "dairy",
       "gradingGroup": "GYROLANDO",
-      "description": "Gir × Holstein composite cattle breed."
+      "description": "Official Tropical Dairy Composite (Gir × Holstein, Brazil). Bred for high milk yield with strong heat tolerance in warm climates."
     },
     {
       "id": "b-pm",
       "code": "PM",
       "name": "Piemontese",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "PIEMONTESE",
-      "description": "Italian cattle breed."
+      "description": "Official Beef (Bos taurus, Italy). Double-muscled breed producing exceptionally lean, tender beef with low fat content."
     },
     {
       "id": "b-rp",
       "code": "RP",
       "name": "Red Poll",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "RED_POLL",
-      "description": "Polled red cattle breed."
+      "description": "Official Dual-Purpose (Bos taurus, England). Naturally polled solid-red breed balancing steady milk production with efficient beef growth."
     },
     {
       "id": "b-mb",
       "code": "MB",
       "name": "Montbeliarde",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "MONTBELIARDE",
-      "description": "French red-and-white cattle breed."
+      "description": "Official Dual-Purpose (Pie Rouge, France). Red-and-white breed prized for cheese-quality milk protein and strong cull-cow/calf beef conformation."
     },
     {
       "id": "b-bg",
       "code": "BG",
       "name": "Brangus",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "BRANGUS",
-      "description": "Angus × Brahman composite cattle breed."
+      "description": "Official Composite Beef (3/8 Brahman × 5/8 Angus). Polled tropical beef breed combining Brahman hardiness with Angus marbling."
     },
     {
       "id": "b-fl",
       "code": "FL",
       "name": "Fleckvieh",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "FLECKVIEH",
-      "description": "European dual-type cattle breed."
+      "description": "Official Dual-Purpose (Milking Simmental, Europe). Widely adopted in Kenya for high daily milk yields alongside robust beef/carcass value."
     },
     {
       "id": "b-bs",
       "code": "BS",
       "name": "Brown Swiss",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "BROWN_SWISS",
-      "description": "Hardy Swiss cattle breed."
+      "description": "Official Dual-Purpose (Bos taurus, Switzerland). Hardy alpine breed producing protein-rich milk with a sturdy beef-capable frame."
     },
     {
       "id": "b-mg",
       "code": "MG",
       "name": "MAGIC",
       "species": "cattle",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "MAGIC",
-      "description": "KLBA MAGIC composite cattle breed."
+      "description": "Official Kenyan Dual-Purpose Composite (Magic 50, KSB/KAGRC recognized). Tropicalized coastal/ASAL breed engineered for both milk and beef with high fertility."
     },
     {
       "id": "b-gt",
       "code": "GT",
       "name": "Goats",
       "species": "goat",
-      "purpose": "unknown",
+      "purpose": "both",
       "gradingGroup": "GOATS",
-      "description": "Registered goat species (dairy and meat lines)."
+      "description": "Official Dual-Purpose Species — Dairy lines: Saanen, Toggenburg, German Alpine, Anglo-Nubian (DGAK). Meat lines: Boer, Galla, Small East African. Fiber: Angora."
     },
     {
       "id": "b-sh",
       "code": "SH",
       "name": "Sheep",
       "species": "sheep",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "SHEEP",
-      "description": "Registered sheep species."
+      "description": "Official Non-Dairy (Meat / Wool / Dual-Purpose) — Meat hair: Dorper, Red Maasai, Blackhead Persian. Wool: Merino, Corriedale. Dual: Romney Marsh, Hampshire Down."
     },
     {
       "id": "b-pg",
       "code": "PG",
       "name": "Pigs",
       "species": "pig",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "PIGS",
-      "description": "Registered pig species."
+      "description": "Official Non-Dairy (Pork & Bacon) — Commercial: Large White, Landrace, Duroc, Hampshire. Traditional hardy lines: Large Black, Wessex Saddleback."
     },
     {
       "id": "b-ck",
       "code": "CK",
       "name": "Chickens",
       "species": "chicken",
-      "purpose": "unknown",
+      "purpose": "beef",
       "gradingGroup": "CHICKENS",
-      "description": "Registered poultry / chicken species."
+      "description": "Official Non-Dairy (Meat & Eggs) — Indigenous: Kienyeji. Improved dual-purpose: KALRO KC1–KC3, Kuroiler, Rainbow Rooster. Commercial layers: Isa/Lohmann Brown, Hy-Line; broilers: Cobb 500, Ross."
     }
   ],
   "classRules": [
@@ -860,6 +860,1348 @@
       "active": true,
       "updatedAt": "2026-12-24T04:16:13.408Z",
       "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-hf-5",
+      "breedGroup": "FRIESIAN",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-jr-5",
+      "breedGroup": "JERSEY",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ayrshire-1",
+      "breedGroup": "AYRSHIRE",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ayrshire-2",
+      "breedGroup": "AYRSHIRE",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ayrshire-3",
+      "breedGroup": "AYRSHIRE",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ayrshire-4",
+      "breedGroup": "AYRSHIRE",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ayrshire-5",
+      "breedGroup": "AYRSHIRE",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-guernsey-1",
+      "breedGroup": "GUERNSEY",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-guernsey-2",
+      "breedGroup": "GUERNSEY",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-guernsey-3",
+      "breedGroup": "GUERNSEY",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-guernsey-4",
+      "breedGroup": "GUERNSEY",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-guernsey-5",
+      "breedGroup": "GUERNSEY",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-gyrolando-1",
+      "breedGroup": "GYROLANDO",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-gyrolando-2",
+      "breedGroup": "GYROLANDO",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-gyrolando-3",
+      "breedGroup": "GYROLANDO",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-gyrolando-4",
+      "breedGroup": "GYROLANDO",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-gyrolando-5",
+      "breedGroup": "GYROLANDO",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-boran-1",
+      "breedGroup": "BORAN",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-boran-2",
+      "breedGroup": "BORAN",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-boran-3",
+      "breedGroup": "BORAN",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-boran-4",
+      "breedGroup": "BORAN",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-boran-5",
+      "breedGroup": "BORAN",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sahiwal-1",
+      "breedGroup": "SAHIWAL",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sahiwal-2",
+      "breedGroup": "SAHIWAL",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sahiwal-3",
+      "breedGroup": "SAHIWAL",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sahiwal-4",
+      "breedGroup": "SAHIWAL",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sahiwal-5",
+      "breedGroup": "SAHIWAL",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-charolais-1",
+      "breedGroup": "CHAROLAIS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-charolais-2",
+      "breedGroup": "CHAROLAIS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-charolais-3",
+      "breedGroup": "CHAROLAIS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-charolais-4",
+      "breedGroup": "CHAROLAIS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-charolais-5",
+      "breedGroup": "CHAROLAIS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-aberdeen-angus-1",
+      "breedGroup": "ABERDEEN_ANGUS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-aberdeen-angus-2",
+      "breedGroup": "ABERDEEN_ANGUS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-aberdeen-angus-3",
+      "breedGroup": "ABERDEEN_ANGUS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-aberdeen-angus-4",
+      "breedGroup": "ABERDEEN_ANGUS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-aberdeen-angus-5",
+      "breedGroup": "ABERDEEN_ANGUS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-simmental-1",
+      "breedGroup": "SIMMENTAL",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-simmental-2",
+      "breedGroup": "SIMMENTAL",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-simmental-3",
+      "breedGroup": "SIMMENTAL",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-simmental-4",
+      "breedGroup": "SIMMENTAL",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-simmental-5",
+      "breedGroup": "SIMMENTAL",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-hereford-1",
+      "breedGroup": "HEREFORD",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-hereford-2",
+      "breedGroup": "HEREFORD",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-hereford-3",
+      "breedGroup": "HEREFORD",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-hereford-4",
+      "breedGroup": "HEREFORD",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-hereford-5",
+      "breedGroup": "HEREFORD",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ankole-1",
+      "breedGroup": "ANKOLE",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ankole-2",
+      "breedGroup": "ANKOLE",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ankole-3",
+      "breedGroup": "ANKOLE",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ankole-4",
+      "breedGroup": "ANKOLE",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-ankole-5",
+      "breedGroup": "ANKOLE",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-limousine-1",
+      "breedGroup": "LIMOUSINE",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-limousine-2",
+      "breedGroup": "LIMOUSINE",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-limousine-3",
+      "breedGroup": "LIMOUSINE",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-limousine-4",
+      "breedGroup": "LIMOUSINE",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-limousine-5",
+      "breedGroup": "LIMOUSINE",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brahman-1",
+      "breedGroup": "BRAHMAN",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brahman-2",
+      "breedGroup": "BRAHMAN",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brahman-3",
+      "breedGroup": "BRAHMAN",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brahman-4",
+      "breedGroup": "BRAHMAN",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brahman-5",
+      "breedGroup": "BRAHMAN",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-santa-gertrudis-1",
+      "breedGroup": "SANTA_GERTRUDIS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-santa-gertrudis-2",
+      "breedGroup": "SANTA_GERTRUDIS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-santa-gertrudis-3",
+      "breedGroup": "SANTA_GERTRUDIS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-santa-gertrudis-4",
+      "breedGroup": "SANTA_GERTRUDIS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-santa-gertrudis-5",
+      "breedGroup": "SANTA_GERTRUDIS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-piemontese-1",
+      "breedGroup": "PIEMONTESE",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-piemontese-2",
+      "breedGroup": "PIEMONTESE",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-piemontese-3",
+      "breedGroup": "PIEMONTESE",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-piemontese-4",
+      "breedGroup": "PIEMONTESE",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-piemontese-5",
+      "breedGroup": "PIEMONTESE",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-red-poll-1",
+      "breedGroup": "RED_POLL",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-red-poll-2",
+      "breedGroup": "RED_POLL",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-red-poll-3",
+      "breedGroup": "RED_POLL",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-red-poll-4",
+      "breedGroup": "RED_POLL",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-red-poll-5",
+      "breedGroup": "RED_POLL",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-montbeliarde-1",
+      "breedGroup": "MONTBELIARDE",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-montbeliarde-2",
+      "breedGroup": "MONTBELIARDE",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-montbeliarde-3",
+      "breedGroup": "MONTBELIARDE",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-montbeliarde-4",
+      "breedGroup": "MONTBELIARDE",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-montbeliarde-5",
+      "breedGroup": "MONTBELIARDE",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brangus-1",
+      "breedGroup": "BRANGUS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brangus-2",
+      "breedGroup": "BRANGUS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brangus-3",
+      "breedGroup": "BRANGUS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brangus-4",
+      "breedGroup": "BRANGUS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brangus-5",
+      "breedGroup": "BRANGUS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-fleckvieh-1",
+      "breedGroup": "FLECKVIEH",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-fleckvieh-2",
+      "breedGroup": "FLECKVIEH",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-fleckvieh-3",
+      "breedGroup": "FLECKVIEH",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-fleckvieh-4",
+      "breedGroup": "FLECKVIEH",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-fleckvieh-5",
+      "breedGroup": "FLECKVIEH",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brown-swiss-1",
+      "breedGroup": "BROWN_SWISS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brown-swiss-2",
+      "breedGroup": "BROWN_SWISS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brown-swiss-3",
+      "breedGroup": "BROWN_SWISS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brown-swiss-4",
+      "breedGroup": "BROWN_SWISS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-brown-swiss-5",
+      "breedGroup": "BROWN_SWISS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-magic-1",
+      "breedGroup": "MAGIC",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-magic-2",
+      "breedGroup": "MAGIC",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-magic-3",
+      "breedGroup": "MAGIC",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-magic-4",
+      "breedGroup": "MAGIC",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-magic-5",
+      "breedGroup": "MAGIC",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-goats-1",
+      "breedGroup": "GOATS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-goats-2",
+      "breedGroup": "GOATS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-goats-3",
+      "breedGroup": "GOATS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-goats-4",
+      "breedGroup": "GOATS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-goats-5",
+      "breedGroup": "GOATS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sheep-1",
+      "breedGroup": "SHEEP",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sheep-2",
+      "breedGroup": "SHEEP",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sheep-3",
+      "breedGroup": "SHEEP",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sheep-4",
+      "breedGroup": "SHEEP",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-sheep-5",
+      "breedGroup": "SHEEP",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-pigs-1",
+      "breedGroup": "PIGS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-pigs-2",
+      "breedGroup": "PIGS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-pigs-3",
+      "breedGroup": "PIGS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-pigs-4",
+      "breedGroup": "PIGS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-pigs-5",
+      "breedGroup": "PIGS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-chickens-1",
+      "breedGroup": "CHICKENS",
+      "damClass": "Foundation",
+      "sireClass": "Pedigree",
+      "resultingClass": "Purebred",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-chickens-2",
+      "breedGroup": "CHICKENS",
+      "damClass": "Purebred",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-chickens-3",
+      "breedGroup": "CHICKENS",
+      "damClass": "Pedigree",
+      "sireClass": "Pedigree",
+      "resultingClass": "Pedigree",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-chickens-4",
+      "breedGroup": "CHICKENS",
+      "damClass": "Foundation",
+      "sireClass": "Foundation",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
+    },
+    {
+      "id": "cr-chickens-5",
+      "breedGroup": "CHICKENS",
+      "damClass": "Pool",
+      "sireClass": "Pedigree",
+      "resultingClass": "Foundation",
+      "version": 1,
+      "active": true,
+      "updatedAt": "2026-12-28T13:30:42.552Z",
+      "updatedBy": "u-it-admin"
     }
   ],
   "animals": [
@@ -881,7 +2223,13 @@
       "status": "pending_verification",
       "verificationRoute": "inspector",
       "firstPaymentAmount": 0,
-      "createdAt": "2026-12-24T04:07:31.766Z"
+      "createdAt": "2026-12-24T04:07:31.766Z",
+      "certificateReleased": false,
+      "breederFarmerId": "fm-1798085251528-dc54fd",
+      "breederName": "Menengai Dairy Co-op",
+      "breederAddress": "P.O. Box 214, Nakuru - 20100, KENYA",
+      "currentOwnerName": "Menengai Dairy Co-op",
+      "currentOwnerAddress": "P.O. Box 214, Nakuru - 20100, KENYA"
     },
     {
       "id": "a-101",
@@ -904,7 +2252,13 @@
       "createdAt": "2026-07-12T03:39:35.268Z",
       "verifiedAt": "2026-07-14T03:39:35.268Z",
       "verifiedBy": "u-staff-rec",
-      "legacyId": "MST-ANM-88210"
+      "legacyId": "MST-ANM-88210",
+      "certificateReleased": false,
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-102",
@@ -927,7 +2281,13 @@
       "createdAt": "2026-07-27T03:39:35.268Z",
       "verifiedAt": "2026-07-29T03:39:35.268Z",
       "verifiedBy": "u-staff-rec",
-      "legacyId": "MST-ANM-88211"
+      "legacyId": "MST-ANM-88211",
+      "certificateReleased": true,
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-103",
@@ -950,7 +2310,13 @@
       "createdAt": "2026-09-25T03:39:35.268Z",
       "verifiedAt": "2026-09-27T03:39:35.268Z",
       "verifiedBy": "u-staff-rec",
-      "legacyId": "MST-ANM-91004"
+      "legacyId": "MST-ANM-91004",
+      "certificateReleased": true,
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-104",
@@ -972,7 +2338,13 @@
       "firstPaymentAmount": 2500,
       "createdAt": "2026-10-13T03:39:35.268Z",
       "verifiedAt": "2026-10-15T03:39:35.268Z",
-      "verifiedBy": "u-staff-rec"
+      "verifiedBy": "u-staff-rec",
+      "certificateReleased": false,
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-105",
@@ -994,7 +2366,13 @@
       "firstPaymentAmount": 3500,
       "createdAt": "2026-11-14T03:39:35.268Z",
       "verifiedAt": "2026-11-17T03:39:35.268Z",
-      "verifiedBy": "u-staff-insp"
+      "verifiedBy": "u-staff-insp",
+      "certificateReleased": true,
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-106",
@@ -1016,13 +2394,19 @@
       "firstPaymentAmount": 0,
       "createdAt": "2026-12-14T03:39:35.268Z",
       "verifiedAt": "2026-12-18T03:39:35.268Z",
-      "verifiedBy": "u-staff-rec"
+      "verifiedBy": "u-staff-rec",
+      "certificateReleased": false,
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-107",
       "tempRef": "TMP-2026-00107",
-      "kNumber": null,
-      "regNumber": null,
+      "kNumber": "K26000001",
+      "regNumber": "PB/20023",
       "farmId": "f-1",
       "name": "Neema",
       "earTag": "RV-0107",
@@ -1033,10 +2417,19 @@
       "sireId": "a-101",
       "animalClass": "Purebred",
       "ruleVersionUsed": 1,
-      "status": "pending_verification",
+      "status": "verified",
       "verificationRoute": "office",
       "firstPaymentAmount": 0,
-      "createdAt": "2026-12-22T03:39:35.268Z"
+      "createdAt": "2026-12-22T03:39:35.268Z",
+      "certificateReleased": false,
+      "verifiedAt": "2026-12-24T04:54:29.548Z",
+      "verifiedBy": "u-ceo",
+      "verifiedByName": "Dr. Margaret Muthoni",
+      "breederFarmerId": "fm-1",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
+      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
     },
     {
       "id": "a-108",
@@ -1056,7 +2449,13 @@
       "status": "pending_verification",
       "verificationRoute": "inspector",
       "firstPaymentAmount": 0,
-      "createdAt": "2026-12-21T03:39:35.268Z"
+      "createdAt": "2026-12-21T03:39:35.268Z",
+      "certificateReleased": false,
+      "breederFarmerId": "fm-2",
+      "breederName": "Grace Wanjiku",
+      "breederAddress": "Nanyuki, Laikipia County, KENYA",
+      "currentOwnerName": "Grace Wanjiku",
+      "currentOwnerAddress": "Nanyuki, Laikipia County, KENYA"
     }
   ],
   "classHistory": [
@@ -1074,21 +2473,28 @@
     }
   ],
   "numberCounters": {
-    "kNumberSeq": 25006396,
+    "kNumberSeq": 1,
     "regNumberSeqByBreed": {
-      "HF": 4123,
+      "HF": 4124,
       "JR": 1205,
       "AY": 880,
       "BN": 2310,
       "SW": 615
     },
-    "invoiceSeq": 106,
+    "invoiceSeq": 107,
     "receiptSeq": 89,
     "creditNoteSeq": 12,
-    "regCertSeq": 540,
+    "regCertSeq": 541,
     "lactCertSeq": 192,
     "herdNumberSeq": 415,
-    "appRefSeq": 122
+    "appRefSeq": 122,
+    "herdBookSeqByClass": {
+      "Pedigree": 3482,
+      "Purebred": 20023,
+      "Foundation": 0,
+      "Pool": 0
+    },
+    "kNumberStartApplied": 1
   },
   "verificationRequests": [
     {
@@ -1108,12 +2514,15 @@
       "animalId": "a-107",
       "farmId": "f-1",
       "route": "office",
-      "status": "pending",
+      "status": "approved",
       "assignedStaffId": "u-staff-rec",
       "requestedBy": "u-farmer-1",
       "requestedAt": "2026-12-22T03:39:35.268Z",
       "photos": [],
-      "notes": "Continuing farm submission. Dam K25006392 and Sire K25006391 linked."
+      "notes": "Verified against office lineage records.",
+      "completedAt": "2026-12-24T04:54:29.548Z",
+      "completedBy": "u-ceo",
+      "completedByName": "Dr. Margaret Muthoni"
     },
     {
       "id": "vr-2",
@@ -1157,7 +2566,9 @@
       "calvingDate": "2026-09-20",
       "status": "active",
       "unresolvedFlags": false,
-      "legacyId": "MST-LAC-4410"
+      "legacyId": "MST-LAC-4410",
+      "startCode": "calving",
+      "calvingHerd": "HRD-NKU-00412"
     },
     {
       "id": "lac-2",
@@ -1166,7 +2577,9 @@
       "lactationNumber": 2,
       "calvingDate": "2026-10-17",
       "status": "active",
-      "unresolvedFlags": false
+      "unresolvedFlags": false,
+      "startCode": "calving",
+      "calvingHerd": "HRD-NKU-00412"
     }
   ],
   "milkEntries": [
@@ -1244,13 +2657,40 @@
       "totalYield": 18.5,
       "notes": "High cream line observed.",
       "source": "farmer_reported",
-      "verified": false,
+      "verified": true,
       "flagged": false,
       "createdBy": "u-farmer-1",
-      "createdAt": "2026-12-23T03:39:35.268Z"
+      "createdAt": "2026-12-23T03:39:35.268Z",
+      "verifiedBy": "u-staff-rec",
+      "verifiedByName": "Daniel Kiprop",
+      "verifiedAt": "2026-12-24T05:03:02.141Z"
     }
   ],
   "certificates": [
+    {
+      "id": "cert-1798088069548-ce4c2b",
+      "certNumber": "KLBA-REG-2026-000541",
+      "type": "registration",
+      "animalId": "a-107",
+      "farmId": "f-1",
+      "version": 1,
+      "status": "active",
+      "issuedAt": "2026-12-24T04:54:29.548Z",
+      "issuedBy": "u-ceo",
+      "snapshotClass": "Purebred",
+      "snapshotKNumber": "K26000001",
+      "snapshotRegNumber": "PB/20023",
+      "snapshotBreedName": "Friesian",
+      "snapshotAnimalName": "Neema",
+      "snapshotEarTag": "RV-0107",
+      "snapshotFarmName": "Rift Valley Dairy Estate",
+      "snapshotOwnerName": "Rift Valley Dairy Estate Ltd",
+      "snapshotSex": "female",
+      "snapshotBirthDate": "2026-04-12",
+      "snapshotDamKNumber": "K25006392",
+      "snapshotSireKNumber": "K25006391",
+      "qrPayload": "https://klba.or.ke/verify/KLBA-REG-2026-000541"
+    },
     {
       "id": "cert-1",
       "certNumber": "KLBA-REG-2026-000537",
@@ -1350,13 +2790,36 @@
   ],
   "certificateLogs": [
     {
+      "id": "cl-1798088288798-04e645",
+      "certificateId": "cert-1798088069548-ce4c2b",
+      "certificateNumber": "KLBA-REG-2026-000541",
+      "action": "download",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "actorRole": "staff",
+      "timestamp": "2026-12-24T04:58:08.798Z",
+      "note": "Downloaded PDF v1"
+    },
+    {
+      "id": "cl-1798088069548-12d0b5",
+      "certificateId": "cert-1798088069548-ce4c2b",
+      "action": "issue",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "actorRole": "ceo",
+      "timestamp": "2026-12-24T04:54:29.548Z",
+      "note": "Issued on office verification",
+      "certificateNumber": "KLBA-REG-2026-000541"
+    },
+    {
       "id": "cl-1798083596759-f856a6",
       "certificateId": "cert-2",
       "action": "view",
       "actorId": "u-farmer-1",
       "actorName": "James Kamau",
       "actorRole": "farmer",
-      "timestamp": "2026-12-24T03:39:56.759Z"
+      "timestamp": "2026-12-24T03:39:56.759Z",
+      "certificateNumber": "KLBA-REG-2026-000538"
     },
     {
       "id": "cl-1",
@@ -1366,7 +2829,8 @@
       "actorName": "Daniel Kiprop",
       "actorRole": "staff",
       "timestamp": "2026-12-18T03:39:35.268Z",
-      "note": "Issued upon desk verification of continuing farm."
+      "note": "Issued upon desk verification of continuing farm.",
+      "certificateNumber": "KLBA-REG-2026-000540"
     }
   ],
   "feeSchedule": [
@@ -1378,7 +2842,11 @@
       "purpose": "all",
       "amountKes": 5000,
       "updatedAt": "2026-12-24T04:07:31.794Z",
-      "updatedBy": "u-accountant"
+      "updatedBy": "u-accountant",
+      "breedGroup": "ALL",
+      "validFrom": "2026-12-24T04:07:31.794Z",
+      "validTo": null,
+      "active": true
     },
     {
       "id": "fee-pool",
@@ -1389,7 +2857,11 @@
       "animalClass": "Pool",
       "amountKes": 1000,
       "updatedAt": "2026-06-27T03:39:35.268Z",
-      "updatedBy": "u-accountant"
+      "updatedBy": "u-accountant",
+      "breedGroup": "ALL",
+      "validFrom": "2026-06-27T03:39:35.268Z",
+      "validTo": null,
+      "active": true
     },
     {
       "id": "fee-found",
@@ -1400,7 +2872,11 @@
       "animalClass": "Foundation",
       "amountKes": 1500,
       "updatedAt": "2026-06-27T03:39:35.268Z",
-      "updatedBy": "u-accountant"
+      "updatedBy": "u-accountant",
+      "breedGroup": "ALL",
+      "validFrom": "2026-06-27T03:39:35.268Z",
+      "validTo": null,
+      "active": true
     },
     {
       "id": "fee-pure",
@@ -1411,7 +2887,11 @@
       "animalClass": "Purebred",
       "amountKes": 2500,
       "updatedAt": "2026-06-27T03:39:35.268Z",
-      "updatedBy": "u-accountant"
+      "updatedBy": "u-accountant",
+      "breedGroup": "ALL",
+      "validFrom": "2026-06-27T03:39:35.268Z",
+      "validTo": null,
+      "active": true
     },
     {
       "id": "fee-ped",
@@ -1422,10 +2902,89 @@
       "animalClass": "Pedigree",
       "amountKes": 3500,
       "updatedAt": "2026-06-27T03:39:35.268Z",
+      "updatedBy": "u-accountant",
+      "breedGroup": "ALL",
+      "validFrom": "2026-06-27T03:39:35.268Z",
+      "validTo": null,
+      "active": true
+    },
+    {
+      "id": "fee-upgrade-diff",
+      "code": "ANM-UPG",
+      "label": "Class Upgrade Difference (Base Fee)",
+      "category": "upgrade_difference",
+      "breedGroup": "ALL",
+      "purpose": "all",
+      "amountKes": 1000,
+      "validFrom": "2026-12-24T04:44:56.403Z",
+      "validTo": null,
+      "active": true,
+      "updatedAt": "2026-12-24T04:44:56.403Z",
+      "updatedBy": "u-accountant"
+    },
+    {
+      "id": "fee-lact-cert",
+      "code": "LAC-CERT",
+      "label": "Lactation Certificate Fee",
+      "category": "lactation_certificate",
+      "breedGroup": "ALL",
+      "purpose": "dairy",
+      "amountKes": 1000,
+      "validFrom": "2026-12-24T04:44:56.403Z",
+      "validTo": null,
+      "active": true,
+      "updatedAt": "2026-12-24T04:44:56.403Z",
+      "updatedBy": "u-accountant"
+    },
+    {
+      "id": "fee-transfer",
+      "code": "ANM-TRF",
+      "label": "Animal Ownership Transfer Fee",
+      "category": "transfer",
+      "breedGroup": "ALL",
+      "purpose": "all",
+      "amountKes": 1500,
+      "validFrom": "2026-12-24T04:44:56.403Z",
+      "validTo": null,
+      "active": true,
+      "updatedAt": "2026-12-24T04:44:56.403Z",
       "updatedBy": "u-accountant"
     }
   ],
   "invoices": [
+    {
+      "id": "inv-1798088069548-9136db",
+      "invoiceNumber": "INV-2026-00107",
+      "farmId": "f-1",
+      "farmerId": "fm-1",
+      "animalId": "a-107",
+      "animalName": "Neema",
+      "kNumber": "K26000001",
+      "farmerName": "Rift Valley Dairy Estate Ltd",
+      "purpose": "animal_registration",
+      "animalClass": "Purebred",
+      "lines": [
+        {
+          "description": "Animal Registration — Neema (Purebred, HF)",
+          "animalName": "Neema",
+          "kNumber": "K26000001",
+          "animalClass": "Purebred",
+          "quantity": 1,
+          "unitAmountKes": 2500,
+          "totalKes": 2500
+        }
+      ],
+      "totalKes": 2500,
+      "paidKes": 0,
+      "creditedKes": 0,
+      "status": "issued",
+      "issuedAt": "2026-12-24T04:54:29.548Z",
+      "dueDate": "2027-01-23T04:54:29.548Z",
+      "issuedBy": "system",
+      "emailedTo": "farmer@riftvalley.co.ke",
+      "emailedAt": "2026-12-24T04:54:29.548Z",
+      "pdfFile": "INV-2026-00107.pdf"
+    },
     {
       "id": "inv-101",
       "invoiceNumber": "INV-2026-00101",
@@ -1439,7 +2998,10 @@
           "description": "Animal Registration — Nyota (Purebred, HF)",
           "quantity": 1,
           "unitAmountKes": 2500,
-          "totalKes": 2500
+          "totalKes": 2500,
+          "animalName": "Nyota",
+          "kNumber": "K25006393",
+          "animalClass": "Purebred"
         }
       ],
       "totalKes": 2500,
@@ -1448,7 +3010,12 @@
       "issuedAt": "2026-09-27T03:39:35.268Z",
       "issuedBy": "u-accountant",
       "emailedTo": "farmer@riftvalley.co.ke",
-      "emailedAt": "2026-09-27T03:39:35.268Z"
+      "emailedAt": "2026-09-27T03:39:35.268Z",
+      "dueDate": "2026-10-27T03:39:35.268Z",
+      "creditedKes": 0,
+      "animalName": "Nyota",
+      "kNumber": "K25006393",
+      "farmerName": "Rift Valley Dairy Estate Ltd"
     },
     {
       "id": "inv-102",
@@ -1463,7 +3030,10 @@
           "description": "Animal Registration — Malkia (Foundation, HF)",
           "quantity": 1,
           "unitAmountKes": 1500,
-          "totalKes": 1500
+          "totalKes": 1500,
+          "animalName": "Malkia",
+          "kNumber": "K25006392",
+          "animalClass": "Foundation"
         }
       ],
       "totalKes": 1500,
@@ -1472,7 +3042,12 @@
       "issuedAt": "2026-07-29T03:39:35.268Z",
       "issuedBy": "u-accountant",
       "emailedTo": "farmer@riftvalley.co.ke",
-      "emailedAt": "2026-07-29T03:39:35.268Z"
+      "emailedAt": "2026-07-29T03:39:35.268Z",
+      "dueDate": "2026-08-28T03:39:35.268Z",
+      "creditedKes": 0,
+      "animalName": "Malkia",
+      "kNumber": "K25006392",
+      "farmerName": "Rift Valley Dairy Estate Ltd"
     },
     {
       "id": "inv-103",
@@ -1487,7 +3062,10 @@
           "description": "Animal Registration — Ol Pejeta Simba (Pedigree, BN)",
           "quantity": 1,
           "unitAmountKes": 3500,
-          "totalKes": 3500
+          "totalKes": 3500,
+          "animalName": "Ol Pejeta Simba",
+          "kNumber": "K25006395",
+          "animalClass": "Pedigree"
         }
       ],
       "totalKes": 3500,
@@ -1496,7 +3074,12 @@
       "issuedAt": "2026-11-17T03:39:35.268Z",
       "issuedBy": "u-accountant",
       "emailedTo": "farmer@riftvalley.co.ke",
-      "emailedAt": "2026-11-17T03:39:35.268Z"
+      "emailedAt": "2026-11-17T03:39:35.268Z",
+      "dueDate": "2026-12-17T03:39:35.268Z",
+      "creditedKes": 0,
+      "animalName": "Ol Pejeta Simba",
+      "kNumber": "K25006395",
+      "farmerName": "Rift Valley Dairy Estate Ltd"
     },
     {
       "id": "inv-104",
@@ -1511,7 +3094,10 @@
           "description": "Animal Registration — Amani (Pedigree, HF)",
           "quantity": 1,
           "unitAmountKes": 3500,
-          "totalKes": 3500
+          "totalKes": 3500,
+          "animalName": "Amani",
+          "kNumber": "K25006396",
+          "animalClass": "Pedigree"
         }
       ],
       "totalKes": 3500,
@@ -1520,7 +3106,12 @@
       "issuedAt": "2026-12-18T03:39:35.268Z",
       "issuedBy": "u-accountant",
       "emailedTo": "farmer@riftvalley.co.ke",
-      "emailedAt": "2026-12-18T03:39:35.268Z"
+      "emailedAt": "2026-12-18T03:39:35.268Z",
+      "dueDate": "2027-01-17T03:39:35.268Z",
+      "creditedKes": 0,
+      "animalName": "Amani",
+      "kNumber": "K25006396",
+      "farmerName": "Rift Valley Dairy Estate Ltd"
     },
     {
       "id": "inv-1798085251609-a5f115",
@@ -1542,7 +3133,10 @@
       "issuedAt": "2026-12-24T04:07:31.609Z",
       "issuedBy": "system",
       "emailedTo": "smoke-1798085251507@example.co.ke",
-      "emailedAt": "2026-12-24T04:07:31.609Z"
+      "emailedAt": "2026-12-24T04:07:31.609Z",
+      "dueDate": "2027-01-23T04:07:31.609Z",
+      "creditedKes": 0,
+      "farmerName": "Menengai Dairy Co-op"
     },
     {
       "id": "inv-1798085251615-c53716",
@@ -1564,7 +3158,10 @@
       "issuedAt": "2026-12-24T04:07:31.615Z",
       "issuedBy": "system",
       "emailedTo": "smoke-1798085251507@example.co.ke",
-      "emailedAt": "2026-12-24T04:07:31.615Z"
+      "emailedAt": "2026-12-24T04:07:31.615Z",
+      "dueDate": "2027-01-23T04:07:31.615Z",
+      "creditedKes": 0,
+      "farmerName": "Menengai Dairy Co-op"
     }
   ],
   "payments": [
@@ -1669,6 +3266,435 @@
   ],
   "creditNotes": [],
   "auditLog": [
+    {
+      "id": "aud-1798463157312-8f6001",
+      "time": "2026-12-28T13:05:57.312Z",
+      "timestamp": "2026-12-28T13:05:57.312Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798205308928-70bb30",
+      "time": "2026-12-25T13:28:28.928Z",
+      "timestamp": "2026-12-25T13:28:28.928Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": true
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798205308923-008332",
+      "time": "2026-12-25T13:28:28.923Z",
+      "timestamp": "2026-12-25T13:28:28.923Z",
+      "user": "Kevin Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Kevin Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "ACCOUNTS_WRITE_BLOCKED",
+      "table": "accounts",
+      "entityType": "accounts",
+      "recordId": "/api/accounts/fees",
+      "entityId": "/api/accounts/fees",
+      "oldValue": null,
+      "newValue": {
+        "attemptedRole": "it_admin",
+        "method": "POST"
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798205308914-c44580",
+      "time": "2026-12-25T13:28:28.914Z",
+      "timestamp": "2026-12-25T13:28:28.914Z",
+      "user": "Kevin Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Kevin Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": true
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798205308902-85a5c5",
+      "time": "2026-12-25T13:28:28.902Z",
+      "timestamp": "2026-12-25T13:28:28.902Z",
+      "user": "Beatrice Njeri",
+      "actorId": "u-accountant",
+      "actorName": "Beatrice Njeri",
+      "role": "accountant",
+      "actorRole": "accountant",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-accountant",
+      "entityId": "u-accountant",
+      "oldValue": null,
+      "newValue": {
+        "role": "accountant",
+        "method": "totp",
+        "trustedDevice": true
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798205308877-8b5afc",
+      "time": "2026-12-25T13:28:28.877Z",
+      "timestamp": "2026-12-25T13:28:28.877Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": true
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798205289930-1ccd35",
+      "time": "2026-12-25T13:28:09.930Z",
+      "timestamp": "2026-12-25T13:28:09.930Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "ACCOUNTS_WRITE_BLOCKED",
+      "table": "accounts",
+      "entityType": "accounts",
+      "recordId": "/api/accounts/fees",
+      "entityId": "/api/accounts/fees",
+      "oldValue": null,
+      "newValue": {
+        "attemptedRole": "farmer",
+        "method": "POST"
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798205289521-7b0e6a",
+      "time": "2026-12-25T13:28:09.521Z",
+      "timestamp": "2026-12-25T13:28:09.521Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": true
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798089641431-0f0caf",
+      "time": "2026-12-24T05:20:41.431Z",
+      "timestamp": "2026-12-24T05:20:41.431Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088582141-771582",
+      "time": "2026-12-24T05:03:02.141Z",
+      "timestamp": "2026-12-24T05:03:02.141Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "MILK_RECORD_VERIFIED",
+      "table": "milk_entry",
+      "entityType": "milk_entry",
+      "recordId": "m-4",
+      "entityId": "m-4",
+      "oldValue": {
+        "verified": false
+      },
+      "newValue": {
+        "verified": true
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088566641-752113",
+      "time": "2026-12-24T05:02:46.641Z",
+      "timestamp": "2026-12-24T05:02:46.641Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088245416-a77820",
+      "time": "2026-12-24T04:57:25.416Z",
+      "timestamp": "2026-12-24T04:57:25.416Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088242613-937797",
+      "time": "2026-12-24T04:57:22.613Z",
+      "timestamp": "2026-12-24T04:57:22.613Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088235262-a734b8",
+      "time": "2026-12-24T04:57:15.262Z",
+      "timestamp": "2026-12-24T04:57:15.262Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088069564-43dbe1",
+      "time": "2026-12-24T04:54:29.564Z",
+      "timestamp": "2026-12-24T04:54:29.564Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "ANIMAL_VERIFIED_OFFICE",
+      "table": "animal",
+      "entityType": "animal",
+      "recordId": "a-107",
+      "entityId": "a-107",
+      "oldValue": {
+        "status": "pending_verification",
+        "kNumber": null,
+        "regNumber": null
+      },
+      "newValue": {
+        "status": "verified",
+        "kNumber": "K26000001",
+        "regNumber": "PB/20023",
+        "certNumber": "KLBA-REG-2026-000541",
+        "invoiceNumber": "INV-2026-00107",
+        "photoCount": 0
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088037456-56bba5",
+      "time": "2026-12-24T04:53:57.456Z",
+      "timestamp": "2026-12-24T04:53:57.456Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798088024117-b13dcd",
+      "time": "2026-12-24T04:53:44.117Z",
+      "timestamp": "2026-12-24T04:53:44.117Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798087928134-c95294",
+      "time": "2026-12-24T04:52:08.134Z",
+      "timestamp": "2026-12-24T04:52:08.134Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
+    {
+      "id": "aud-1798087276900-c8e46f",
+      "time": "2026-12-24T04:41:16.900Z",
+      "timestamp": "2026-12-24T04:41:16.900Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
     {
       "id": "aud-1798085851319-3ce5be",
       "time": "2026-12-24T04:17:31.318Z",
@@ -3400,6 +5426,27 @@
   ],
   "notifications": [
     {
+      "id": "n-1798088069564-ff0e5b",
+      "recipientRole": "accountant",
+      "title": "Invoice queued — INV-2026-00107",
+      "message": "Neema (K26000001) verified. KES 2,500 billed to Rift Valley Dairy Estate.",
+      "entityType": "invoice",
+      "entityId": "inv-1798088069548-9136db",
+      "readBy": [],
+      "createdAt": "2026-12-24T04:54:29.548Z"
+    },
+    {
+      "id": "n-1798088069564-71563e",
+      "recipientRole": "farmer",
+      "recipientUserId": "u-farmer-1",
+      "title": "Verified: Neema (K26000001)",
+      "message": "Herd Book: PB/20023 · Verified via office review.",
+      "entityType": "animal",
+      "entityId": "a-107",
+      "readBy": [],
+      "createdAt": "2026-12-24T04:54:29.548Z"
+    },
+    {
       "id": "n-1798085251766-111285",
       "recipientRole": "staff",
       "recipientSpecialization": "inspector",
@@ -3430,7 +5477,9 @@
       "message": "Menengai North Farm (Nakuru) updated details and is ready for review.",
       "entityType": "farm",
       "entityId": "f-1798085251609-a997ae",
-      "readBy": [],
+      "readBy": [
+        "u-staff-rec"
+      ],
       "createdAt": "2026-12-24T04:07:31.747Z"
     },
     {
@@ -3453,7 +5502,9 @@
       "message": "Menengai North Farm (Nakuru, Rift Valley) — KES 5,000 paid (STK-251634).",
       "entityType": "farm",
       "entityId": "f-1798085251609-a997ae",
-      "readBy": [],
+      "readBy": [
+        "u-staff-rec"
+      ],
       "createdAt": "2026-12-24T04:07:31.634Z"
     },
     {
@@ -3464,7 +5515,9 @@
       "message": "Neema (RV-0107, Holstein Friesian) submitted by Rift Valley Dairy Estate.",
       "entityType": "verification",
       "entityId": "vr-1",
-      "readBy": [],
+      "readBy": [
+        "u-staff-rec"
+      ],
       "createdAt": "2026-12-22T03:39:35.268Z"
     },
     {
@@ -3566,9 +5619,138 @@
     "dataSaverDefault": true,
     "emailSender": "registry@klba.or.ke",
     "updatedAt": "2026-12-24T04:07:31.794Z",
-    "updatedBy": "u-accountant"
+    "updatedBy": "u-accountant",
+    "kNumberStartOffset": 0,
+    "herdBookVolume": 85,
+    "herdBookTemplates": {
+      "Pedigree": "{seq}.{volumeRoman}",
+      "Purebred": "PB/{seq}",
+      "Foundation": "",
+      "Pool": "PL/{seq}"
+    },
+    "notificationRules": [
+      {
+        "id": "nr-role-change",
+        "eventKey": "role_change",
+        "label": "User role or access changes",
+        "enabled": true,
+        "channels": [
+          "in_app",
+          "email"
+        ],
+        "recipientRoles": [
+          "ceo"
+        ],
+        "highRisk": true
+      },
+      {
+        "id": "nr-rule-change",
+        "eventKey": "class_rule_change",
+        "label": "Class grading rule table changes",
+        "enabled": true,
+        "channels": [
+          "in_app",
+          "email"
+        ],
+        "recipientRoles": [
+          "ceo"
+        ],
+        "highRisk": true
+      },
+      {
+        "id": "nr-price-change",
+        "eventKey": "price_change",
+        "label": "Price table & fee updates",
+        "enabled": true,
+        "channels": [
+          "in_app",
+          "email"
+        ],
+        "recipientRoles": [
+          "ceo"
+        ],
+        "highRisk": true
+      },
+      {
+        "id": "nr-accounts-change",
+        "eventKey": "accounts_change",
+        "label": "Payments, credit notes, reversals & invoices",
+        "enabled": true,
+        "channels": [
+          "in_app",
+          "email"
+        ],
+        "recipientRoles": [
+          "ceo"
+        ],
+        "highRisk": true
+      },
+      {
+        "id": "nr-milk-entry",
+        "eventKey": "milk_entry_recorded",
+        "label": "New farmer milk recording submission",
+        "enabled": true,
+        "channels": [
+          "in_app"
+        ],
+        "recipientRoles": [
+          "staff"
+        ],
+        "highRisk": false
+      },
+      {
+        "id": "nr-abnormal-yield",
+        "eventKey": "abnormal_milk_yield",
+        "label": "Abnormal milk yield (>50% variance)",
+        "enabled": true,
+        "channels": [
+          "in_app",
+          "email"
+        ],
+        "recipientRoles": [
+          "staff",
+          "ceo"
+        ],
+        "highRisk": false
+      },
+      {
+        "id": "nr-payment-received",
+        "eventKey": "payment_confirmed",
+        "label": "Payment confirmed (non-amount notice to staff)",
+        "enabled": true,
+        "channels": [
+          "in_app"
+        ],
+        "recipientRoles": [
+          "staff",
+          "accountant",
+          "ceo"
+        ],
+        "highRisk": false
+      }
+    ]
   },
   "outboundMessages": [
+    {
+      "id": "sms-1798088069564-6d9e53",
+      "channel": "sms",
+      "to": "+254712340001",
+      "subject": "KLBA Animal Verified",
+      "body": "KLBA: Neema verified! K No: K26000001. Herd Book: PB/20023. Invoice INV-2026-00107 (KES 2,500).",
+      "status": "sent",
+      "createdAt": "2026-12-24T04:54:29.548Z",
+      "sentAt": "2026-12-24T04:54:29.548Z"
+    },
+    {
+      "id": "msg-1798088069549-5b79b0",
+      "channel": "email",
+      "to": "farmer@riftvalley.co.ke",
+      "subject": "Verified! Neema assigned K26000001 — Invoice INV-2026-00107",
+      "body": "Your animal Neema (RV-0107) has been verified and issued K Number K26000001 and Herd Book PB/20023. Official letterhead invoice PDF (INV-2026-00107.pdf) is attached. Please settle KES 2,500 to unlock certificate download.",
+      "status": "sent",
+      "createdAt": "2026-12-24T04:54:29.548Z",
+      "sentAt": "2026-12-24T04:54:29.548Z"
+    },
     {
       "id": "msg-1798085251752-631c75",
       "channel": "email",
@@ -3670,5 +5852,9 @@
       "used": true,
       "createdAt": "2026-12-24T04:07:31.527Z"
     }
-  ]
+  ],
+  "correctionRequests": [],
+  "transfers": [],
+  "labTestDays": [],
+  "accountDeletionRequests": []
 }

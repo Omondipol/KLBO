@@ -139,7 +139,7 @@ test('milk entry rejects future date, duplicate date, beef breed, male, and unre
   });
   assert.equal(bull.valid, false);
 
-  const excessive = validateMilkEntry({
+  const highWarn = validateMilkEntry({
     animal: cow,
     breed: dairyBreed,
     lactation: activeLactation,
@@ -147,6 +147,19 @@ test('milk entry rejects future date, duplicate date, beef breed, male, and unre
     date: '2026-12-21',
     morningYield: 44,
     eveningYield: 40,
+    todayStr: '2026-12-23',
+  });
+  assert.equal(highWarn.valid, true);
+  assert.ok(highWarn.warnings.length > 0);
+
+  const excessive = validateMilkEntry({
+    animal: cow,
+    breed: dairyBreed,
+    lactation: activeLactation,
+    existingEntries: [],
+    date: '2026-12-21',
+    morningYield: 65,
+    eveningYield: 10,
     todayStr: '2026-12-23',
   });
   assert.equal(excessive.valid, false);
