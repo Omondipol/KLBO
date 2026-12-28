@@ -122,9 +122,9 @@ export function RegisterFarmerPage({
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
       <header className="bg-[var(--bg-topbar)] border-b-[3px] border-[#7B1113]">
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3 px-4 py-2.5 min-h-[60px]">
-          <div className="flex items-center gap-2.5">
-            <KlbaLogo size={40} />
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3 px-4 py-2 min-h-[78px]">
+          <div className="flex items-center gap-3">
+            <KlbaLogo size={64} />
             <div className="leading-tight">
               <p className="text-[15px] sm:text-[17px] font-bold tracking-tight">
                 KENYA STUD BOOK SYSTEM
@@ -346,8 +346,8 @@ export function VerifyEmailPage({ token, onVerified, onBack }: VerifyEmailPagePr
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
       <header className="bg-[var(--bg-topbar)] border-b-[3px] border-[#7B1113]">
-        <div className="max-w-lg mx-auto flex items-center gap-2.5 px-4 py-2.5 min-h-[60px]">
-          <KlbaLogo size={40} />
+        <div className="max-w-lg mx-auto flex items-center gap-3 px-4 py-2 min-h-[78px]">
+          <KlbaLogo size={64} />
           <p className="text-[16px] font-bold">KENYA STUD BOOK SYSTEM</p>
         </div>
       </header>

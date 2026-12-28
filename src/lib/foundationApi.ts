@@ -1,6 +1,9 @@
 import type {
   AccountDeletionRequest,
   AuditLogEntry,
+  BirthNotification,
+  BirthNotificationLetterPayload,
+  BirthNotificationStatus,
   Farm,
   FeeScheduleItem,
   Invoice,
@@ -1032,7 +1035,7 @@ export const foundationApi = {
     if (params.breedId) qs.set('breedId', params.breedId);
     if (params.excludeId) qs.set('excludeId', params.excludeId);
     const query = qs.toString();
-    return request<{ parents: ParentSummary[] }>(
+    return request<{ parents: ParentSummary[]; requiresQuery?: boolean }>(
       `/api/animals/search-parents${query ? `?${query}` : ''}`
     );
   },
@@ -2064,6 +2067,143 @@ export const foundationApi = {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  getBirthNotificationEligible() {
+    return request<{
+      boranBreed: { id: string; name: string; code: string; species: string };
+      farms: Array<{
+        id: string;
+        name: string;
+        herdNumber: string;
+        county: string;
+        verified: boolean;
+        status: string;
+      }>;
+    }>('/api/birth-notifications/eligible');
+  },
+  searchBoranParents(params: { q: string; sex: 'female' | 'male' }) {
+    const qs = new URLSearchParams();
+    qs.set('q', params.q);
+    qs.set('sex', params.sex);
+    return request<{ parents: ParentSummary[]; requiresQuery?: boolean }>(
+      `/api/birth-notifications/search-parents?${qs.toString()}`
+    );
+  },
+  listBirthNotifications(params: { status?: BirthNotificationStatus | 'all'; search?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.search?.trim()) qs.set('search', params.search.trim());
+    const q = qs.toString();
+    return request<{
+      notifications: BirthNotification[];
+      summary: { total: number; pending_review: number; approved: number; rejected: number };
+    }>(`/api/birth-notifications${q ? `?${q}` : ''}`);
+  },
+  createBirthNotification(payload: {
+    farmId: string;
+    breedId?: string;
+    calfName: string;
+    earTag: string;
+    sex: Sex;
+    birthDate?: string;
+    birthWeightKg?: number | null;
+    coatColour?: string;
+    markings?: string;
+    damType: 'registered' | 'external' | 'unknown';
+    damId?: string;
+    damName?: string;
+    damKNumberOrReg?: string;
+    sireType: 'registered' | 'external' | 'unknown';
+    sireId?: string;
+    sireName?: string;
+    sireKNumberOrReg?: string;
+    notes?: string;
+  }) {
+    return request<{ notification: BirthNotification }>('/api/birth-notifications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  approveBirthNotification(id: string, reviewNotes?: string) {
+    return request<{ notification: BirthNotification; letter: BirthNotificationLetterPayload }>(
+      `/api/birth-notifications/${encodeURIComponent(id)}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reviewNotes: reviewNotes || '' }),
+      }
+    );
+  },
+  rejectBirthNotification(id: string, reason: string) {
+    return request<{ notification: BirthNotification }>(
+      `/api/birth-notifications/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }
+    );
+  },
+  getBirthNotificationLetter(id: string) {
+    return request<{ notification: BirthNotification; letter: BirthNotificationLetterPayload }>(
+      `/api/birth-notifications/${encodeURIComponent(id)}/letter`
+    );
+  },
+  async downloadBirthNotificationLetterPdf(id: string, letterNumber?: string) {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/birth-notifications/${encodeURIComponent(id)}/letter/pdf`, {
+      headers,
+    });
+    if (!res.ok) {
+      let msg = 'Could not download confirmation letter PDF.';
+      try {
+        const errData = (await res.json()) as { error?: string };
+        if (errData.error) msg = errData.error;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `KLBA-Boran-Confirmation-${letterNumber || id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  listCertificates(params: {
+    q?: string;
+    type?: 'all' | 'registration' | 'lactation';
+    purpose?: 'all' | 'dairy' | 'beef' | 'dual' | 'lactation';
+    status?: 'all' | 'active' | 'superseded';
+  } = {}) {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.type && params.type !== 'all') qs.set('type', params.type);
+    if (params.purpose && params.purpose !== 'all') qs.set('purpose', params.purpose);
+    if (params.status) qs.set('status', params.status);
+    const qStr = qs.toString();
+    return request<{
+      certificates: Array<
+        Certificate & {
+          farmerUnlocked: boolean;
+          breedPurpose: BreedPurpose | 'dual';
+          farmName: string;
+          county: string;
+          animalStatus: string;
+        }
+      >;
+      summary: {
+        total: number;
+        active: number;
+        registration: number;
+        lactation: number;
+        unlocked: number;
+        locked: number;
+      };
+    }>(`/api/certificates${qStr ? `?${qStr}` : ''}`);
   },
 };
 

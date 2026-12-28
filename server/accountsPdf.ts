@@ -51,24 +51,24 @@ function drawLetterhead(doc: PDFKit.PDFDocument) {
 
   const logoPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'image_a2245cda.png');
   if (fs.existsSync(logoPath)) {
-    doc.image(logoPath, left + 2, 46, { width: 56, height: 56 });
+    doc.image(logoPath, left, 36, { width: 72, height: 72 });
   } else {
-    const emblemX = left + 30;
-    const emblemY = 74;
+    const emblemX = left + 36;
+    const emblemY = 72;
     doc.save();
-    doc.circle(emblemX, emblemY, 27).fill('#B0E888');
-    doc.circle(emblemX, emblemY, 27).lineWidth(1.5).stroke('#3E7D1F');
-    doc.circle(emblemX, emblemY, 21).lineWidth(0.75).stroke('#7B1113');
+    doc.circle(emblemX, emblemY, 34).fill('#B0E888');
+    doc.circle(emblemX, emblemY, 34).lineWidth(1.5).stroke('#3E7D1F');
+    doc.circle(emblemX, emblemY, 27).lineWidth(0.75).stroke('#7B1113');
     doc
       .fillColor('#111111')
       .font('Helvetica-Bold')
-      .fontSize(10)
-      .text('KLBA', emblemX - 20, emblemY - 5, { width: 40, align: 'center' });
+      .fontSize(11)
+      .text('KLBA', emblemX - 24, emblemY - 5, { width: 48, align: 'center' });
     doc.restore();
   }
 
-  const headerTextLeft = left + 62;
-  const headerTextW = contentW - 62;
+  const headerTextLeft = left + 78;
+  const headerTextW = contentW - 78;
   doc
     .fillColor('#111111')
     .font('Helvetica-Bold')

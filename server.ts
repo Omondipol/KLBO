@@ -11,6 +11,22 @@ import {
   sanitizeUser,
   withDbLock,
 } from './server/store';
+import {
+  buildBirthNotificationLetterPayload,
+  ensureBirthNotificationsConfig,
+  evaluateThirtyDayRule,
+  findBoranBreed,
+  formatBirthLetterNumber,
+  formatBirthNotificationRef,
+  isBirthNotificationAccessibleByUser,
+  isBoranBreed,
+  isValidBirthDateStr,
+} from './server/birthNotifications';
+import {
+  generateBirthLetterPdfBuffer,
+  getBirthLetterPdfPath,
+  saveBirthLetterPdf,
+} from './server/birthNotificationsPdf';
 import { hashPassword, verifyPassword, type StoredUser } from './server/seed';
 import {
   canItAdminAccessUser,
@@ -156,8 +172,10 @@ import {
   buildLineageChecklist,
   determineVerificationRoute,
   ensureVerificationConfig,
+  findAnimalWithSameName,
   findRegionalInspectors,
   issueVerificationNumbers,
+  normalizeAnimalName,
   saveInspectorPhoto,
   type IncomingInspectorPhoto,
 } from './server/verification';
@@ -1711,6 +1729,12 @@ app.get('/api/animals/search-parents', requireAuth, (req: AuthedRequest, res) =>
   const breedIdFilter = String(req.query.breedId || '').trim();
   const excludeId = String(req.query.excludeId || '').trim();
 
+  // Privacy guard: never return a full animal list without a meaningful search query
+  if (q.length < 2) {
+    res.json({ parents: [], requiresQuery: true });
+    return;
+  }
+
   const breedMap = new Map(db.breeds.map((b) => [b.id, b]));
 
   const matches = db.animals
@@ -1719,7 +1743,6 @@ app.get('/api/animals/search-parents', requireAuth, (req: AuthedRequest, res) =>
       if (excludeId && a.id === excludeId) return false;
       if (sexFilter && a.sex !== sexFilter) return false;
       if (breedIdFilter && a.breedId !== breedIdFilter) return false;
-      if (!q) return true;
       return (
         a.kNumber.toLowerCase().includes(q) ||
         a.name.toLowerCase().includes(q) ||
@@ -1727,7 +1750,7 @@ app.get('/api/animals/search-parents', requireAuth, (req: AuthedRequest, res) =>
         (a.regNumber || '').toLowerCase().includes(q)
       );
     })
-    .slice(0, 25)
+    .slice(0, 10)
     .map((a) => {
       const b = breedMap.get(a.breedId);
       return {
@@ -1745,7 +1768,7 @@ app.get('/api/animals/search-parents', requireAuth, (req: AuthedRequest, res) =>
       };
     });
 
-  res.json({ parents: matches });
+  res.json({ parents: matches, requiresQuery: false });
 });
 
 app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -1885,7 +1908,18 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
         throw err;
       }
       const oldValue = { name: a.name, earTag: a.earTag, animalClass: a.animalClass };
-      if (typeof req.body?.name === 'string' && req.body.name.trim()) a.name = req.body.name.trim();
+      if (typeof req.body?.name === 'string' && req.body.name.trim()) {
+        const nextName = req.body.name.trim();
+        const dupName = findAnimalWithSameName(draft.animals, nextName, a.id);
+        if (dupName) {
+          const err = new Error(
+            `An animal named "${nextName}" is already registered (${dupName.kNumber || dupName.earTag}). Each animal must have a unique name.`
+          );
+          (err as Error & { status?: number }).status = 409;
+          throw err;
+        }
+        a.name = nextName;
+      }
       if (typeof req.body?.earTag === 'string' && req.body.earTag.trim()) a.earTag = req.body.earTag.trim().toUpperCase();
       if (typeof req.body?.colourMarkings === 'string') a.colourMarkings = req.body.colourMarkings.trim();
       if (typeof req.body?.notes === 'string') a.notes = req.body.notes.trim();
@@ -1901,7 +1935,22 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
 
       if (a.status === 'draft') {
         if (req.body?.sex === 'female' || req.body?.sex === 'male') a.sex = req.body.sex;
-        if (typeof req.body?.birthDate === 'string' && req.body.birthDate) a.birthDate = req.body.birthDate;
+        if (typeof req.body?.birthDate === 'string') {
+          const nextDob = req.body.birthDate.trim();
+          if (nextDob) {
+            if (!isValidBirthDateStr(nextDob)) {
+              const err = new Error('Birth date must be a valid YYYY-MM-DD date.');
+              (err as Error & { status?: number }).status = 400;
+              throw err;
+            }
+            if (nextDob > new Date().toISOString().slice(0, 10)) {
+              const err = new Error('Birth date cannot be in the future.');
+              (err as Error & { status?: number }).status = 400;
+              throw err;
+            }
+          }
+          a.birthDate = nextDob;
+        }
         if (typeof req.body?.breedId === 'string' && req.body.breedId) {
           const b = draft.breeds.find((item) => item.id === req.body.breedId);
           if (!b) {
@@ -1996,7 +2045,13 @@ app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
     : db.animals;
 
   const verifiedParentIndex = db.animals
-    .filter((a) => a.status === 'verified' && a.kNumber)
+    .filter((a) => {
+      if (a.status !== 'verified' || !a.kNumber) return false;
+      // Privacy guard: farmers only receive their own farm's verified animals in bootstrap;
+      // other registered parents must be discovered via targeted search-parents queries.
+      if (isFarmer) return ownedFarmIds.includes(a.farmId);
+      return true;
+    })
     .map((a) => ({
       id: a.id,
       kNumber: a.kNumber!,
@@ -2685,14 +2740,27 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
   } = req.body ?? {};
 
   const isDraft = saveAs === 'draft';
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  const cleanEarTag = typeof earTag === 'string' ? earTag.trim() : '';
+  const cleanBirthDate = typeof birthDate === 'string' ? birthDate.trim() : '';
 
-  if (!name?.trim() || !earTag?.trim() || !breedId || !sex || !birthDate) {
-    res.status(400).json({ error: 'Name, ear tag, breed, sex, and birth date are required.' });
+  if (!cleanName || !cleanEarTag || !breedId || !sex) {
+    res.status(400).json({ error: 'Name, ear tag, breed, and sex are required.' });
     return;
   }
   if (sex !== 'female' && sex !== 'male') {
     res.status(400).json({ error: 'Sex must be female or male.' });
     return;
+  }
+  if (cleanBirthDate) {
+    if (!isValidBirthDateStr(cleanBirthDate)) {
+      res.status(400).json({ error: 'Birth date must be a valid YYYY-MM-DD date.' });
+      return;
+    }
+    if (cleanBirthDate > new Date().toISOString().slice(0, 10)) {
+      res.status(400).json({ error: 'Birth date cannot be in the future.' });
+      return;
+    }
   }
 
   let parsedWeight: number | null = null;
@@ -2728,6 +2796,15 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
       const breed = draft.breeds.find((b) => b.id === breedId);
       if (!breed) throw new Error('Breed not found.');
 
+      const dupName = findAnimalWithSameName(draft.animals, cleanName);
+      if (dupName) {
+        const err = new Error(
+          `An animal named "${cleanName}" is already registered (${dupName.kNumber || dupName.earTag}). Each animal must have a unique name.`
+        );
+        (err as Error & { status?: number }).status = 409;
+        throw err;
+      }
+
       const dam = damId ? draft.animals.find((a) => a.id === damId && a.status === 'verified' && a.kNumber) ?? null : null;
       const sire = sireId ? draft.animals.find((a) => a.id === sireId && a.status === 'verified' && a.kNumber) ?? null : null;
 
@@ -2752,6 +2829,9 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
       const nowIso = new Date().toISOString();
       const animalId = makeId('a');
       let tempRef = '';
+      let autoKNumber: string | null = null;
+      let autoRegNumber: string | null = null;
+
       if (!isDraft) {
         draft.numberCounters.appRefSeq = (draft.numberCounters.appRefSeq ?? 122) + 1;
         tempRef = formatAppRef(draft.numberCounters.appRefSeq);
@@ -2771,14 +2851,14 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
       const animal = {
         id: animalId,
         tempRef,
-        kNumber: null,
-        regNumber: null,
+        kNumber: autoKNumber as string | null,
+        regNumber: autoRegNumber as string | null,
         farmId: farm.id,
-        name: name.trim(),
-        earTag: earTag.trim().toUpperCase(),
+        name: cleanName,
+        earTag: cleanEarTag.toUpperCase(),
         breedId: breed.id,
         sex: sex as 'female' | 'male',
-        birthDate: String(birthDate),
+        birthDate: cleanBirthDate,
         damId: dam?.id ?? null,
         sireId: sire?.id ?? null,
         birthWeightKg: parsedWeight,
@@ -2794,6 +2874,14 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
         registrationBatchId: resolvedBatchId,
         createdAt: nowIso,
       };
+
+      // Automatically issue K No. & Reg No. using KLBA's automated sequence on submission
+      if (!isDraft) {
+        const issued = issueVerificationNumbers(draft, animal, breed);
+        animal.kNumber = issued.kNumber;
+        animal.regNumber = issued.regNumber;
+      }
+
       draft.animals.unshift(animal);
 
       let vr = null;
@@ -2867,7 +2955,8 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
 
     res.status(201).json(result);
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to register animal.' });
+    const status = (err as { status?: number })?.status || 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed to register animal.' });
   }
 });
 
@@ -2886,17 +2975,29 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
     return;
   }
 
+  const todayStr = new Date().toISOString().slice(0, 10);
   for (let i = 0; i < items.length; i++) {
     const it = items[i] ?? {};
-    if (!it.name?.trim() || !it.earTag?.trim() || !it.breedId || !it.sex || !it.birthDate) {
+    if (!it.name?.trim() || !it.earTag?.trim() || !it.breedId || !it.sex) {
       res.status(400).json({
-        error: `Animal #${i + 1}: name, ear tag, breed, sex, and birth date are required.`,
+        error: `Animal #${i + 1}: name, ear tag, breed, and sex are required.`,
       });
       return;
     }
     if (it.sex !== 'female' && it.sex !== 'male') {
       res.status(400).json({ error: `Animal #${i + 1}: sex must be female or male.` });
       return;
+    }
+    const cleanDob = typeof it.birthDate === 'string' ? it.birthDate.trim() : '';
+    if (cleanDob) {
+      if (!isValidBirthDateStr(cleanDob)) {
+        res.status(400).json({ error: `Animal #${i + 1}: birth date must be a valid YYYY-MM-DD date.` });
+        return;
+      }
+      if (cleanDob > todayStr) {
+        res.status(400).json({ error: `Animal #${i + 1}: birth date cannot be in the future.` });
+        return;
+      }
     }
     if (it.birthWeightKg !== undefined && it.birthWeightKg !== null && it.birthWeightKg !== '') {
       const w = Number(it.birthWeightKg);
@@ -2934,8 +3035,23 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
       const createdAnimals = [];
       const createdVrs = [];
       const seenTags = new Set<string>();
+      const seenNames = new Set<string>();
 
       for (const it of items) {
+        const cleanItemName = String(it.name).trim();
+        const normName = normalizeAnimalName(cleanItemName);
+        if (seenNames.has(normName)) {
+          throw Object.assign(new Error(`Duplicate animal name "${cleanItemName}" in the same batch. Each animal must have a unique name.`), { status: 409 });
+        }
+        const dupName = findAnimalWithSameName(draft.animals, cleanItemName);
+        if (dupName) {
+          throw Object.assign(
+            new Error(`An animal named "${cleanItemName}" is already registered (${dupName.kNumber || dupName.earTag}). Each animal must have a unique name.`),
+            { status: 409 }
+          );
+        }
+        seenNames.add(normName);
+
         const upperTag = String(it.earTag).trim().toUpperCase();
         if (seenTags.has(upperTag)) {
           throw new Error(`Duplicate ear tag "${upperTag}" in the same batch.`);
@@ -2943,7 +3059,7 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
         seenTags.add(upperTag);
 
         const breed = draft.breeds.find((b) => b.id === it.breedId);
-        if (!breed) throw new Error(`Breed not found for "${it.name}".`);
+        if (!breed) throw new Error(`Breed not found for "${cleanItemName}".`);
 
         const dam = it.damId
           ? draft.animals.find((a) => a.id === it.damId && a.status === 'verified' && a.kNumber) ?? null
@@ -2951,8 +3067,8 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
         const sire = it.sireId
           ? draft.animals.find((a) => a.id === it.sireId && a.status === 'verified' && a.kNumber) ?? null
           : null;
-        if (it.damId && !dam) throw new Error(`Selected dam for "${it.name}" is not a verified animal.`);
-        if (it.sireId && !sire) throw new Error(`Selected sire for "${it.name}" is not a verified animal.`);
+        if (it.damId && !dam) throw new Error(`Selected dam for "${cleanItemName}" is not a verified animal.`);
+        if (it.sireId && !sire) throw new Error(`Selected sire for "${cleanItemName}" is not a verified animal.`);
 
         const calc = calculateAnimalClass({ breed, dam, sire, rules: draft.classRules });
         const animalId = makeId('a');
@@ -2965,18 +3081,19 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
         const wRaw = it.birthWeightKg;
         const parsedWeight =
           wRaw !== undefined && wRaw !== null && wRaw !== '' ? Number(wRaw) : null;
+        const cleanDob = typeof it.birthDate === 'string' ? it.birthDate.trim() : '';
 
         const animal = {
           id: animalId,
           tempRef,
-          kNumber: null,
-          regNumber: null,
+          kNumber: null as string | null,
+          regNumber: null as string | null,
           farmId: farm.id,
-          name: String(it.name).trim(),
+          name: cleanItemName,
           earTag: upperTag,
           breedId: breed.id,
           sex: it.sex as 'female' | 'male',
-          birthDate: String(it.birthDate),
+          birthDate: cleanDob,
           damId: dam?.id ?? null,
           sireId: sire?.id ?? null,
           birthWeightKg: parsedWeight,
@@ -2992,6 +3109,11 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
           registrationBatchId: batchId,
           createdAt: nowIso,
         };
+        if (!isDraft) {
+          const issued = issueVerificationNumbers(draft, animal, breed);
+          animal.kNumber = issued.kNumber;
+          animal.regNumber = issued.regNumber;
+        }
         draft.animals.unshift(animal);
         createdAnimals.push(animal);
 
@@ -3100,15 +3222,25 @@ app.post('/api/animals/:id/submit', requireAuth, async (req: AuthedRequest, res)
       const tempRef = formatAppRef(draft.numberCounters.appRefSeq);
       const nowIso = new Date().toISOString();
 
+      const dupName = findAnimalWithSameName(draft.animals, animal.name, animal.id);
+      if (dupName) {
+        throw new Error(
+          `An animal named "${animal.name}" is already registered (${dupName.kNumber || dupName.earTag}). Please rename this draft before submitting.`
+        );
+      }
+
       animal.tempRef = tempRef;
-      animal.kNumber = null;
-      animal.regNumber = null;
       animal.status = 'pending_verification';
       animal.verificationRoute = route;
       animal.animalClass = calc.animalClass;
       animal.ruleVersionUsed = calc.ruleVersion;
       animal.flaggedForStaff = calc.flaggedForStaff;
       animal.flagReason = calc.flagReason;
+      if (!animal.kNumber || !animal.regNumber) {
+        const issued = issueVerificationNumbers(draft, animal, breed);
+        animal.kNumber = animal.kNumber || issued.kNumber;
+        animal.regNumber = animal.regNumber || issued.regNumber;
+      }
 
       const vr = {
         id: makeId('vr'),
@@ -3706,9 +3838,14 @@ app.post(
 
         const breed = draft.breeds.find((b) => b.id === animal.breedId)!;
 
-        // Atomic unique number issuance inside serialized lock (NEVER reused)
-        const issued = issueVerificationNumbers(draft, animal, breed);
-        const { kNumber, regNumber } = issued;
+        // Atomic unique number issuance inside serialized lock (preserve numbers already issued on submission)
+        let kNumber = animal.kNumber;
+        let regNumber = animal.regNumber;
+        if (!kNumber || !regNumber) {
+          const issued = issueVerificationNumbers(draft, animal, breed);
+          kNumber = kNumber || issued.kNumber;
+          regNumber = regNumber || issued.regNumber;
+        }
 
         const nowIso = new Date().toISOString();
         animal.kNumber = kNumber;
@@ -4542,6 +4679,83 @@ async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certific
   });
   return saved.fullPath;
 }
+
+app.get('/api/certificates', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  const q = String(req.query.q ?? '').trim().toLowerCase();
+  const typeFilter = String(req.query.type ?? 'all').toLowerCase();
+  const purposeFilter = String(req.query.purpose ?? 'all').toLowerCase();
+  const statusFilter = String(req.query.status ?? 'active').toLowerCase();
+
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : null;
+
+  const enriched = db.certificates
+    .filter((cert) => {
+      if (ownedFarmIds !== null && !ownedFarmIds.includes(cert.farmId)) return false;
+      return true;
+    })
+    .map((cert) => {
+      const animal = db.animals.find((a) => a.id === cert.animalId);
+      const breed = animal ? db.breeds.find((b) => b.id === animal.breedId) : undefined;
+      const farm = db.farms.find((f) => f.id === cert.farmId);
+      const farmerUnlocked =
+        user.role === 'farmer' ? isFarmerCertificateReleased(db, cert) : true;
+      const breedPurpose =
+        cert.type === 'lactation' ? 'dairy' : (breed?.purpose ?? 'dual');
+
+      return {
+        ...cert,
+        farmerUnlocked,
+        breedPurpose,
+        farmName: farm?.name || '',
+        county: farm?.county || '',
+        animalStatus: animal?.status || 'verified',
+      };
+    });
+
+  const summary = {
+    total: enriched.length,
+    active: enriched.filter((c) => c.status === 'active').length,
+    registration: enriched.filter((c) => c.type === 'registration' && c.status === 'active').length,
+    lactation: enriched.filter((c) => c.type === 'lactation' && c.status === 'active').length,
+    unlocked: enriched.filter((c) => c.farmerUnlocked && c.status === 'active').length,
+    locked: enriched.filter((c) => !c.farmerUnlocked && c.status === 'active').length,
+  };
+
+  const filtered = enriched
+    .filter((c) => {
+      if (typeFilter !== 'all' && c.type !== typeFilter) return false;
+      if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+      if (purposeFilter !== 'all') {
+        if (purposeFilter === 'lactation' && c.type !== 'lactation') return false;
+        if (purposeFilter === 'dairy' && (c.type !== 'registration' || c.breedPurpose !== 'dairy')) return false;
+        if (purposeFilter === 'beef' && (c.type !== 'registration' || c.breedPurpose !== 'beef')) return false;
+        if (purposeFilter === 'dual' && (c.type !== 'registration' || c.breedPurpose !== 'both')) return false;
+      }
+      if (q) {
+        const hay = [
+          c.certNumber,
+          c.snapshotKNumber,
+          c.snapshotRegNumber,
+          c.snapshotAnimalName,
+          c.snapshotEarTag,
+          c.snapshotBreedName,
+          c.snapshotOwnerName,
+          c.snapshotHerdNumber,
+          c.farmName,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+
+  res.json({ certificates: filtered, summary });
+});
 
 app.get('/api/certificates/:id', requireAuth, (req: AuthedRequest, res) => {
   const user = req.currentUser!;
@@ -7242,6 +7456,669 @@ app.get('/api/farms/:id/details-sheet/pdf', requireAuth, async (req: AuthedReque
     res.send(pdfBuf);
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate farm sheet PDF.' });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// BORAN-ONLY BIRTH NOTIFICATIONS & OFFICIAL CONFIRMATION LETTERS
+// -----------------------------------------------------------------------------
+
+app.get('/api/birth-notifications/eligible', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  ensureBirthNotificationsConfig(db);
+
+  const boranBreed = findBoranBreed(db.breeds);
+  if (!boranBreed) {
+    res.status(500).json({ error: 'Boran breed configuration not found in catalog.' });
+    return;
+  }
+
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+  const farms = db.farms
+    .filter((f) => (user.role === 'farmer' ? ownedFarmIds.includes(f.id) : true))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      herdNumber: f.herdNumber || 'Pending',
+      county: f.county || '',
+      verified: Boolean(f.verified),
+      status: f.status || (f.verified ? 'verified' : 'draft'),
+    }));
+
+  // Privacy guard: do NOT return full lists of Boran dams/sires here.
+  // Farmers must search by K No., Reg. No., ear tag, or name via /api/birth-notifications/search-parents.
+  res.json({
+    boranBreed: {
+      id: boranBreed.id,
+      name: boranBreed.name,
+      code: boranBreed.code,
+      species: boranBreed.species,
+    },
+    farms,
+  });
+});
+
+app.get('/api/birth-notifications/search-parents', requireAuth, (req: AuthedRequest, res) => {
+  const db = readDb();
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const sexFilter = req.query.sex === 'female' || req.query.sex === 'male' ? req.query.sex : '';
+
+  // Privacy guard: never leak the full animal list; require a search query
+  if (q.length < 2) {
+    res.json({ parents: [], requiresQuery: true });
+    return;
+  }
+
+  const breedMap = new Map(db.breeds.map((b) => [b.id, b]));
+  const matches = db.animals
+    .filter((a) => {
+      if (a.status === 'rejected' || a.status === 'draft') return false;
+      const b = breedMap.get(a.breedId);
+      if (!isBoranBreed(b)) return false;
+      if (sexFilter && a.sex !== sexFilter) return false;
+      return (
+        (a.kNumber || '').toLowerCase().includes(q) ||
+        (a.regNumber || '').toLowerCase().includes(q) ||
+        a.earTag.toLowerCase().includes(q) ||
+        a.name.toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 10)
+    .map((a) => ({
+      id: a.id,
+      kNumber: a.kNumber || '',
+      regNumber: a.regNumber,
+      name: a.name,
+      earTag: a.earTag,
+      breedId: a.breedId,
+      breedName: 'Boran',
+      gradingGroup: 'BORAN',
+      sex: a.sex,
+      animalClass: a.animalClass,
+      status: a.status,
+    }));
+
+  res.json({ parents: matches, requiresQuery: false });
+});
+
+app.get('/api/birth-notifications', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const db = readDb();
+  ensureBirthNotificationsConfig(db);
+
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+  const statusFilter = String(req.query.status || 'all').toLowerCase();
+  const q = String(req.query.search || '').trim().toLowerCase();
+
+  const allAccessible = db.birthNotifications.filter((bn) =>
+    isBirthNotificationAccessibleByUser(user.role, ownedFarmIds, bn)
+  );
+
+  const summary = {
+    total: allAccessible.length,
+    pending_review: allAccessible.filter((bn) => bn.status === 'pending_review').length,
+    approved: allAccessible.filter((bn) => bn.status === 'approved').length,
+    rejected: allAccessible.filter((bn) => bn.status === 'rejected').length,
+  };
+
+  const notifications = allAccessible
+    .filter((bn) => (statusFilter === 'all' ? true : bn.status === statusFilter))
+    .filter((bn) => {
+      if (!q) return true;
+      const hay = [
+        bn.referenceNumber,
+        bn.letterNumber || '',
+        bn.calfName,
+        bn.earTag,
+        bn.farmName,
+        bn.herdNumber,
+        bn.farmerName,
+        bn.damName,
+        bn.sireName,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  res.json({ notifications, summary });
+});
+
+app.post('/api/birth-notifications', requireAuth, requireRoles('farmer', 'staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const body = (req.body || {}) as Record<string, unknown>;
+
+  const requestedBreedId = typeof body.breedId === 'string' ? body.breedId.trim() : '';
+  const requestedBreedName = typeof body.breedName === 'string' ? body.breedName.trim() : '';
+  const farmId = String(body.farmId || '').trim();
+  const calfName = String(body.calfName || '').trim();
+  const earTag = String(body.earTag || '').trim();
+  const sexRaw = String(body.sex || '').trim().toLowerCase();
+  const birthDate = String(body.birthDate || '').trim();
+  const birthWeightRaw = body.birthWeightKg;
+  const coatColour = typeof body.coatColour === 'string' ? body.coatColour.trim() : '';
+  const markings = typeof body.markings === 'string' ? body.markings.trim() : '';
+  const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+
+  const damType = body.damType === 'external' ? 'external' : body.damType === 'unknown' ? 'unknown' : 'registered';
+  const damId = typeof body.damId === 'string' ? body.damId.trim() : '';
+  const damNameInput = typeof body.damName === 'string' ? body.damName.trim() : '';
+  const damRegInput = typeof body.damKNumberOrReg === 'string' ? body.damKNumberOrReg.trim() : '';
+
+  const sireType = body.sireType === 'external' ? 'external' : body.sireType === 'unknown' ? 'unknown' : 'registered';
+  const sireId = typeof body.sireId === 'string' ? body.sireId.trim() : '';
+  const sireNameInput = typeof body.sireName === 'string' ? body.sireName.trim() : '';
+  const sireRegInput = typeof body.sireKNumberOrReg === 'string' ? body.sireKNumberOrReg.trim() : '';
+
+  if (requestedBreedName && requestedBreedName.toLowerCase() !== 'boran') {
+    res.status(400).json({
+      error: 'Birth notifications are exclusively restricted to Boran cattle. Non-Boran breeds cannot be submitted.',
+    });
+    return;
+  }
+
+  if (!farmId) {
+    res.status(400).json({ error: 'Please select a farm.' });
+    return;
+  }
+  if (!calfName) {
+    res.status(400).json({ error: 'Calf name is required.' });
+    return;
+  }
+  if (!earTag) {
+    res.status(400).json({ error: 'Calf ear tag number is required.' });
+    return;
+  }
+  if (sexRaw !== 'female' && sexRaw !== 'male') {
+    res.status(400).json({ error: 'Please select the calf sex (female or male).' });
+    return;
+  }
+  if (birthDate) {
+    if (!isValidBirthDateStr(birthDate)) {
+      res.status(400).json({ error: 'Please enter a valid birth date (YYYY-MM-DD).' });
+      return;
+    }
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (birthDate > todayStr) {
+      res.status(400).json({ error: 'Birth date cannot be in the future.' });
+      return;
+    }
+  }
+
+  let birthWeightKg: number | undefined;
+  if (birthWeightRaw !== undefined && birthWeightRaw !== null && String(birthWeightRaw).trim() !== '') {
+    const parsed = Number(birthWeightRaw);
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 120) {
+      res.status(400).json({ error: 'Birth weight must be between 1 and 120 kg.' });
+      return;
+    }
+    birthWeightKg = Math.round(parsed * 10) / 10;
+  }
+
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+
+  try {
+    const created = await withDbLock((draft) => {
+      ensureBirthNotificationsConfig(draft);
+
+      const boranBreed = findBoranBreed(draft.breeds);
+      if (!boranBreed) {
+        throw Object.assign(new Error('Boran breed configuration not found.'), { status: 500 });
+      }
+      if (requestedBreedId) {
+        const chosenBreed = draft.breeds.find((b) => b.id === requestedBreedId);
+        if (!chosenBreed || !isBoranBreed(chosenBreed)) {
+          throw Object.assign(
+            new Error('Birth notifications are exclusively restricted to Boran cattle. Non-Boran breeds cannot be submitted.'),
+            { status: 400 }
+          );
+        }
+      }
+
+      const farm = draft.farms.find((f) => f.id === farmId);
+      if (!farm) {
+        throw Object.assign(new Error('Selected farm was not found.'), { status: 404 });
+      }
+      if (user.role === 'farmer' && !ownedFarmIds.includes(farm.id)) {
+        throw Object.assign(new Error('You can only submit birth notifications for your own farms.'), { status: 403 });
+      }
+
+      // Enforce unique calf/animal name across registry and active birth notifications
+      const dupAnimal = findAnimalWithSameName(draft.animals, calfName);
+      if (dupAnimal) {
+        throw Object.assign(
+          new Error(`An animal named "${calfName}" is already registered (${dupAnimal.kNumber || dupAnimal.earTag}). Each animal must have a unique name.`),
+          { status: 409 }
+        );
+      }
+      const normCalfName = normalizeAnimalName(calfName);
+      const dupBnName = draft.birthNotifications.find(
+        (bn) => bn.status !== 'rejected' && normalizeAnimalName(bn.calfName) === normCalfName
+      );
+      if (dupBnName) {
+        throw Object.assign(
+          new Error(`A birth notification for "${calfName}" already exists (${dupBnName.referenceNumber}). Each animal must have a unique name.`),
+          { status: 409 }
+        );
+      }
+
+      const farmer = draft.farmers.find((fm) => fm.id === farm.farmerId);
+      const breedById = new Map(draft.breeds.map((b) => [b.id, b]));
+
+      // Enforce duplicate ear tag guard per farm among active notifications
+      const dup = draft.birthNotifications.find(
+        (bn) =>
+          bn.farmId === farm.id &&
+          bn.status !== 'rejected' &&
+          bn.earTag.trim().toLowerCase() === earTag.toLowerCase()
+      );
+      if (dup) {
+        throw Object.assign(
+          new Error(`An active Boran birth notification already exists for ear tag ${earTag} on ${farm.name} (${dup.referenceNumber}).`),
+          { status: 409 }
+        );
+      }
+
+      // Validate Dam (optional; if provided and registered, MUST be Boran female)
+      let resolvedDamId: string | null = null;
+      let resolvedDamName = 'Not recorded';
+      let resolvedDamReg = '';
+
+      if (damType === 'registered' && damId) {
+        const dam = draft.animals.find((a) => a.id === damId);
+        if (!dam) {
+          throw Object.assign(new Error('Selected dam record was not found.'), { status: 404 });
+        }
+        const damBreed = breedById.get(dam.breedId);
+        if (!isBoranBreed(damBreed)) {
+          throw Object.assign(
+            new Error(`Selected dam "${dam.name}" is ${damBreed?.name || 'not Boran'}. Birth notifications are strictly for Boran cattle only.`),
+            { status: 400 }
+          );
+        }
+        if (dam.sex !== 'female') {
+          throw Object.assign(new Error('Selected dam must be a female Boran.'), { status: 400 });
+        }
+        resolvedDamId = dam.id;
+        resolvedDamName = dam.name;
+        resolvedDamReg = dam.regNumber || dam.kNumber || dam.earTag;
+      } else if (damType === 'external' && damNameInput) {
+        resolvedDamName = damNameInput;
+        resolvedDamReg = damRegInput;
+      }
+
+      // Validate Sire (optional; if provided and registered, MUST be Boran male)
+      let resolvedSireId: string | null = null;
+      let resolvedSireName = 'Not recorded';
+      let resolvedSireReg = '';
+
+      if (sireType === 'registered' && sireId) {
+        const sire = draft.animals.find((a) => a.id === sireId);
+        if (!sire) {
+          throw Object.assign(new Error('Selected sire record was not found.'), { status: 404 });
+        }
+        const sireBreed = breedById.get(sire.breedId);
+        if (!isBoranBreed(sireBreed)) {
+          throw Object.assign(
+            new Error(`Selected sire "${sire.name}" is ${sireBreed?.name || 'not Boran'}. Birth notifications are strictly for Boran cattle only.`),
+            { status: 400 }
+          );
+        }
+        if (sire.sex !== 'male') {
+          throw Object.assign(new Error('Selected sire must be a male Boran.'), { status: 400 });
+        }
+        resolvedSireId = sire.id;
+        resolvedSireName = sire.name;
+        resolvedSireReg = sire.regNumber || sire.kNumber || sire.earTag;
+      } else if (sireType === 'external' && sireNameInput) {
+        resolvedSireName = sireNameInput;
+        resolvedSireReg = sireRegInput;
+      }
+
+      const nowIso = new Date().toISOString();
+      const ruleEval = birthDate ? evaluateThirtyDayRule(birthDate, nowIso) : null;
+      const nextSeq = (draft.numberCounters.birthNotificationSeq ?? 0) + 1;
+      draft.numberCounters.birthNotificationSeq = nextSeq;
+      const referenceNumber = formatBirthNotificationRef(nextSeq);
+
+      const resolvedDamType: 'registered' | 'external' | 'unknown' = resolvedDamId
+        ? 'registered'
+        : damType === 'external' && damNameInput
+        ? 'external'
+        : 'unknown';
+      const resolvedSireType: 'registered' | 'external' | 'unknown' = resolvedSireId
+        ? 'registered'
+        : sireType === 'external' && sireNameInput
+        ? 'external'
+        : 'unknown';
+
+      const record = {
+        id: makeId('bn'),
+        referenceNumber,
+        farmId: farm.id,
+        farmName: farm.name,
+        herdNumber: farm.herdNumber || 'Pending',
+        farmerId: farmer?.id || farm.farmerId,
+        farmerName: farmer?.fullName || user.name,
+        farmerEmail: farmer?.email || user.email,
+        farmerAddress: formatFarmerAddress(farmer, farm),
+        breedId: boranBreed.id,
+        breedName: 'Boran' as const,
+        calfName,
+        earTag,
+        sex: sexRaw as 'female' | 'male',
+        birthDate,
+        birthWeightKg,
+        coatColour: coatColour || undefined,
+        markings: markings || undefined,
+        damType: resolvedDamType,
+        damId: resolvedDamId,
+        damName: resolvedDamName,
+        damKNumberOrReg: resolvedDamReg || undefined,
+        sireType: resolvedSireType,
+        sireId: resolvedSireId,
+        sireName: resolvedSireName,
+        sireKNumberOrReg: resolvedSireReg || undefined,
+        notes: notes || undefined,
+        status: 'pending_review' as const,
+        within30Days: ruleEval ? ruleEval.within30Days : null,
+        daysFromBirthAtSubmission: ruleEval ? ruleEval.daysFromBirth : null,
+        deadlineDate: ruleEval ? ruleEval.deadlineDate : null,
+        submittedBy: user.id,
+        submittedByName: user.name,
+        submittedAt: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      draft.birthNotifications.unshift(record);
+
+      // Notify Recording Officers & CEO
+      draft.notifications.unshift({
+        id: makeId('notif'),
+        recipientRole: 'staff',
+        recipientSpecialization: 'recording_officer',
+        title: `New Boran Birth Notification (${referenceNumber})`,
+        message: `${record.farmerName} notified birth of Boran calf "${record.calfName}" (${record.earTag}) at ${record.farmName}.`,
+        entityType: 'birth_notification',
+        entityId: record.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+      draft.notifications.unshift({
+        id: makeId('notif'),
+        recipientRole: 'ceo',
+        title: `New Boran Birth Notification (${referenceNumber})`,
+        message: `${record.farmerName} notified birth of Boran calf "${record.calfName}" (${record.earTag}).`,
+        entityType: 'birth_notification',
+        entityId: record.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+
+      appendAudit(
+        draft,
+        user,
+        'BORAN_BIRTH_NOTIFICATION_SUBMITTED',
+        'birth_notifications',
+        record.id,
+        null,
+        {
+          referenceNumber: record.referenceNumber,
+          farmName: record.farmName,
+          calfName: record.calfName,
+          earTag: record.earTag,
+          breed: 'Boran',
+          within30Days: record.within30Days,
+        }
+      );
+
+      return record;
+    });
+
+    res.status(201).json({ notification: created });
+  } catch (err) {
+    const status = (err as { status?: number })?.status || 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed to submit birth notification.' });
+  }
+});
+
+app.post('/api/birth-notifications/:id/approve', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const bnId = String(req.params.id);
+  const reviewNotes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim() : '';
+
+  try {
+    const approvedRecord = await withDbLock((draft) => {
+      ensureBirthNotificationsConfig(draft);
+      const item = draft.birthNotifications.find((bn) => bn.id === bnId);
+      if (!item) {
+        throw Object.assign(new Error('Birth notification not found.'), { status: 404 });
+      }
+      if (item.status !== 'pending_review') {
+        throw Object.assign(new Error(`Only pending notifications can be approved (current status: ${item.status}).`), { status: 409 });
+      }
+
+      const nowIso = new Date().toISOString();
+      const nextLetterSeq = (draft.numberCounters.birthLetterSeq ?? 0) + 1;
+      draft.numberCounters.birthLetterSeq = nextLetterSeq;
+      const letterNumber = formatBirthLetterNumber(nextLetterSeq);
+
+      const previousStatus = item.status;
+      item.status = 'approved';
+      item.letterNumber = letterNumber;
+      item.reviewedBy = user.id;
+      item.reviewedByName = user.name;
+      item.reviewedAt = nowIso;
+      item.letterIssuedAt = nowIso;
+      item.reviewNotes = reviewNotes || undefined;
+      item.rejectionReason = undefined;
+      item.updatedAt = nowIso;
+      item.letterFileName = `${letterNumber}.pdf`;
+
+      // Resolve farmer user account for direct in-app delivery
+      const farmerRec = draft.farmers.find((fm) => fm.id === item.farmerId);
+      const farmerUserId = farmerRec?.userId;
+
+      draft.notifications.unshift({
+        id: makeId('notif'),
+        recipientRole: 'farmer',
+        recipientUserId: farmerUserId,
+        title: `Confirmation Letter Issued (${letterNumber})`,
+        message: `Your Boran birth notification ${item.referenceNumber} for "${item.calfName}" (${item.earTag}) has been approved. Your official KLBA confirmation letter is ready to view and download.`,
+        entityType: 'birth_notification',
+        entityId: item.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+
+      draft.outboundMessages.unshift({
+        id: makeId('msg'),
+        channel: 'email',
+        to: item.farmerEmail,
+        subject: `KLBA Confirmation Letter ${letterNumber} — Boran Birth Notification (${item.referenceNumber})`,
+        body: `Dear ${item.farmerName},\n\nThe Kenya Livestock Breeders Association (KLBA) — Kenya Stud Book confirms that your Boran calf birth notification ${item.referenceNumber} for "${item.calfName}" (Ear Tag: ${item.earTag}, Born: ${item.birthDate}) at ${item.farmName} (${item.herdNumber}) has been approved by ${user.name}.\n\nOfficial Confirmation Letter Number: ${letterNumber}.\nYou may view, print, or download the signed PDF letter from the Birth Notifications section of your portal.\n\nKenya Stud Book, Nakuru`,
+        status: 'sent',
+        createdAt: nowIso,
+        sentAt: nowIso,
+      });
+
+      appendAudit(
+        draft,
+        user,
+        'BORAN_BIRTH_NOTIFICATION_APPROVED',
+        'birth_notifications',
+        item.id,
+        { status: previousStatus },
+        {
+          status: item.status,
+          letterNumber: item.letterNumber,
+          referenceNumber: item.referenceNumber,
+          earTag: item.earTag,
+        }
+      );
+
+      return { ...item };
+    });
+
+    // Generate and store official PDF confirmation letter
+    const letterPayload = buildBirthNotificationLetterPayload(approvedRecord);
+    const { fileName } = await saveBirthLetterPdf(letterPayload);
+    if (fileName !== approvedRecord.letterFileName) {
+      await withDbLock((draft) => {
+        const rec = draft.birthNotifications.find((bn) => bn.id === approvedRecord.id);
+        if (rec) rec.letterFileName = fileName;
+      });
+      approvedRecord.letterFileName = fileName;
+    }
+
+    res.json({ notification: approvedRecord, letter: letterPayload });
+  } catch (err) {
+    const status = (err as { status?: number })?.status || 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed to approve birth notification.' });
+  }
+});
+
+app.post('/api/birth-notifications/:id/reject', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const bnId = String(req.params.id);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+
+  if (!reason) {
+    res.status(400).json({ error: 'Please provide a reason for rejecting this birth notification.' });
+    return;
+  }
+
+  try {
+    const rejectedRecord = await withDbLock((draft) => {
+      ensureBirthNotificationsConfig(draft);
+      const item = draft.birthNotifications.find((bn) => bn.id === bnId);
+      if (!item) {
+        throw Object.assign(new Error('Birth notification not found.'), { status: 404 });
+      }
+      if (item.status !== 'pending_review') {
+        throw Object.assign(new Error(`Only pending notifications can be rejected (current status: ${item.status}).`), { status: 409 });
+      }
+
+      const nowIso = new Date().toISOString();
+      const previousStatus = item.status;
+      item.status = 'rejected';
+      item.reviewedBy = user.id;
+      item.reviewedByName = user.name;
+      item.reviewedAt = nowIso;
+      item.rejectionReason = reason;
+      item.updatedAt = nowIso;
+
+      const farmerRec = draft.farmers.find((fm) => fm.id === item.farmerId);
+      draft.notifications.unshift({
+        id: makeId('notif'),
+        recipientRole: 'farmer',
+        recipientUserId: farmerRec?.userId,
+        title: `Birth Notification Returned (${item.referenceNumber})`,
+        message: `Your Boran birth notification for "${item.calfName}" (${item.earTag}) was not approved: ${reason}`,
+        entityType: 'birth_notification',
+        entityId: item.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+
+      draft.outboundMessages.unshift({
+        id: makeId('msg'),
+        channel: 'email',
+        to: item.farmerEmail,
+        subject: `Boran Birth Notification ${item.referenceNumber} — Action Required`,
+        body: `Dear ${item.farmerName},\n\nYour Boran calf birth notification ${item.referenceNumber} for "${item.calfName}" (${item.earTag}) could not be approved.\n\nReason: ${reason}\n\nPlease review the details and resubmit if needed.\n\nKenya Stud Book, Nakuru`,
+        status: 'sent',
+        createdAt: nowIso,
+        sentAt: nowIso,
+      });
+
+      appendAudit(
+        draft,
+        user,
+        'BORAN_BIRTH_NOTIFICATION_REJECTED',
+        'birth_notifications',
+        item.id,
+        { status: previousStatus },
+        { status: item.status, reason }
+      );
+
+      return { ...item };
+    });
+
+    res.json({ notification: rejectedRecord });
+  } catch (err) {
+    const status = (err as { status?: number })?.status || 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed to reject birth notification.' });
+  }
+});
+
+app.get('/api/birth-notifications/:id/letter', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const bnId = String(req.params.id);
+  const db = readDb();
+  ensureBirthNotificationsConfig(db);
+
+  const item = db.birthNotifications.find((bn) => bn.id === bnId);
+  if (!item) {
+    res.status(404).json({ error: 'Birth notification not found.' });
+    return;
+  }
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+  if (!isBirthNotificationAccessibleByUser(user.role, ownedFarmIds, item)) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+  if (item.status !== 'approved' || !item.letterNumber) {
+    res.status(409).json({ error: 'Confirmation letter is only issued after staff approval.' });
+    return;
+  }
+
+  res.json({
+    notification: item,
+    letter: buildBirthNotificationLetterPayload(item),
+  });
+});
+
+app.get('/api/birth-notifications/:id/letter/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const bnId = String(req.params.id);
+  const db = readDb();
+  ensureBirthNotificationsConfig(db);
+
+  const item = db.birthNotifications.find((bn) => bn.id === bnId);
+  if (!item) {
+    res.status(404).json({ error: 'Birth notification not found.' });
+    return;
+  }
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+  if (!isBirthNotificationAccessibleByUser(user.role, ownedFarmIds, item)) {
+    res.status(403).json({ error: 'Access denied.' });
+    return;
+  }
+  if (item.status !== 'approved' || !item.letterNumber) {
+    res.status(409).json({ error: 'Confirmation letter PDF is only available after staff approval.' });
+    return;
+  }
+
+  try {
+    const safeFileName = (item.letterFileName || `${item.letterNumber}.pdf`).replace(/[^a-zA-Z0-9_.-]/g, '_');
+    let pdfBuffer: Buffer;
+    const storedPath = getBirthLetterPdfPath(safeFileName);
+    if (fs.existsSync(storedPath)) {
+      pdfBuffer = fs.readFileSync(storedPath);
+    } else {
+      const payload = buildBirthNotificationLetterPayload(item);
+      pdfBuffer = await generateBirthLetterPdfBuffer(payload);
+      await saveBirthLetterPdf(payload);
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="KLBA-Boran-Confirmation-${safeFileName}"`);
+    res.send(pdfBuffer);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to generate confirmation letter PDF.' });
   }
 });
 

@@ -2494,7 +2494,9 @@
       "Foundation": 0,
       "Pool": 0
     },
-    "kNumberStartApplied": 1
+    "kNumberStartApplied": 1,
+    "birthNotificationSeq": 0,
+    "birthLetterSeq": 0
   },
   "verificationRequests": [
     {
@@ -5878,5 +5880,6 @@
   "correctionRequests": [],
   "transfers": [],
   "labTestDays": [],
-  "accountDeletionRequests": []
+  "accountDeletionRequests": [],
+  "birthNotifications": []
 }

@@ -115,8 +115,8 @@ export function StyleGuidePage({ onNavigateHome, onShowToast }: StyleGuidePagePr
         <h2 className="klba-section-heading">1. Logo &amp; Colour Tokens</h2>
         <Card className="flex flex-col sm:flex-row sm:items-center gap-5">
           <div className="flex items-center gap-4 shrink-0">
-            <KlbaLogo size={64} />
-            <KlbaLogo size={40} />
+            <KlbaLogo size={96} />
+            <KlbaLogo size={56} />
           </div>
           <div className="space-y-1">
             <p className="font-bold text-[var(--text-primary)]">Official KLBA Emblem</p>

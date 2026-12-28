@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Search } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Plus, RotateCcw, Search, X } from 'lucide-react';
 import {
   Breadcrumbs,
   Button,
@@ -92,6 +92,10 @@ export function AnimalsListPage({
     () => animals.filter((a) => breedMap.get(a.breedId)?.purpose === 'beef').length,
     [animals, breedMap]
   );
+  const verifiedCount = useMemo(
+    () => animals.filter((a) => a.status === 'verified').length,
+    [animals]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -120,9 +124,9 @@ export function AnimalsListPage({
     });
   }, [animals, search, purposeFilter, classFilter, statusFilter, breedMap, farmMap]);
 
-  const statusChips: { id: 'all' | AnimalStatus | 'flagged'; label: string }[] = [
+  const statusTabs: { id: 'all' | AnimalStatus | 'flagged'; label: string }[] = [
     { id: 'all', label: `All (${animals.length})` },
-    { id: 'verified', label: `Verified (${animals.filter((a) => a.status === 'verified').length})` },
+    { id: 'verified', label: `Verified (${verifiedCount})` },
     {
       id: 'pending_verification',
       label: `Pending (${animals.filter((a) => a.status === 'pending_verification').length})`,
@@ -132,7 +136,7 @@ export function AnimalsListPage({
   ];
   const flaggedCount = animals.filter((a) => a.flaggedForStaff).length;
   if (flaggedCount > 0 && currentUser.role !== 'farmer') {
-    statusChips.push({ id: 'flagged', label: `Rule check (${flaggedCount})` });
+    statusTabs.push({ id: 'flagged', label: `Rule check (${flaggedCount})` });
   }
 
   const classOptions: Array<'all' | AnimalClass> = [
@@ -143,6 +147,12 @@ export function AnimalsListPage({
     'Pool',
   ];
 
+  const isFiltered =
+    search.trim() !== '' ||
+    purposeFilter !== 'all' ||
+    classFilter !== 'all' ||
+    statusFilter !== 'all';
+
   const clearFilters = () => {
     setSearch('');
     setPurposeFilter('all');
@@ -151,7 +161,7 @@ export function AnimalsListPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Breadcrumbs
@@ -163,7 +173,7 @@ export function AnimalsListPage({
           <h1 className="klba-page-title">{currentUser.role === 'farmer' ? 'My Herd' : 'Animals'}</h1>
           <p className="text-[14px] text-[var(--text-muted)] mt-1">
             {currentUser.role === 'farmer'
-              ? 'Search and filter your herd by dairy or beef purpose, class, and verification status.'
+              ? 'Search and filter your herd by purpose, stud book class, and verification status.'
               : 'Registered livestock, draft applications, K numbers, and class upgrades.'}
           </p>
         </div>
@@ -175,96 +185,136 @@ export function AnimalsListPage({
         )}
       </div>
 
+      {/* Compact Herd Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          { label: 'Total animals', value: animals.length },
+          { label: 'Dairy & dual-purpose', value: dairyCount },
+          { label: 'Beef breeds', value: beefCount },
+          { label: 'Verified in stud book', value: verifiedCount },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-xs)]"
+          >
+            <p className="text-[12px] font-medium text-[var(--text-muted)]">{stat.label}</p>
+            <p className="text-[22px] font-bold tracking-[-0.02em] tabular-nums mt-0.5 text-[var(--text-primary)]">
+              {stat.value.toLocaleString('en-KE')}
+            </p>
+          </div>
+        ))}
+      </div>
+
       {currentUser.role === 'farmer' && !loading && !hasVerifiedFarm && (
-        <Card className="border-[#B26A00] bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)] text-[14px] font-bold">
+        <Card className="border-[var(--status-pending-border)] bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)] text-[14px] font-semibold">
           Animals can be registered once at least one of your farms is verified by a recording officer.
         </Card>
       )}
 
       <Card className="space-y-4">
         <div className="space-y-3">
-          <div className="relative max-w-lg">
-            <Search
-              className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Search animals"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by K number, APP ref, name, ear tag, or breed"
-              className="w-full min-h-[44px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-9 pr-3 py-2 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-            />
+          {/* Search + Clear row */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full max-w-md">
+              <Search
+                className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Search animals"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search K number, APP ref, name, ear tag, or breed"
+                className="w-full min-h-[40px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-10 pr-9 py-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all hover:border-[var(--line-strong)] focus:outline-none focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--focus-ring)]/20"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-[13px] text-[var(--text-muted)] tabular-nums">
+                Showing <strong className="text-[var(--text-primary)]">{filtered.length}</strong> of {animals.length}
+              </span>
+              {isFiltered && (
+                <Button variant="ghost" onClick={clearFilters} className="min-h-[34px] px-2.5 text-[13px] text-[var(--text-link)]">
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Clear
+                </Button>
+              )}
+            </div>
           </div>
 
-          {/* Purpose + Class + Status filter chips */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-bold uppercase text-[var(--text-muted)] mr-1">
-              Type:
-            </span>
-            {[
-              { id: 'all' as const, label: 'All types' },
-              { id: 'dairy' as const, label: `Dairy (${dairyCount})` },
-              { id: 'beef' as const, label: `Beef (${beefCount})` },
-            ].map((chip) => {
-              const active = purposeFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setPurposeFilter(chip.id)}
-                  className={`min-h-[34px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
-                    active
-                      ? 'bg-[#B0E888] border-[#3E7D1F] text-[#7B1113]'
-                      : 'bg-[var(--bg-surface)] border-[var(--line)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
+          {/* Segmented Filters */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex flex-wrap items-center gap-0.5 p-1 rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--line)]">
+              {[
+                { id: 'all' as const, label: 'All types' },
+                { id: 'dairy' as const, label: 'Dairy' },
+                { id: 'beef' as const, label: 'Beef' },
+              ].map((item) => {
+                const active = purposeFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setPurposeFilter(item.id)}
+                    className={`min-h-[30px] px-3 rounded-md text-[12.5px] font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
 
-            <span className="text-[12px] font-bold uppercase text-[var(--text-muted)] ml-2 mr-1">
-              Class:
-            </span>
-            {classOptions.map((cls) => {
-              const active = classFilter === cls;
-              return (
-                <button
-                  key={cls}
-                  type="button"
-                  onClick={() => setClassFilter(cls)}
-                  className={`min-h-[34px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
-                    active
-                      ? 'bg-[#B0E888] border-[#3E7D1F] text-[#7B1113]'
-                      : 'bg-[var(--bg-surface)] border-[var(--line)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
-                  }`}
-                >
-                  {cls === 'all' ? 'All classes' : cls}
-                </button>
-              );
-            })}
+            <div className="inline-flex flex-wrap items-center gap-0.5 p-1 rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--line)]">
+              {classOptions.map((cls) => {
+                const active = classFilter === cls;
+                return (
+                  <button
+                    key={cls}
+                    type="button"
+                    onClick={() => setClassFilter(cls)}
+                    className={`min-h-[30px] px-3 rounded-md text-[12.5px] font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {cls === 'all' ? 'All classes' : cls}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-bold uppercase text-[var(--text-muted)] mr-1">
-              Status:
-            </span>
-            {statusChips.map((chip) => {
-              const active = statusFilter === chip.id;
+          {/* Status Segmented Bar */}
+          <div className="flex flex-wrap items-center gap-1 border-b border-[var(--line)] -mb-1">
+            {statusTabs.map((item) => {
+              const active = statusFilter === item.id;
               return (
                 <button
-                  key={chip.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => setStatusFilter(chip.id)}
-                  className={`min-h-[34px] px-3 rounded-lg border text-[13px] font-bold transition-colors ${
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`px-3 py-2 text-[13px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[#B0E888] border-[#3E7D1F] text-[#7B1113]'
-                      : 'bg-[var(--bg-surface)] border-[var(--line)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
+                      ? 'border-[#3E7D1F] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {chip.label}
+                  {item.label}
                 </button>
               );
             })}
@@ -284,18 +334,18 @@ export function AnimalsListPage({
             onAction={canAdd && animals.length === 0 ? onRegisterAnimal : clearFilters}
           />
         ) : (
-          <div className="overflow-x-auto max-h-[65vh] rounded-lg border border-[var(--line)]">
+          <div className="overflow-x-auto max-h-[65vh] rounded-xl border border-[var(--line)]">
             <table className="w-full border-collapse klba-table-text text-left">
               <thead className="sticky top-0 z-10 bg-[var(--bg-table-head)] border-b border-[var(--line)]">
                 <tr>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Identifier</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Name &amp; Ear Tag</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Breed</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Sex</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Farm</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Class</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Status</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">Action</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Identifier</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Name &amp; Ear Tag</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Breed</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Sex</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Farm</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Class</th>
+                  <th className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap">Status</th>
+                  <th className="px-3 py-2.5 w-10" aria-hidden="true" />
                 </tr>
               </thead>
               <tbody>
@@ -307,7 +357,7 @@ export function AnimalsListPage({
                     <tr
                       key={a.id}
                       onClick={() => onOpenAnimal(a.id)}
-                      className={`border-b border-[var(--line)] last:border-b-0 cursor-pointer hover:bg-[#B0E888]/20 transition-colors ${
+                      className={`border-b border-[var(--line)] last:border-b-0 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors group ${
                         idx % 2 === 1 ? 'bg-[var(--bg-zebra)]' : ''
                       }`}
                     >
@@ -315,7 +365,7 @@ export function AnimalsListPage({
                         {a.kNumber ? (
                           <KNumberTag value={a.kNumber} />
                         ) : a.tempRef ? (
-                          <span className="font-mono text-[13px] font-bold text-[var(--text-primary)]">
+                          <span className="font-mono text-[12.5px] font-semibold text-[var(--text-primary)]">
                             {a.tempRef}
                           </span>
                         ) : (
@@ -323,15 +373,15 @@ export function AnimalsListPage({
                         )}
                       </td>
                       <td className="px-4 py-2.5">
-                        <div className="font-bold text-[var(--text-primary)]">{a.name}</div>
-                        <div className="text-[12px] text-[var(--text-muted)] font-mono">{a.earTag}</div>
+                        <div className="font-semibold text-[var(--text-primary)]">{a.name}</div>
+                        <div className="text-[12px] text-[var(--text-muted)] font-mono tabular-nums">{a.earTag}</div>
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap">{breedName}</td>
                       <td className="px-4 py-2.5 capitalize whitespace-nowrap">{a.sex}</td>
                       <td className="px-4 py-2.5 whitespace-nowrap">{farmName}</td>
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold">{a.animalClass}</span>
+                          <span className="font-semibold">{a.animalClass}</span>
                           {a.flaggedForStaff && (
                             <span
                               title={a.flagReason || 'Flagged for staff rule review'}
@@ -345,17 +395,8 @@ export function AnimalsListPage({
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         <StatusChip status={statusInfo.kind} label={statusInfo.label} />
                       </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">
-                        <Button
-                          variant="secondary"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenAnimal(a.id);
-                          }}
-                          className="text-[13px] px-3 min-h-[36px]"
-                        >
-                          Open
-                        </Button>
+                      <td className="px-3 py-2.5 text-right text-[var(--text-muted)]">
+                        <ChevronRight className="w-4 h-4 inline opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" aria-hidden="true" />
                       </td>
                     </tr>
                   );

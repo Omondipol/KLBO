@@ -19,6 +19,7 @@ import {
   generateRegistrationCertPdfBuffer,
   generateTransferLetterPdfBuffer,
 } from './certificatesPdf';
+import { getAllCertificateThemes, getBreedSocietyTheme } from '../src/domain/breedSocieties';
 
 test('Test 1: Farmer cannot access registration certificate until paid; staff always can', () => {
   const db = createSeedDatabase();
@@ -309,4 +310,45 @@ test('Lactation certificate uses LAC-YYYY-00001 series and generates valid PDF +
     certificateStatus: 'active (v1)',
   });
   assert.ok(sheetBuf.subarray(0, 5).toString('ascii') === '%PDF-');
+});
+
+test('Kenyan breeding society themes resolve aliases and render bespoke landscape PDFs', async () => {
+  assert.equal(getBreedSocietyTheme('Holstein Friesian').breedCode, 'HF');
+  assert.equal(getBreedSocietyTheme('Boran').breedCode, 'BN');
+  assert.equal(getBreedSocietyTheme('Sahiwal').breedCode, 'SW');
+  assert.equal(getBreedSocietyTheme('Aberdeen-Angus').breedCode, 'AA');
+  assert.equal(getBreedSocietyTheme('Limousin').breedCode, 'LM');
+  assert.equal(getBreedSocietyTheme('Dairy Goats').breedCode, 'GT');
+  assert.equal(getBreedSocietyTheme('Dorper Sheep').breedCode, 'SH');
+  assert.equal(getBreedSocietyTheme('Friesian', 'lactation').breedCode, 'DRSK');
+  assert.ok(getAllCertificateThemes().length >= 27);
+
+  for (const breed of ['Holstein Friesian', 'Boran', 'Sahiwal', 'Simmental', 'Goats']) {
+    const buf = await generateRegistrationCertPdfBuffer({
+      certNumber: `REG-2026-${breed.slice(0, 2).toUpperCase()}01`,
+      version: 1,
+      status: 'active',
+      herdNumber: 'HRD-NK-0148',
+      kNumber: 'K-2026-00999',
+      regName: `${breed} Pride`,
+      earTag: 'KE-0099',
+      sex: 'female',
+      breed,
+      regNumber: 'PED/2026/0099',
+      grade: 'Pedigree',
+      birthDate: '2024-02-14',
+      sireName: 'Champion Sire',
+      sireKNumber: 'K-2021-00011',
+      damName: 'Royal Dam',
+      damKNumber: 'K-2022-00022',
+      breederName: 'Highland Ranch',
+      breederAddress: 'Nakuru, Kenya',
+      currentOwnerName: 'Highland Ranch',
+      currentOwnerAddress: 'Nakuru, Kenya',
+      issuedAt: '2026-12-28T08:00:00.000Z',
+      qrPayload: 'https://klba.or.ke/#/verify-cert/REG-2026-00001?v=1',
+    });
+    assert.ok(buf.subarray(0, 5).toString('ascii') === '%PDF-');
+    assert.ok(buf.length > 2500);
+  }
 });

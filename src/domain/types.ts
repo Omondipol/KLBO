@@ -258,6 +258,8 @@ export interface NumberCounters {
   regCertSeq: number;
   lactCertSeq: number;
   registrationBatchSeq?: number;
+  birthNotificationSeq?: number;
+  birthLetterSeq?: number;
 }
 
 export interface VerificationPhoto {
@@ -839,3 +841,82 @@ export interface WorkerMetricSummary {
   errorsFlagged: number;
   totalActionsLogged: number;
 }
+
+export type BirthNotificationStatus = 'pending_review' | 'approved' | 'rejected';
+
+export interface BirthNotification {
+  id: string;
+  referenceNumber: string;
+  letterNumber?: string;
+  farmId: string;
+  farmName: string;
+  herdNumber: string;
+  farmerId: string;
+  farmerName: string;
+  farmerEmail: string;
+  farmerAddress: string;
+  breedId: string;
+  breedName: 'Boran';
+  calfName: string;
+  earTag: string;
+  sex: Sex;
+  birthDate: string;
+  birthWeightKg?: number;
+  coatColour?: string;
+  markings?: string;
+  damType: 'registered' | 'external' | 'unknown';
+  damId?: string | null;
+  damName: string;
+  damKNumberOrReg?: string;
+  sireType: 'registered' | 'external' | 'unknown';
+  sireId?: string | null;
+  sireName: string;
+  sireKNumberOrReg?: string;
+  notes?: string;
+  status: BirthNotificationStatus;
+  within30Days: boolean | null;
+  daysFromBirthAtSubmission: number | null;
+  deadlineDate: string | null;
+  submittedBy: string;
+  submittedByName: string;
+  submittedAt: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  rejectionReason?: string;
+  letterFileName?: string;
+  letterIssuedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BirthNotificationLetterPayload {
+  letterNumber: string;
+  referenceNumber: string;
+  issuedAt: string;
+  issuedDateFormatted: string;
+  recipientName: string;
+  recipientEmail: string;
+  recipientAddressLines: string[];
+  farmName: string;
+  herdNumber: string;
+  subject: string;
+  calfName: string;
+  earTag: string;
+  breedName: 'Boran';
+  sex: Sex;
+  birthDate: string;
+  birthWeightKg?: number;
+  coatColour?: string;
+  markings?: string;
+  damDisplay: string;
+  sireDisplay: string;
+  submittedAt: string;
+  daysFromBirthAtSubmission: number | null;
+  within30Days: boolean | null;
+  approvedByName: string;
+  approvedAt: string;
+  reviewNotes?: string;
+}
+

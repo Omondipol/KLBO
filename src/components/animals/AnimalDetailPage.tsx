@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   FileWarning,
   Lock,
@@ -30,6 +31,11 @@ import {
   type ToastItem,
 } from '../ds/Primitives';
 import { ParentPicker } from './ParentPicker';
+import {
+  CertificateTemplateCard,
+  certificateToTemplateData,
+} from '../certificates/CertificateTemplateCard';
+import { getBreedSocietyTheme } from '../../domain/breedSocieties';
 import {
   CartesianGrid,
   Legend,
@@ -166,6 +172,7 @@ export function AnimalDetailPage({
 
   // Certificates & Details Sheet state
   const [certBusy, setCertBusy] = useState<string | null>(null);
+  const [previewCert, setPreviewCert] = useState<Certificate | null>(null);
   const [printingSheet, setPrintingSheet] = useState(false);
   const [issuingLact, setIssuingLact] = useState(false);
   const [editCertOpen, setEditCertOpen] = useState(false);
@@ -308,9 +315,15 @@ export function AnimalDetailPage({
         notes: notes.trim(),
       });
       const res = await foundationApi.submitAnimal(animalId);
+      const numbers = [
+        res.animal.kNumber ? `K No. ${res.animal.kNumber}` : null,
+        res.animal.regNumber ? `Reg No. ${res.animal.regNumber}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
       onShowToast(
         'success',
-        `Registration submitted (${res.animal.tempRef}) — Class ${res.animal.animalClass}.`
+        `Registration submitted (${res.animal.tempRef}) — Class ${res.animal.animalClass}${numbers ? ` · ${numbers}` : ''}.`
       );
       await load();
     } catch (err) {
@@ -686,15 +699,14 @@ export function AnimalDetailPage({
               </SelectField>
               <TextField
                 id="draft-dob"
-                label="Date of birth"
+                label="Date of birth (optional)"
                 type="date"
-                required
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
               />
               <TextField
                 id="draft-weight"
-                label="Birth weight (kg)"
+                label="Birth weight (kg, optional)"
                 type="number"
                 step="0.1"
                 min="0.1"
@@ -707,7 +719,7 @@ export function AnimalDetailPage({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <ParentPicker
                 id="draft-dam"
-                label="Dam (mother)"
+                label="Dam (mother, optional)"
                 sex="female"
                 value={dam}
                 excludeId={animal.id}
@@ -715,7 +727,7 @@ export function AnimalDetailPage({
               />
               <ParentPicker
                 id="draft-sire"
-                label="Sire (father)"
+                label="Sire (father, optional)"
                 sex="male"
                 value={sire}
                 excludeId={animal.id}
@@ -733,7 +745,12 @@ export function AnimalDetailPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <TextField
                 id="draft-colour"
-                label="Colour and markings"
+                label="Colour and markings (optional)"
+                helper={
+                  draftSelectedBreed?.name.trim().toLowerCase() === 'boran'
+                    ? 'Boran coat colour changes as cattle mature and can be recorded later.'
+                    : undefined
+                }
                 value={colourMarkings}
                 onChange={(e) => setColourMarkings(e.target.value)}
               />
@@ -785,7 +802,7 @@ export function AnimalDetailPage({
               <dt className="text-[var(--text-muted)]">Sex</dt>
               <dd className="capitalize font-bold">{animal.sex}</dd>
               <dt className="text-[var(--text-muted)]">Date of birth</dt>
-              <dd className="tabular-nums">{animal.birthDate}</dd>
+              <dd className="tabular-nums">{animal.birthDate || 'Not recorded'}</dd>
               <dt className="text-[var(--text-muted)]">Birth weight</dt>
               <dd className="tabular-nums">
                 {animal.birthWeightKg != null ? `${animal.birthWeightKg} kg` : '—'}
@@ -940,6 +957,13 @@ export function AnimalDetailPage({
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="primary"
+                onClick={() => setPreviewCert(activeCertificate)}
+              >
+                <Eye className="w-4 h-4" aria-hidden="true" />
+                View certificate
+              </Button>
+              <Button
+                variant="secondary"
                 disabled={certBusy === `${activeCertificate.id}:download`}
                 onClick={() => handleCertPdf(activeCertificate, 'download')}
               >
@@ -999,14 +1023,31 @@ export function AnimalDetailPage({
                             {lc.verifiedRecordsCount ?? 0} verified records
                           </span>
                         </div>
-                        <Button
-                          variant="secondary"
-                          disabled={certBusy === `${lc.id}:download`}
-                          onClick={() => handleCertPdf(lc, 'download')}
-                        >
-                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                          Download LAC PDF
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="primary"
+                            onClick={() => setPreviewCert(lc)}
+                          >
+                            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                            View certificate
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            disabled={certBusy === `${lc.id}:print`}
+                            onClick={() => handleCertPdf(lc, 'print')}
+                          >
+                            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                            Print
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            disabled={certBusy === `${lc.id}:download`}
+                            onClick={() => handleCertPdf(lc, 'download')}
+                          >
+                            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                            Download LAC PDF
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1320,7 +1361,7 @@ export function AnimalDetailPage({
                       <td className="px-3 py-2 whitespace-nowrap">{o.earTag}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{o.breedName}</td>
                       <td className="px-3 py-2 capitalize">{o.sex}</td>
-                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">{o.birthDate}</td>
+                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">{o.birthDate || '—'}</td>
                       <td className="px-3 py-2 font-bold">{o.animalClass}</td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <StatusChip status={chip.kind} label={chip.label} />
@@ -1678,6 +1719,57 @@ export function AnimalDetailPage({
               </div>
             </form>
           </Card>
+        </div>
+      )}
+      {/* Interactive Society Certificate Preview Modal */}
+      {previewCert && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-black/75 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Certificate Preview"
+        >
+          <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-[#121914] px-4 py-3 text-white sm:px-6">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold">
+                {previewCert.certNumber} · {previewCert.snapshotAnimalName}
+              </p>
+              <p className="truncate text-xs text-white/70">
+                {getBreedSocietyTheme(previewCert.snapshotBreedName, previewCert.type).societyName} · A4 Landscape
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={certBusy === `${previewCert.id}:print`}
+                onClick={() => void handleCertPdf(previewCert, 'print')}
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                {certBusy === `${previewCert.id}:print` ? 'Preparing...' : 'Print PDF'}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={certBusy === `${previewCert.id}:download`}
+                onClick={() => void handleCertPdf(previewCert, 'download')}
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                {certBusy === `${previewCert.id}:download` ? 'Downloading...' : 'Download PDF'}
+              </Button>
+              <button
+                type="button"
+                onClick={() => setPreviewCert(null)}
+                aria-label="Close certificate preview"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 text-white hover:bg-white/15"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-auto p-4 sm:p-8">
+            <CertificateTemplateCard data={certificateToTemplateData(previewCert)} />
+          </div>
         </div>
       )}
     </div>

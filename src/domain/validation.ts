@@ -1,5 +1,35 @@
 import type { Animal, Breed, Lactation, MilkEntry } from './types';
 
+export const MAX_MILK_YIELD_LITRES = 100;
+export const MAX_MILK_YIELD_RAW_UNITS = MAX_MILK_YIELD_LITRES * 100; // 10000 => 100.00 L
+export const HIGH_MILK_WARNING_LITRES = 40;
+
+export function formatMilkYield(value: number | string | null | undefined): string {
+  if (value === '' || value === null || value === undefined) return '';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  return num.toFixed(2);
+}
+
+/**
+ * Fixed 2-decimal-place milk yield input formatter (ATM/scale style).
+ * Strips non-digits and shifts digits so the last two digits represent decimals,
+ * clamped at 10000 raw units (100.00 L).
+ */
+export function applyFixedTwoDecimalMilkInput(raw: string, prev = ''): string {
+  if (!raw || raw.trim() === '') return '';
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  const units = Number(digits);
+  if (!Number.isFinite(units)) return '';
+  // Allow backspacing cleanly from "0.00" to empty
+  if (units === 0 && prev === '0.00' && raw.length < prev.length) {
+    return '';
+  }
+  const clamped = Math.min(Math.max(0, units), MAX_MILK_YIELD_RAW_UNITS);
+  return (clamped / 100).toFixed(2);
+}
+
 export interface MilkValidationResult {
   valid: boolean;
   errors: string[];
@@ -72,15 +102,23 @@ export function validateMilkEntry(input: {
   const morning = Number(morningYield);
   const evening = Number(eveningYield);
 
-  if (!Number.isFinite(morning) || morning < 0 || morning > 60) {
-    errors.push('Morning yield must be a number between 0 and 60 litres.');
-  } else if (morning > 40) {
-    warnings.push(`High morning yield (${morning} L exceeds 40 L/milking). Please double-check.`);
+  if (!Number.isFinite(morning) || morning < 0 || morning > MAX_MILK_YIELD_LITRES) {
+    errors.push(
+      `Morning yield must be a number between 0.00 and ${MAX_MILK_YIELD_LITRES.toFixed(2)} litres.`
+    );
+  } else if (morning > HIGH_MILK_WARNING_LITRES) {
+    warnings.push(
+      `High morning yield (${morning.toFixed(2)} L exceeds ${HIGH_MILK_WARNING_LITRES} L/milking). Please double-check.`
+    );
   }
-  if (!Number.isFinite(evening) || evening < 0 || evening > 60) {
-    errors.push('Evening yield must be a number between 0 and 60 litres.');
-  } else if (evening > 40) {
-    warnings.push(`High evening yield (${evening} L exceeds 40 L/milking). Please double-check.`);
+  if (!Number.isFinite(evening) || evening < 0 || evening > MAX_MILK_YIELD_LITRES) {
+    errors.push(
+      `Evening yield must be a number between 0.00 and ${MAX_MILK_YIELD_LITRES.toFixed(2)} litres.`
+    );
+  } else if (evening > HIGH_MILK_WARNING_LITRES) {
+    warnings.push(
+      `High evening yield (${evening.toFixed(2)} L exceeds ${HIGH_MILK_WARNING_LITRES} L/milking). Please double-check.`
+    );
   }
 
   const totalYield =

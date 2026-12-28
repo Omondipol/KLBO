@@ -15,6 +15,7 @@ import { ensureAccountsConfig } from './accounts';
 import { ensureCertificatesConfig } from './certificates';
 import { ensureMilkConfig } from './milkRecording';
 import { ensureAccountDeletionConfig } from './accountDeletion';
+import { ensureBirthNotificationsConfig } from './birthNotifications';
 import type { AuditLogEntry, User } from '../src/domain/types';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -84,6 +85,7 @@ function hydrateDatabase(loaded: KlbaDatabase): KlbaDatabase {
   ensureCertificatesConfig(loaded);
   ensureMilkConfig(loaded);
   ensureAccountDeletionConfig(loaded);
+  ensureBirthNotificationsConfig(loaded);
   // Ensure full breed catalog exists (22 cattle breeds + goats, sheep, pigs, chickens)
   const catalogBreeds = buildDefaultBreedsCatalog();
   const existingBreedIds = new Set(loaded.breeds.map((b) => b.id));

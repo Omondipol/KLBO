@@ -36,7 +36,12 @@ import {
   type MilkOverviewAnimal,
   type MilkOverviewResponse,
 } from '../../lib/foundationApi';
-import { calculateLabComponentKgs } from '../../domain/validation';
+import {
+  MAX_MILK_YIELD_LITRES,
+  applyFixedTwoDecimalMilkInput,
+  calculateLabComponentKgs,
+  formatMilkYield,
+} from '../../domain/validation';
 import type { LabTestDay, LactationStartCode, MilkEntry, User } from '../../domain/types';
 
 interface MilkRecordingPageProps {
@@ -166,8 +171,19 @@ export function MilkRecordingPage({
 
   const morningNum = Number(morningYield);
   const eveningNum = Number(eveningYield);
-  const highMorningWarn = morningYield !== '' && Number.isFinite(morningNum) && morningNum > 40 && morningNum <= 60;
-  const highEveningWarn = eveningYield !== '' && Number.isFinite(eveningNum) && eveningNum > 40 && eveningNum <= 60;
+  const highMorningWarn =
+    morningYield !== '' &&
+    Number.isFinite(morningNum) &&
+    morningNum > 40 &&
+    morningNum <= MAX_MILK_YIELD_LITRES;
+  const highEveningWarn =
+    eveningYield !== '' &&
+    Number.isFinite(eveningNum) &&
+    eveningNum > 40 &&
+    eveningNum <= MAX_MILK_YIELD_LITRES;
+  const previewTotalYield =
+    (morningYield !== '' && Number.isFinite(morningNum) ? morningNum : 0) +
+    (eveningYield !== '' && Number.isFinite(eveningNum) ? eveningNum : 0);
 
   const selectedEntryAnimal = entryAnimalId ? animalById.get(entryAnimalId) : undefined;
 
@@ -239,7 +255,7 @@ export function MilkRecordingPage({
       const alertSuffix = res.abnormalAlert ? ' Technical staff notified of abnormal yield.' : '';
       onShowToast(
         res.abnormalAlert || (res.warnings?.length ?? 0) > 0 ? 'info' : 'success',
-        `Milk record saved (${res.entry.totalYield} L).${warnSuffix}${alertSuffix}`
+        `Milk record saved (${res.entry.totalYield.toFixed(2)} L).${warnSuffix}${alertSuffix}`
       );
       await load();
     } catch (err) {
@@ -261,8 +277,8 @@ export function MilkRecordingPage({
 
   const openEditModal = (entry: MilkEntry) => {
     setEditTarget(entry);
-    setEditMorning(String(entry.morningYield));
-    setEditEvening(String(entry.eveningYield));
+    setEditMorning(formatMilkYield(entry.morningYield));
+    setEditEvening(formatMilkYield(entry.eveningYield));
     setEditDate(entry.date);
     setEditNotes(entry.notes);
     setEditReason('');
@@ -403,36 +419,35 @@ export function MilkRecordingPage({
             screens.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant={tab === 'entries' ? 'primary' : 'secondary'}
-            onClick={() => setTab('entries')}
-          >
-            Milk Entries
-          </Button>
-          <Button
-            variant={tab === 'charts' ? 'primary' : 'secondary'}
-            onClick={() => setTab('charts')}
-          >
-            Yield Chart &amp; Certs
-          </Button>
-          {isStaffOrCeo && (
-            <Button
-              variant={tab === 'lactations' ? 'primary' : 'secondary'}
-              onClick={() => setTab('lactations')}
-            >
-              Lactations
-            </Button>
-          )}
-          {(isLab || isStaffOrCeo) && (
-            <Button
-              variant={tab === 'lab' ? 'primary' : 'secondary'}
-              onClick={() => setTab('lab')}
-            >
-              <FlaskConical className="w-4 h-4" />
-              Lab Test Days
-            </Button>
-          )}
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--line)]">
+          {(
+            [
+              { id: 'entries' as const, label: 'Milk Entries' },
+              { id: 'charts' as const, label: 'Yield Chart & Certs' },
+              ...(isStaffOrCeo ? [{ id: 'lactations' as const, label: 'Lactations' }] : []),
+              ...(isLab || isStaffOrCeo
+                ? [{ id: 'lab' as const, label: 'Lab Test Days', icon: FlaskConical }]
+                : []),
+            ] as Array<{ id: MilkTab; label: string; icon?: typeof FlaskConical }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-[13.5px] font-semibold transition-all whitespace-nowrap ${
+                  active
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -483,34 +498,42 @@ export function MilkRecordingPage({
                   <div className="grid grid-cols-2 gap-3">
                     <TextField
                       id="milk-am"
-                      label="Morning (L)"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="60"
+                      label="Morning AM (L)"
+                      type="text"
+                      inputMode="numeric"
                       required
                       value={morningYield}
-                      onChange={(e) => setMorningYield(e.target.value)}
-                      placeholder="0–60"
+                      onChange={(e) =>
+                        setMorningYield(applyFixedTwoDecimalMilkInput(e.target.value, morningYield))
+                      }
+                      placeholder="0.00"
+                      className="tabular-nums font-mono"
                     />
                     <TextField
                       id="milk-pm"
-                      label="Evening (L)"
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="60"
+                      label="Evening PM (L)"
+                      type="text"
+                      inputMode="numeric"
                       required
                       value={eveningYield}
-                      onChange={(e) => setEveningYield(e.target.value)}
-                      placeholder="0–60"
+                      onChange={(e) =>
+                        setEveningYield(applyFixedTwoDecimalMilkInput(e.target.value, eveningYield))
+                      }
+                      placeholder="0.00"
+                      className="tabular-nums font-mono"
                     />
+                  </div>
+                  <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)]">
+                    <span>Digits auto-format to 2 decimals (max 10000 = 100.00 L)</span>
+                    <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                      Total: {previewTotalYield.toFixed(2)} L
+                    </span>
                   </div>
                   {(highMorningWarn || highEveningWarn) && (
                     <div className="rounded-lg border border-[#B26A00] bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)] px-3 py-2 text-[12px] flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>
-                        Yield above 40 litres per milking is unusually high. Please double-check
+                        Yield above 40.00 litres per milking is unusually high. Please double-check
                         before saving.
                       </span>
                     </div>
@@ -612,8 +635,8 @@ export function MilkRecordingPage({
                             </div>
                           </td>
                           <td className="px-3 py-2.5 tabular-nums whitespace-nowrap">
-                            {m.morningYield} + {m.eveningYield} ={' '}
-                            <strong>{m.totalYield} L</strong>
+                            {m.morningYield.toFixed(2)} + {m.eveningYield.toFixed(2)} ={' '}
+                            <strong>{m.totalYield.toFixed(2)} L</strong>
                             {m.warning && (
                               <div className="text-[11px] text-[#8A4F00]">{m.warning}</div>
                             )}
@@ -993,29 +1016,41 @@ export function MilkRecordingPage({
                           <TextField
                             id={`lr-am-${idx}`}
                             label="AM Yield (L)"
-                            type="number"
-                            step="0.1"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="0.00"
                             value={row.amYield}
-                            onChange={(e) => updateRow({ amYield: e.target.value })}
+                            onChange={(e) =>
+                              updateRow({
+                                amYield: applyFixedTwoDecimalMilkInput(e.target.value, row.amYield),
+                              })
+                            }
+                            className="tabular-nums font-mono"
                             required
                           />
                           <TextField
                             id={`lr-pm-${idx}`}
                             label="PM Yield (L)"
-                            type="number"
-                            step="0.1"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="0.00"
                             value={row.pmYield}
-                            onChange={(e) => updateRow({ pmYield: e.target.value })}
+                            onChange={(e) =>
+                              updateRow({
+                                pmYield: applyFixedTwoDecimalMilkInput(e.target.value, row.pmYield),
+                              })
+                            }
+                            className="tabular-nums font-mono"
                             required
                           />
                           <TextField
                             id={`lr-day-${idx}`}
                             label="Days Yield (auto)"
                             type="number"
-                            step="0.1"
+                            step="0.01"
                             value={row.daysYield}
                             onChange={(e) => updateRow({ daysYield: e.target.value })}
-                            placeholder={String(daysY)}
+                            placeholder={daysY.toFixed(2)}
                           />
                           <TextField
                             id={`lr-fat-${idx}`}
@@ -1170,27 +1205,34 @@ export function MilkRecordingPage({
               <div className="grid grid-cols-2 gap-3">
                 <TextField
                   id="em-am"
-                  label="Morning (L)"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="60"
+                  label="Morning AM (L)"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0.00"
                   value={editMorning}
-                  onChange={(e) => setEditMorning(e.target.value)}
+                  onChange={(e) =>
+                    setEditMorning(applyFixedTwoDecimalMilkInput(e.target.value, editMorning))
+                  }
+                  className="tabular-nums font-mono"
                   required
                 />
                 <TextField
                   id="em-pm"
-                  label="Evening (L)"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="60"
+                  label="Evening PM (L)"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0.00"
                   value={editEvening}
-                  onChange={(e) => setEditEvening(e.target.value)}
+                  onChange={(e) =>
+                    setEditEvening(applyFixedTwoDecimalMilkInput(e.target.value, editEvening))
+                  }
+                  className="tabular-nums font-mono"
                   required
                 />
               </div>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Digits auto-format to 2 decimals (max 10000 = 100.00 L).
+              </p>
               <TextAreaField
                 id="em-reason"
                 label="Reason for edit (required)"

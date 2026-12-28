@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronRight,
   CreditCard,
   Download,
   ExternalLink,
   FileUp,
   Lock,
+  MapPin,
   MessageSquareWarning,
   Plus,
   Printer,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -86,6 +89,8 @@ export function FarmsListPage({
   const [farms, setFarms] = useState<Farm[]>([]);
   const [registrationFeeKes, setRegistrationFeeKes] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | FarmStatus>('all');
 
   useEffect(() => {
     foundationApi
@@ -99,8 +104,37 @@ export function FarmsListPage({
 
   const canCreateFarm = currentUser.role === 'farmer';
 
+  const filteredFarms = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return farms.filter((f) => {
+      const st = f.status ?? (f.verified ? 'verified' : 'draft');
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
+      if (!q) return true;
+      return [f.name, f.herdNumber || '', f.county, f.subCounty, f.ward || '']
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [farms, query, statusFilter]);
+
+  const statusTabs: { id: 'all' | FarmStatus; label: string }[] = [
+    { id: 'all', label: `All (${farms.length})` },
+    {
+      id: 'verified',
+      label: `Verified (${farms.filter((f) => (f.status ?? (f.verified ? 'verified' : 'draft')) === 'verified').length})`,
+    },
+    {
+      id: 'paid',
+      label: `Awaiting verification (${farms.filter((f) => f.status === 'paid').length})`,
+    },
+    {
+      id: 'draft',
+      label: `Draft (${farms.filter((f) => (f.status ?? (f.verified ? 'verified' : 'draft')) === 'draft').length})`,
+    },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Breadcrumbs
@@ -125,6 +159,60 @@ export function FarmsListPage({
         )}
       </div>
 
+      {!loading && farms.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full max-w-md">
+              <Search
+                className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Search farms"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search farm name, herd number, or county..."
+                className="w-full min-h-[40px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-10 pr-9 py-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all hover:border-[var(--line-strong)] focus:outline-none focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--focus-ring)]/20"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <span className="text-[13px] text-[var(--text-muted)] tabular-nums">
+              {filteredFarms.length} of {farms.length} farms
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 border-b border-[var(--line)]">
+            {statusTabs.map((item) => {
+              const active = statusFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`px-3 py-2 text-[13px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap ${
+                    active
+                      ? 'border-[#3E7D1F] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <SkeletonTable rows={3} />
       ) : farms.length === 0 ? (
@@ -133,42 +221,66 @@ export function FarmsListPage({
           actionLabel={canCreateFarm ? 'Register your first farm' : 'Return to Dashboard'}
           onAction={canCreateFarm ? onRegisterFarm : onNavigateHome}
         />
+      ) : filteredFarms.length === 0 ? (
+        <EmptyState
+          message="No farms match your current search or filter."
+          actionLabel="Clear filters"
+          onAction={() => {
+            setQuery('');
+            setStatusFilter('all');
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {farms.map((farm) => {
+          {filteredFarms.map((farm) => {
             const chip = mapFarmStatus(farm.status ?? (farm.verified ? 'verified' : 'draft'));
             return (
-              <Card key={farm.id} className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
+              <button
+                key={farm.id}
+                type="button"
+                onClick={() => onOpenFarm(farm.id)}
+                className="text-left rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-xs)] hover:border-[var(--green-700)]/50 hover:shadow-[var(--shadow-sm)] transition-all duration-150 space-y-3 group"
+              >
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="klba-section-heading truncate">{farm.name}</h2>
-                    <p className="text-[13px] text-[var(--text-muted)]">
-                      {farm.county}, {farm.subCounty}
-                      {farm.ward ? `, ${farm.ward} Ward` : ''}
+                    <h2 className="klba-section-heading truncate group-hover:text-[var(--text-heading)] transition-colors">
+                      {farm.name}
+                    </h2>
+                    <p className="text-[13px] text-[var(--text-muted)] flex items-center gap-1 mt-0.5">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                      <span className="truncate">
+                        {farm.county}, {farm.subCounty}
+                        {farm.ward ? `, ${farm.ward} Ward` : ''}
+                      </span>
                     </p>
                   </div>
                   <StatusChip status={chip.kind} label={chip.label} />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                  {farm.herdNumber ? (
-                    <span className="inline-flex items-center rounded-full bg-[#B0E888] px-2.5 py-0.5 font-bold text-[#111111] tabular-nums">
-                      Herd No. {farm.herdNumber}
-                    </span>
-                  ) : (
-                    <span className="text-[var(--text-muted)]">Herd Number issued on verification</span>
-                  )}
-                  {farm.sizeAcres ? (
-                    <span className="text-[var(--text-muted)] tabular-nums">
-                      · {farm.sizeAcres} acres
-                    </span>
-                  ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--line)] text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {farm.herdNumber ? (
+                      <KNumberTag value={`Herd ${farm.herdNumber}`} />
+                    ) : (
+                      <span className="text-[var(--text-muted)]">Herd No. pending</span>
+                    )}
+                    {farm.sizeAcres ? (
+                      <span className="text-[var(--text-muted)] tabular-nums">
+                        · {farm.sizeAcres} acres
+                      </span>
+                    ) : null}
+                    {farm.productionType ? (
+                      <span className="text-[var(--text-muted)] capitalize">
+                        · {farm.productionType}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--text-link)] shrink-0">
+                    Open
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                  </span>
                 </div>
-
-                <Button variant="secondary" onClick={() => onOpenFarm(farm.id)}>
-                  Open record
-                </Button>
-              </Card>
+              </button>
             );
           })}
         </div>

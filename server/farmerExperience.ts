@@ -469,14 +469,14 @@ export async function generateLearnPagePdfBuffer(page: LearnPage): Promise<Buffe
     // Letterhead logo
     if (fs.existsSync(OFFICIAL_LOGO_PATH)) {
       try {
-        doc.image(OFFICIAL_LOGO_PATH, left, 32, { width: 58, height: 58 });
+        doc.image(OFFICIAL_LOGO_PATH, left, 24, { width: 72, height: 72 });
       } catch {
         // continue without image
       }
     }
 
-    const headerLeft = left + 66;
-    const headerW = contentW - 66;
+    const headerLeft = left + 80;
+    const headerW = contentW - 80;
     doc
       .fillColor('#7B1113')
       .font('Helvetica-Bold')

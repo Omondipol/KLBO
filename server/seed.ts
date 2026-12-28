@@ -26,7 +26,7 @@ import type {
   VerificationRequest,
 } from '../src/domain/types';
 
-import type { AccountDeletionRequest, EmailVerificationRecord, PasswordResetRecord, CorrectionRequest, OwnershipTransfer, LabTestDay } from '../src/domain/types';
+import type { AccountDeletionRequest, BirthNotification, EmailVerificationRecord, PasswordResetRecord, CorrectionRequest, OwnershipTransfer, LabTestDay } from '../src/domain/types';
 import { DEFAULT_HERD_BOOK_TEMPLATES, DEFAULT_HERD_BOOK_VOLUME } from '../src/domain/classRules';
 import { generateTotpSecret } from './authSecurity';
 import { buildDefaultBreedsCatalog, buildDefaultClassRules } from './breedsCatalog';
@@ -69,6 +69,7 @@ export interface KlbaDatabase {
   transfers: OwnershipTransfer[];
   labTestDays: LabTestDay[];
   accountDeletionRequests: AccountDeletionRequest[];
+  birthNotifications: BirthNotification[];
 }
 
 export function hashPassword(password: string): string {
@@ -557,6 +558,8 @@ export function createSeedDatabase(): KlbaDatabase {
     kNumberStartApplied: 1,
     herdNumberSeq: 413,
     appRefSeq: 122,
+    birthNotificationSeq: 0,
+    birthLetterSeq: 0,
     regNumberSeqByBreed: {
       HF: 4123,
       JR: 1205,
@@ -1274,5 +1277,6 @@ export function createSeedDatabase(): KlbaDatabase {
     transfers: [],
     labTestDays: [],
     accountDeletionRequests: [],
+    birthNotifications: [],
   };
 }

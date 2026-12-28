@@ -33,7 +33,7 @@ export function PrintLetterhead({
         <header className="pb-4 border-b-2 border-[#111111]">
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <div className="shrink-0">
-              <KlbaLogo size={72} />
+              <KlbaLogo size={104} className="p-[3px]" />
             </div>
             <div className="flex-1 text-center leading-snug">
               <p className="text-[18px] sm:text-[20px] font-bold tracking-tight text-[#111111]">
@@ -49,7 +49,7 @@ export function PrintLetterhead({
                 Email: info@klba.or.ke, www.klba.or.ke
               </p>
             </div>
-            <div className="hidden sm:block w-[72px] shrink-0" aria-hidden="true" />
+            <div className="hidden sm:block w-[104px] shrink-0" aria-hidden="true" />
           </div>
         </header>
 

@@ -396,7 +396,7 @@ export function AdminExecutivePage({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--line)] pb-3" role="tablist" aria-label="Admin and executive sections">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--line)] overflow-x-auto" role="tablist" aria-label="Admin and executive sections">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -410,13 +410,13 @@ export function AdminExecutivePage({
                 setTab(t.id);
                 setSelectedWorkerId(null);
               }}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 min-h-[42px] text-[14px] font-bold transition-colors ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-[13.5px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-[#B0E888] text-[#7B1113] border border-[#3E7D1F]'
-                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--line)] hover:bg-[var(--bg-zebra)]'
+                  ? 'border-[#3E7D1F] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--line-strong)]'
               }`}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
+              <Icon className={`w-4 h-4 ${active ? 'text-[#3E7D1F] dark:text-[#B0E888]' : ''}`} aria-hidden="true" />
               {t.label}
             </button>
           );

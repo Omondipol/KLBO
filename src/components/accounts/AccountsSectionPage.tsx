@@ -709,7 +709,7 @@ export function AccountsSectionPage({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--line)] pb-2">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--line)] overflow-x-auto">
         {(
           [
             { id: 'invoices', label: 'Invoices & Payments', icon: FileText },
@@ -725,13 +725,13 @@ export function AccountsSectionPage({
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[14px] font-bold transition-colors ${
+              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-[13.5px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-[#B0E888] text-[#111111]'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
+                  ? 'border-[#3E7D1F] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--line-strong)]'
               }`}
             >
-              <Icon className="w-4 h-4" aria-hidden="true" />
+              <Icon className={`w-4 h-4 ${active ? 'text-[#3E7D1F] dark:text-[#B0E888]' : ''}`} aria-hidden="true" />
               {item.label}
             </button>
           );

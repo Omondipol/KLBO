@@ -3,6 +3,11 @@ import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import type { AnimalClass, OwnershipTransferAnimalSnapshot, Sex } from '../src/domain/types';
+import {
+  getBreedSocietyTheme,
+  getLactationCertTheme,
+  type BreedSocietyTheme,
+} from '../src/domain/breedSocieties';
 
 export const CERTIFICATES_DIR = path.resolve(process.cwd(), 'data', 'certificates');
 
@@ -103,24 +108,24 @@ function drawKlbaLetterhead(doc: PDFKit.PDFDocument) {
 
   const logoPath = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'image_a2245cda.png');
   if (fs.existsSync(logoPath)) {
-    doc.image(logoPath, left + 2, 46, { width: 56, height: 56 });
+    doc.image(logoPath, left, 36, { width: 72, height: 72 });
   } else {
-    const emblemX = left + 30;
-    const emblemY = 74;
+    const emblemX = left + 36;
+    const emblemY = 72;
     doc.save();
-    doc.circle(emblemX, emblemY, 27).fill('#B0E888');
-    doc.circle(emblemX, emblemY, 27).lineWidth(1.5).stroke('#3E7D1F');
-    doc.circle(emblemX, emblemY, 21).lineWidth(0.75).stroke('#7B1113');
+    doc.circle(emblemX, emblemY, 34).fill('#B0E888');
+    doc.circle(emblemX, emblemY, 34).lineWidth(1.5).stroke('#3E7D1F');
+    doc.circle(emblemX, emblemY, 27).lineWidth(0.75).stroke('#7B1113');
     doc
       .fillColor('#111111')
       .font('Helvetica-Bold')
-      .fontSize(10)
-      .text('KLBA', emblemX - 20, emblemY - 5, { width: 40, align: 'center' });
+      .fontSize(11)
+      .text('KLBA', emblemX - 24, emblemY - 5, { width: 48, align: 'center' });
     doc.restore();
   }
 
-  const headerTextLeft = left + 62;
-  const headerTextW = contentW - 62;
+  const headerTextLeft = left + 78;
+  const headerTextW = contentW - 78;
   doc
     .fillColor('#111111')
     .font('Helvetica-Bold')
@@ -200,23 +205,362 @@ export function getCertificateFilePath(fileName: string): string {
   return fullPath;
 }
 
+function resolvePublicAssetPath(publicUrl?: string): string | null {
+  if (!publicUrl) return null;
+  const rel = publicUrl.replace(/^\/+/, '');
+  const full = path.resolve(process.cwd(), 'public', rel);
+  if (!full.startsWith(path.resolve(process.cwd(), 'public') + path.sep)) return null;
+  return fs.existsSync(full) ? full : null;
+}
+
+function drawSocietyVectorSeal(
+  doc: PDFKit.PDFDocument,
+  cx: number,
+  cy: number,
+  radius: number,
+  theme: BreedSocietyTheme
+) {
+  doc.save();
+  // Outer scalloped / double ring
+  doc.circle(cx, cy, radius).fill('#FFFFFF');
+  doc.circle(cx, cy, radius).lineWidth(2).stroke(theme.primary);
+  doc.circle(cx, cy, radius - 3.5).lineWidth(1).stroke(theme.accent);
+  doc.circle(cx, cy, radius - 7.5).fill(theme.primary);
+  doc.circle(cx, cy, radius - 9.5).lineWidth(0.75).stroke(theme.accent);
+
+  // Subtle decorative stars at 12, 3, 6, 9 o'clock
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI) / 2;
+    const sx = cx + Math.cos(angle) * (radius - 13);
+    const sy = cy + Math.sin(angle) * (radius - 13);
+    doc.circle(sx, sy, 1.3).fill(theme.accent);
+  }
+
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(theme.emblemInitials.length > 3 ? 10.5 : 12.5)
+    .text(theme.emblemInitials, cx - radius + 6, cy - 6, {
+      width: (radius - 6) * 2,
+      align: 'center',
+    });
+  doc
+    .fillColor(theme.accent)
+    .font('Helvetica-Bold')
+    .fontSize(5.5)
+    .text('KENYA', cx - radius + 6, cy + 8, {
+      width: (radius - 6) * 2,
+      align: 'center',
+    });
+  doc.restore();
+}
+
+function drawCertificateBorder(doc: PDFKit.PDFDocument, theme: BreedSocietyTheme) {
+  const W = doc.page.width; // 841.89
+  const H = doc.page.height; // 595.28
+  const pad = 16;
+
+  doc.save();
+  // Crisp warm archival parchment background
+  doc.rect(0, 0, W, H).fill('#FFFEFA');
+
+  // Subtle tinted inner halo band
+  doc.rect(pad + 12, pad + 12, W - (pad + 12) * 2, H - (pad + 12) * 2)
+    .fillAndStroke('#FFFFFF', theme.borderTint);
+
+  // Outer bold frame
+  doc.rect(pad, pad, W - pad * 2, H - pad * 2)
+    .lineWidth(theme.borderStyle === 'diamond_ranch' ? 3.2 : 2.6)
+    .stroke(theme.primary);
+
+  // Inner metallic/accent pinstripe
+  doc.rect(pad + 6, pad + 6, W - (pad + 6) * 2, H - (pad + 6) * 2)
+    .lineWidth(1.1)
+    .stroke(theme.accent);
+
+  // Secondary inner frame
+  doc.rect(pad + 11, pad + 11, W - (pad + 11) * 2, H - (pad + 11) * 2)
+    .lineWidth(0.75)
+    .stroke(theme.secondary);
+
+  // Corner ornamentation tailored to borderStyle
+  const corners = [
+    { x: pad + 6, y: pad + 6, sx: 1, sy: 1 },
+    { x: W - pad - 6, y: pad + 6, sx: -1, sy: 1 },
+    { x: pad + 6, y: H - pad - 6, sx: 1, sy: -1 },
+    { x: W - pad - 6, y: H - pad - 6, sx: -1, sy: -1 },
+  ];
+
+  for (const c of corners) {
+    doc.save();
+    if (theme.borderStyle === 'diamond_ranch') {
+      // Ranch geometric diamonds & double corner brackets
+      doc.polygon(
+        [c.x + c.sx * 14, c.y + c.sy * 4],
+        [c.x + c.sx * 22, c.y + c.sy * 12],
+        [c.x + c.sx * 14, c.y + c.sy * 20],
+        [c.x + c.sx * 6, c.y + c.sy * 12]
+      ).fill(theme.primary);
+      doc.polygon(
+        [c.x + c.sx * 14, c.y + c.sy * 8],
+        [c.x + c.sx * 18, c.y + c.sy * 12],
+        [c.x + c.sx * 14, c.y + c.sy * 16],
+        [c.x + c.sx * 10, c.y + c.sy * 12]
+      ).fill(theme.accent);
+    } else if (theme.borderStyle === 'wave_dairy') {
+      // Curved quarter-circle ribbons for DRSK Lactation
+      doc.circle(c.x + c.sx * 14, c.y + c.sy * 14, 14).lineWidth(1.6).stroke(theme.secondary);
+      doc.circle(c.x + c.sx * 14, c.y + c.sy * 14, 8).lineWidth(1).stroke(theme.accent);
+      doc.circle(c.x + c.sx * 14, c.y + c.sy * 14, 3).fill(theme.primary);
+    } else if (theme.borderStyle === 'laurel_gold') {
+      // Gold rosette medallions
+      doc.circle(c.x + c.sx * 15, c.y + c.sy * 15, 11).fill(theme.accent);
+      doc.circle(c.x + c.sx * 15, c.y + c.sy * 15, 8).fill(theme.primary);
+      doc.circle(c.x + c.sx * 15, c.y + c.sy * 15, 3).fill('#FFFFFF');
+    } else if (theme.borderStyle === 'modern_imperial') {
+      // Clean stepped architectural corner squares
+      doc.rect(
+        c.sx > 0 ? c.x + 2 : c.x - 20,
+        c.sy > 0 ? c.y + 2 : c.y - 20,
+        18,
+        18
+      ).lineWidth(1.5).stroke(theme.primary);
+      doc.rect(
+        c.sx > 0 ? c.x + 7 : c.x - 15,
+        c.sy > 0 ? c.y + 7 : c.y - 15,
+        8,
+        8
+      ).fill(theme.accent);
+    } else {
+      // Ornate filigree / heritage double L-brackets + medallion
+      doc.moveTo(c.x + c.sx * 2, c.y + c.sy * 28)
+        .lineTo(c.x + c.sx * 2, c.y + c.sy * 2)
+        .lineTo(c.x + c.sx * 28, c.y + c.sy * 2)
+        .lineWidth(2.2)
+        .stroke(theme.primary);
+      doc.circle(c.x + c.sx * 13, c.y + c.sy * 13, 5.5).fill(theme.accent);
+      doc.circle(c.x + c.sx * 13, c.y + c.sy * 13, 2.5).fill(theme.primary);
+    }
+    doc.restore();
+  }
+
+  // Subtle top color bar for modern elegance
+  doc.rect(pad + 12, pad + 12, W - (pad + 12) * 2, 7).fill(theme.primary);
+  doc.rect(pad + 12, pad + 19, W - (pad + 12) * 2, 2.2).fill(theme.accent);
+
+  // Subtle center watermark
+  doc.save();
+  doc.rotate(-22, { origin: [W / 2, H / 2] });
+  doc
+    .fillColor(theme.primary)
+    .opacity(0.038)
+    .font('Helvetica-Bold')
+    .fontSize(58)
+    .text(theme.watermarkText, 80, H / 2 - 28, {
+      width: W - 160,
+      align: 'center',
+      characterSpacing: 3,
+    });
+  doc.restore();
+
+  doc.restore();
+}
+
+function drawDualCrestHeader(
+  doc: PDFKit.PDFDocument,
+  theme: BreedSocietyTheme,
+  certTitle: string,
+  certNumber: string,
+  version: number,
+  status: string
+) {
+  const W = doc.page.width;
+  const innerLeft = 48;
+  const innerRight = W - 48;
+  const innerW = innerRight - innerLeft;
+
+  // Soft tinted header band
+  doc.rect(28, 37, W - 56, 114).fill(theme.tintBg);
+
+  // Left: Official KLBA Logo
+  const klbaLogoPath = resolvePublicAssetPath('/assets/aistudio/image_a2245cda.png');
+  if (klbaLogoPath) {
+    doc.save();
+    doc.circle(innerLeft + 44, 94, 42).fill('#FFFFFF');
+    doc.circle(innerLeft + 44, 94, 42).lineWidth(1.5).stroke(theme.accent);
+    doc.image(klbaLogoPath, innerLeft + 8, 58, { width: 72, height: 72 });
+    doc.restore();
+  } else {
+    drawSocietyVectorSeal(doc, innerLeft + 44, 94, 38, {
+      ...theme,
+      primary: '#26532B',
+      emblemInitials: 'KLBA',
+    });
+  }
+
+  // Right: Official Kenyan Breed Society Crest
+  const societyLogoPath = resolvePublicAssetPath(theme.crestImage);
+  if (societyLogoPath) {
+    doc.save();
+    doc.circle(innerRight - 44, 94, 42).fill('#FFFFFF');
+    doc.circle(innerRight - 44, 94, 42).lineWidth(1.5).stroke(theme.accent);
+    doc.save();
+    doc.circle(innerRight - 44, 94, 39.5).clip();
+    doc.image(societyLogoPath, innerRight - 84, 54, { width: 80, height: 80 });
+    doc.restore();
+    doc.restore();
+  } else {
+    drawSocietyVectorSeal(doc, innerRight - 44, 94, 39, theme);
+  }
+
+  // Center institutional hierarchy
+  const textX = innerLeft + 98;
+  const textW = innerW - 196;
+
+  doc
+    .fillColor(theme.secondary)
+    .font('Helvetica-Bold')
+    .fontSize(8.2)
+    .text('KENYA LIVESTOCK BREEDERS ASSOCIATION  •  KENYA STUD BOOK', textX, 46, {
+      width: textW,
+      align: 'center',
+      characterSpacing: 1.1,
+    });
+
+  doc
+    .fillColor(theme.primary)
+    .font('Times-Bold')
+    .fontSize(17.5)
+    .text(theme.societyName.toUpperCase(), textX, 60, {
+      width: textW,
+      align: 'center',
+    });
+
+  doc
+    .fillColor('#4A4A4A')
+    .font('Times-Italic')
+    .fontSize(9.5)
+    .text(theme.tagline, textX, 82, {
+      width: textW,
+      align: 'center',
+    });
+
+  // Ornate divider beneath society title
+  const ruleY = 98;
+  doc.moveTo(textX + 32, ruleY).lineTo(textX + textW - 32, ruleY).lineWidth(1.1).stroke(theme.accent);
+  doc.circle(W / 2, ruleY, 2.8).fill(theme.primary);
+
+  // Certificate title banner
+  doc
+    .fillColor(theme.primary)
+    .font('Times-Bold')
+    .fontSize(19.5)
+    .text(certTitle, textX, 105, {
+      width: textW,
+      align: 'center',
+      characterSpacing: 1.4,
+    });
+
+  doc
+    .fillColor('#333333')
+    .font('Helvetica-Bold')
+    .fontSize(8.2)
+    .text(
+      `CERT NO: ${certNumber}   •   VERSION ${version}   •   STATUS: ${status.toUpperCase()}`,
+      textX,
+      131,
+      { width: textW, align: 'center', characterSpacing: 0.6 }
+    );
+
+  // Closing rule of header band
+  doc.moveTo(28, 151).lineTo(W - 28, 151).lineWidth(1.2).stroke(theme.primary);
+  doc.moveTo(28, 153.5).lineTo(W - 28, 153.5).lineWidth(0.75).stroke(theme.accent);
+}
+
+function drawLandscapeFooter(doc: PDFKit.PDFDocument, theme: BreedSocietyTheme) {
+  const W = doc.page.width;
+  const H = doc.page.height;
+  const fy = H - 52;
+  doc.moveTo(42, fy).lineTo(W - 42, fy).lineWidth(0.75).stroke(theme.borderTint);
+  doc
+    .fillColor('#555555')
+    .font('Helvetica')
+    .fontSize(7.2)
+    .text(
+      'KENYA LIVESTOCK BREEDERS ASSOCIATION  •  P.O. Box 478 – 20100, Nakuru, Kenya  •  Tel: +254 768 279 529 / +254 051 2216996  •  info@klba.or.ke  •  www.klba.or.ke',
+      42,
+      fy + 6,
+      { width: W - 84, align: 'center' }
+    );
+  doc
+    .fillColor(theme.primary)
+    .font('Helvetica-Bold')
+    .fontSize(6.6)
+    .text(
+      `${theme.shortName.toUpperCase()}  •  OFFICIAL DIGITAL REGISTRY CERTIFICATE  •  VERIFY VIA QR CODE`,
+      42,
+      fy + 17,
+      { width: W - 84, align: 'center', characterSpacing: 0.5 }
+    );
+}
+
+function drawOfficialRosette(
+  doc: PDFKit.PDFDocument,
+  cx: number,
+  cy: number,
+  theme: BreedSocietyTheme,
+  label: string
+) {
+  doc.save();
+  // Ribbon tails
+  doc.polygon([cx - 10, cy + 16], [cx - 22, cy + 44], [cx - 12, cy + 39], [cx - 6, cy + 45], [cx - 2, cy + 18])
+    .fill(theme.secondary);
+  doc.polygon([cx + 10, cy + 16], [cx + 22, cy + 44], [cx + 12, cy + 39], [cx + 6, cy + 45], [cx + 2, cy + 18])
+    .fill(theme.primary);
+
+  // Scalloped seal edge
+  doc.circle(cx, cy, 29).fill(theme.accent);
+  doc.circle(cx, cy, 25).lineWidth(1).stroke('#FFFFFF');
+  doc.circle(cx, cy, 22).fill(theme.primary);
+  doc.circle(cx, cy, 18.5).lineWidth(0.75).stroke(theme.accent);
+
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(6)
+    .text('OFFICIAL', cx - 20, cy - 10, { width: 40, align: 'center', characterSpacing: 0.4 });
+  doc
+    .fillColor(theme.accent)
+    .font('Times-Bold')
+    .fontSize(8.5)
+    .text(label, cx - 20, cy - 2, { width: 40, align: 'center' });
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(5.5)
+    .text('VERIFIED', cx - 20, cy + 9, { width: 40, align: 'center', characterSpacing: 0.4 });
+  doc.restore();
+}
+
 /**
- * Generates an A4 CERTIFICATE OF REGISTRATION PDF with official letterhead,
- * all required registry fields, scannable QR code, and Editor signature line.
- * Never includes an "UNPAID" watermark on staff copies.
+ * Generates an A4 LANDSCAPE CERTIFICATE OF REGISTRATION PDF tailored to the
+ * animal's real Kenyan breeding society (dual crests, society palette, unique
+ * border ornament, pedigree cards, official seal rosette, QR code, and Editor signature).
  */
 export async function generateRegistrationCertPdfBuffer(
   data: RegistrationCertPdfInput
 ): Promise<Buffer> {
   const qrPng = await generateQrPngBuffer(data.qrPayload);
+  const theme = getBreedSocietyTheme(data.breed, 'registration');
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margin: 48,
+      layout: 'landscape',
+      margin: 0,
       info: {
-        Title: `Certificate of Registration ${data.certNumber} v${data.version}`,
-        Author: 'Kenya Livestock Breeders Association',
+        Title: `Certificate of Registration ${data.certNumber} v${data.version} - ${theme.shortName}`,
+        Author: `Kenya Livestock Breeders Association / ${theme.societyName}`,
         Subject: `Registration Certificate for ${data.regName}`,
       },
     });
@@ -225,107 +569,209 @@ export async function generateRegistrationCertPdfBuffer(
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const { left, right, contentW } = drawKlbaLetterhead(doc);
+    const W = doc.page.width; // 841.89
+    const H = doc.page.height; // 595.28
+    const left = 48;
+    const contentW = W - 96; // 745.89
 
-    // Subtle green/maroon border framing body
-    doc.rect(left, 124, contentW, doc.page.height - 224).lineWidth(0.75).stroke('#D9DED5');
+    drawCertificateBorder(doc, theme);
+    drawDualCrestHeader(doc, theme, 'CERTIFICATE OF REGISTRATION', data.certNumber, data.version, data.status);
 
-    // Title
+    // ── Identity Hero Strip (K Number, Animal Name, Herd Book, Grade) ──
+    const heroY = 166;
+    doc.roundedRect(left, heroY, contentW, 56, 6).fillAndStroke(theme.tintBg, theme.borderTint);
+    doc.roundedRect(left, heroY, 6, 56, 3).fill(theme.primary);
+
+    // Animal Name center-left
     doc
-      .fillColor('#7B1113')
+      .fillColor(theme.secondary)
       .font('Helvetica-Bold')
-      .fontSize(17)
-      .text('CERTIFICATE OF REGISTRATION', left, 140, { width: contentW, align: 'center' });
-
+      .fontSize(7.2)
+      .text('REGISTERED ANIMAL NAME', left + 18, heroY + 9, { characterSpacing: 0.7 });
     doc
-      .fillColor('#3E7D1F')
-      .font('Helvetica-Bold')
-      .fontSize(9.5)
-      .text(
-        `Certificate No: ${data.certNumber}   |   Version: ${data.version}   |   Status: ${data.status.toUpperCase()}`,
-        left,
-        164,
-        { width: contentW, align: 'center' }
-      );
+      .fillColor('#141414')
+      .font('Times-Bold')
+      .fontSize(20)
+      .text(data.regName || '—', left + 18, heroY + 21, { width: 320, height: 28, ellipsis: true });
 
-    // Two-column fields grid
-    const gridTop = 192;
-    const colW = (contentW - 36) / 2;
-    const rowH = 38;
-    const drawField = (label: string, value: string, col: 0 | 1, row: number) => {
-      const x = left + 16 + col * (colW + 8);
-      const y = gridTop + row * rowH;
-      doc.fillColor('#585858').font('Helvetica-Bold').fontSize(8).text(label.toUpperCase(), x, y, { width: colW });
+    // Badge pills on right of hero strip
+    const drawBadge = (label: string, val: string, bx: number, bw: number, dark = false) => {
+      doc.roundedRect(bx, heroY + 8, bw, 40, 5)
+        .fillAndStroke(dark ? theme.primary : '#FFFFFF', dark ? theme.primary : theme.accent);
       doc
-        .fillColor('#111111')
+        .fillColor(dark ? theme.accent : '#666666')
+        .font('Helvetica-Bold')
+        .fontSize(6.5)
+        .text(label, bx + 6, heroY + 14, { width: bw - 12, align: 'center', characterSpacing: 0.5 });
+      doc
+        .fillColor(dark ? '#FFFFFF' : theme.primary)
         .font('Helvetica-Bold')
         .fontSize(10.5)
-        .text(value || '—', x, y + 11, { width: colW, height: 22, ellipsis: true });
-      doc.moveTo(x, y + 31).lineTo(x + colW - 8, y + 31).lineWidth(0.4).stroke('#E1E7DC');
+        .text(val || '—', bx + 6, heroY + 26, { width: bw - 12, align: 'center', ellipsis: true });
     };
 
-    drawField('Herd (Herd Number)', data.herdNumber, 0, 0);
-    drawField('System ID (K Number)', data.kNumber, 1, 0);
-    drawField('Reg Name', data.regName, 0, 1);
-    drawField('Ear Tag', data.earTag, 1, 1);
-    drawField('Sex', data.sex === 'female' ? 'Female' : 'Male', 0, 2);
-    drawField('Breed', data.breed, 1, 2);
-    drawField('Breed Herd Book Number', data.regNumber, 0, 3);
-    drawField('Grade', data.grade, 1, 3);
-    drawField('Date of Birth', data.birthDate, 0, 4);
-    drawField(
-      'Date Issued',
-      new Date(data.issuedAt).toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-      }),
-      1,
-      4
-    );
-    drawField('Sire (Name & K Number)', `${data.sireName || 'Not recorded'}${data.sireKNumber ? ` (${data.sireKNumber})` : ''}`, 0, 5);
-    drawField('Dam (Name & K Number)', `${data.damName || 'Not recorded'}${data.damKNumber ? ` (${data.damKNumber})` : ''}`, 1, 5);
+    drawBadge('K NUMBER (ID)', data.kNumber, left + 350, 128, true);
+    drawBadge('HERD BOOK NO.', data.regNumber, left + 486, 140, false);
+    drawBadge('GRADE / CLASS', data.grade, left + 634, 100, false);
 
-    // Ownership block
-    let y = gridTop + 6 * rowH + 14;
-    doc.rect(left + 16, y, contentW - 32, 62).fillAndStroke('#F4F9F0', '#D9DED5');
-    doc.fillColor('#585858').font('Helvetica-Bold').fontSize(8).text('BREEDER / 1ST OWNER', left + 26, y + 9, { width: contentW / 2 - 36 });
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10).text(data.breederName, left + 26, y + 21, { width: contentW / 2 - 36 });
-    doc.fillColor('#333333').font('Helvetica').fontSize(8.5).text(data.breederAddress || 'Address on file', left + 26, y + 35, { width: contentW / 2 - 36, height: 22 });
+    // ── Core Registry Details (4-column grid) ──
+    const detY = heroY + 68;
+    const detW = (contentW - 24) / 4;
+    const issuedDisplay = new Date(data.issuedAt).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
 
-    const ownerX = left + contentW / 2 + 8;
-    doc.fillColor('#585858').font('Helvetica-Bold').fontSize(8).text('CURRENT OWNER', ownerX, y + 9, { width: contentW / 2 - 36 });
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10).text(data.currentOwnerName, ownerX, y + 21, { width: contentW / 2 - 36 });
-    doc.fillColor('#333333').font('Helvetica').fontSize(8.5).text(data.currentOwnerAddress || 'Address on file', ownerX, y + 35, { width: contentW / 2 - 36, height: 22 });
+    const details: Array<[string, string]> = [
+      ['BREED / SPECIES', data.breed || '—'],
+      ['EAR TAG NUMBER', data.earTag || '—'],
+      ['SEX', data.sex === 'female' ? 'Female' : 'Male'],
+      ['DATE OF BIRTH', data.birthDate || 'Not recorded'],
+      ['HERD NUMBER', data.herdNumber || '—'],
+      ['DATE ISSUED', issuedDisplay],
+      ['SOCIETY CODE', theme.breedCode],
+      ['REGISTRY STATUS', data.status.toUpperCase()],
+    ];
 
-    // QR Code + Signature area
-    y += 96;
-    doc.image(qrPng, left + 24, y, { width: 96, height: 96 });
+    details.forEach(([label, val], i) => {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const x = left + col * (detW + 8);
+      const y = detY + row * 40;
+      doc
+        .fillColor('#666666')
+        .font('Helvetica-Bold')
+        .fontSize(6.8)
+        .text(label, x, y, { width: detW, characterSpacing: 0.5 });
+      doc
+        .fillColor('#141414')
+        .font('Helvetica-Bold')
+        .fontSize(10.5)
+        .text(val, x, y + 11, { width: detW, ellipsis: true });
+      doc.moveTo(x, y + 29).lineTo(x + detW - 4, y + 29).lineWidth(0.55).stroke(theme.borderTint);
+    });
+
+    // ── Pedigree Lineage Panel (Sire & Dam side-by-side) ──
+    const pedY = detY + 90;
+    const halfW = (contentW - 14) / 2;
+
+    const drawParentCard = (role: string, name: string, kNo: string, x: number) => {
+      doc.roundedRect(x, pedY, halfW, 56, 5).fillAndStroke('#FFFFFF', theme.borderTint);
+      doc.roundedRect(x, pedY, 5, 56, 2).fill(theme.accent);
+      doc
+        .fillColor(theme.secondary)
+        .font('Helvetica-Bold')
+        .fontSize(7.2)
+        .text(role, x + 14, pedY + 9, { characterSpacing: 0.7 });
+      doc
+        .fillColor('#141414')
+        .font('Times-Bold')
+        .fontSize(13)
+        .text(name || 'Not recorded', x + 14, pedY + 21, { width: halfW - 120, ellipsis: true });
+      doc
+        .fillColor('#555555')
+        .font('Helvetica')
+        .fontSize(8.2)
+        .text(kNo ? `System ID: ${kNo}` : 'Unrecorded / Foundation lineage', x + 14, pedY + 39, {
+          width: halfW - 26,
+        });
+      if (kNo) {
+        doc.roundedRect(x + halfW - 104, pedY + 18, 92, 22, 4).fill(theme.tintBg);
+        doc
+          .fillColor(theme.primary)
+          .font('Helvetica-Bold')
+          .fontSize(8.2)
+          .text(kNo, x + halfW - 104, pedY + 25, { width: 92, align: 'center' });
+      }
+    };
+
+    drawParentCard('SIRE (FATHER)', data.sireName, data.sireKNumber, left);
+    drawParentCard('DAM (MOTHER)', data.damName, data.damKNumber, left + halfW + 14);
+
+    // ── Ownership Strip (Breeder & Current Owner) ──
+    const ownY = pedY + 66;
+    doc.roundedRect(left, ownY, contentW, 54, 5).fillAndStroke(theme.tintBg, theme.borderTint);
+
+    const drawOwnerCol = (label: string, name: string, addr: string, x: number) => {
+      doc
+        .fillColor(theme.primary)
+        .font('Helvetica-Bold')
+        .fontSize(7)
+        .text(label, x, ownY + 8, { width: halfW - 20, characterSpacing: 0.7 });
+      doc
+        .fillColor('#141414')
+        .font('Helvetica-Bold')
+        .fontSize(11)
+        .text(name || '—', x, ownY + 20, { width: halfW - 20, ellipsis: true });
+      doc
+        .fillColor('#4B4B4B')
+        .font('Helvetica')
+        .fontSize(8)
+        .text(addr || 'Address on file with Kenya Stud Book', x, ownY + 36, {
+          width: halfW - 20,
+          ellipsis: true,
+        });
+    };
+
+    drawOwnerCol('BREEDER / FIRST REGISTERED OWNER', data.breederName, data.breederAddress, left + 14);
+    doc.moveTo(left + contentW / 2, ownY + 10).lineTo(left + contentW / 2, ownY + 44).lineWidth(0.75).stroke(theme.borderTint);
+    drawOwnerCol('CURRENT REGISTERED OWNER', data.currentOwnerName, data.currentOwnerAddress, left + contentW / 2 + 14);
+
+    // ── Certification Band: QR Code | Seal Rosette | Editor Signature ──
+    const sigY = ownY + 66;
+    doc.roundedRect(left, sigY, 72, 72, 4).fillAndStroke('#FFFFFF', theme.borderTint);
+    doc.image(qrPng, left + 3, sigY + 3, { width: 66, height: 66 });
     doc
-      .fillColor('#585858')
+      .fillColor('#444444')
+      .font('Helvetica-Bold')
+      .fontSize(6.6)
+      .text('SCAN TO VERIFY', left + 82, sigY + 16, { width: 145, characterSpacing: 0.6 });
+    doc
+      .fillColor('#666666')
       .font('Helvetica')
-      .fontSize(7.5)
-      .text('Scan to verify certificate authenticity\nand latest active version', left + 16, y + 100, {
-        width: 112,
-        align: 'center',
-      });
+      .fontSize(7.2)
+      .text(
+        'Scan this official QR code to confirm live authenticity and check the latest active version on the KLBA registry.',
+        left + 82,
+        sigY + 28,
+        { width: 155 }
+      );
 
-    const sigX = right - 210;
-    doc.moveTo(sigX, y + 66).lineTo(right - 24, y + 66).lineWidth(1).stroke('#111111');
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10.5).text('Editor', sigX, y + 72, { width: 186, align: 'center' });
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(9.5).text('KENYA STUD BOOK', sigX, y + 86, { width: 186, align: 'center' });
+    // Official Center Seal Rosette
+    drawOfficialRosette(doc, W / 2, sigY + 31, theme, theme.breedCode);
+
+    // Right Signature Block
+    const sigLineX = W - left - 206;
+    doc.moveTo(sigLineX, sigY + 44).lineTo(W - left, sigY + 44).lineWidth(1).stroke(theme.primary);
+    doc
+      .fillColor(theme.primary)
+      .font('Times-Bold')
+      .fontSize(11)
+      .text('Editor & Registrar', sigLineX, sigY + 49, { width: 206, align: 'center' });
+    doc
+      .fillColor('#555555')
+      .font('Helvetica-Bold')
+      .fontSize(7.2)
+      .text('KENYA STUD BOOK  •  KLBA NAKURU', sigLineX, sigY + 62, {
+        width: 206,
+        align: 'center',
+        characterSpacing: 0.5,
+      });
 
     if (data.status === 'superseded') {
       doc.save();
-      doc.rotate(-32, { origin: [doc.page.width / 2, doc.page.height / 2] });
-      doc.fillColor('#7B1113').opacity(0.18).font('Helvetica-Bold').fontSize(62).text('SUPERSEDED', 80, 380, {
-        width: 500,
-        align: 'center',
-      });
+      doc.rotate(-25, { origin: [W / 2, H / 2] });
+      doc
+        .fillColor('#7B1113')
+        .opacity(0.2)
+        .font('Helvetica-Bold')
+        .fontSize(78)
+        .text('SUPERSEDED', 80, H / 2 - 40, { width: W - 160, align: 'center' });
       doc.restore();
     }
 
-    drawKlbaFooter(doc, left, right, contentW);
+    drawLandscapeFooter(doc, theme);
     doc.end();
   });
 }
@@ -338,20 +784,24 @@ export async function saveRegistrationCertPdf(data: RegistrationCertPdfInput): P
 }
 
 /**
- * Generates an A4 LACTATION CERTIFICATE PDF (LAC-2026-00001 series).
+ * Generates an A4 LANDSCAPE OFFICIAL LACTATION CERTIFICATE PDF
+ * branded for the Dairy Recording Service of Kenya (DRSK).
  */
 export async function generateLactationCertPdfBuffer(
   data: LactationCertPdfInput
 ): Promise<Buffer> {
   const qrPng = await generateQrPngBuffer(data.qrPayload);
+  const theme = getLactationCertTheme();
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margin: 48,
+      layout: 'landscape',
+      margin: 0,
       info: {
-        Title: `Lactation Certificate ${data.certNumber}`,
-        Author: 'Kenya Livestock Breeders Association',
+        Title: `DRSK Lactation Certificate ${data.certNumber} v${data.version}`,
+        Author: 'Dairy Recording Service of Kenya (KLBA)',
+        Subject: `Official Lactation Record for ${data.regName}`,
       },
     });
     const chunks: Buffer[] = [];
@@ -359,98 +809,201 @@ export async function generateLactationCertPdfBuffer(
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const { left, right, contentW } = drawKlbaLetterhead(doc);
-    doc.rect(left, 124, contentW, doc.page.height - 224).lineWidth(0.75).stroke('#D9DED5');
+    const W = doc.page.width;
+    const H = doc.page.height;
+    const left = 48;
+    const contentW = W - 96;
+
+    drawCertificateBorder(doc, theme);
+    drawDualCrestHeader(doc, theme, 'OFFICIAL LACTATION CERTIFICATE', data.certNumber, data.version, data.status);
+
+    // ── Animal Identity Strip ──
+    const heroY = 166;
+    doc.roundedRect(left, heroY, contentW, 56, 6).fillAndStroke(theme.tintBg, theme.borderTint);
+    doc.roundedRect(left, heroY, 6, 56, 3).fill(theme.secondary);
 
     doc
-      .fillColor('#3E7D1F')
+      .fillColor(theme.secondary)
       .font('Helvetica-Bold')
-      .fontSize(17)
-      .text('LACTATION CERTIFICATE', left, 142, { width: contentW, align: 'center' });
+      .fontSize(7.2)
+      .text('RECORDED DAIRY ANIMAL', left + 18, heroY + 9, { characterSpacing: 0.7 });
     doc
-      .fillColor('#7B1113')
+      .fillColor('#141414')
+      .font('Times-Bold')
+      .fontSize(20)
+      .text(data.regName || '—', left + 18, heroY + 21, { width: 320, ellipsis: true });
+
+    const drawBadge = (label: string, val: string, bx: number, bw: number, accentFill = false) => {
+      doc.roundedRect(bx, heroY + 8, bw, 40, 5)
+        .fillAndStroke(accentFill ? theme.primary : '#FFFFFF', accentFill ? theme.primary : theme.secondary);
+      doc
+        .fillColor(accentFill ? '#A7E3C6' : '#666666')
+        .font('Helvetica-Bold')
+        .fontSize(6.4)
+        .text(label, bx + 6, heroY + 14, { width: bw - 12, align: 'center', characterSpacing: 0.5 });
+      doc
+        .fillColor(accentFill ? '#FFFFFF' : theme.primary)
+        .font('Helvetica-Bold')
+        .fontSize(10.5)
+        .text(val || '—', bx + 6, heroY + 26, { width: bw - 12, align: 'center', ellipsis: true });
+    };
+
+    drawBadge('K NUMBER', data.kNumber, left + 350, 128, true);
+    drawBadge('BREED', data.breed, left + 486, 138, false);
+    drawBadge('GRADE', data.grade, left + 632, 102, false);
+
+    // ── Secondary Identity Row ──
+    const rowY = heroY + 68;
+    const colW = (contentW - 24) / 4;
+    const issuedDisplay = new Date(data.issuedAt).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+    const meta: Array<[string, string]> = [
+      ['OWNER / FARMER', data.ownerName || '—'],
+      ['HERD NUMBER', data.herdNumber || '—'],
+      ['EAR TAG / HERD BOOK', `${data.earTag || '—'}  •  ${data.regNumber || '—'}`],
+      ['DATE ISSUED', issuedDisplay],
+    ];
+    meta.forEach(([label, val], i) => {
+      const x = left + i * (colW + 8);
+      doc.fillColor('#666666').font('Helvetica-Bold').fontSize(6.8).text(label, x, rowY, { width: colW, characterSpacing: 0.5 });
+      doc.fillColor('#141414').font('Helvetica-Bold').fontSize(10).text(val, x, rowY + 11, { width: colW, ellipsis: true });
+      doc.moveTo(x, rowY + 28).lineTo(x + colW - 4, rowY + 28).lineWidth(0.55).stroke(theme.borderTint);
+    });
+
+    // ── Official DRSK Performance Metrics Grid (6 rich KPI tiles) ──
+    const kpiTitleY = rowY + 42;
+    doc
+      .fillColor(theme.primary)
       .font('Helvetica-Bold')
-      .fontSize(10)
-      .text(`Certificate No: ${data.certNumber}   |   Version: ${data.version}   |   Status: ${data.status.toUpperCase()}`, left, 166, {
+      .fontSize(8.5)
+      .text('CERTIFIED LACTATION PERFORMANCE SUMMARY', left, kpiTitleY, {
         width: contentW,
-        align: 'center',
+        characterSpacing: 1.0,
       });
 
-    const gridTop = 200;
-    const colW = (contentW - 36) / 2;
-    const rowH = 38;
-    const drawField = (label: string, value: string, col: 0 | 1, row: number) => {
-      const x = left + 16 + col * (colW + 8);
-      const y = gridTop + row * rowH;
-      doc.fillColor('#585858').font('Helvetica-Bold').fontSize(8).text(label.toUpperCase(), x, y, { width: colW });
-      doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10.5).text(value || '—', x, y + 11, { width: colW });
-      doc.moveTo(x, y + 31).lineTo(x + colW - 8, y + 31).lineWidth(0.4).stroke('#E1E7DC');
-    };
+    const kpiY = kpiTitleY + 14;
+    const tileGap = 10;
+    const tileW = (contentW - tileGap * 2) / 3;
+    const tileH = 54;
 
-    drawField('Herd Number', data.herdNumber, 0, 0);
-    drawField('System ID (K Number)', data.kNumber, 1, 0);
-    drawField('Animal Name', data.regName, 0, 1);
-    drawField('Ear Tag', data.earTag, 1, 1);
-    drawField('Breed', data.breed, 0, 2);
-    drawField('Grade / Herd Book', `${data.grade} (${data.regNumber})`, 1, 2);
-    drawField('Owner', data.ownerName, 0, 3);
-    drawField(
-      'Date Issued',
-      new Date(data.issuedAt).toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-      }),
-      1,
-      3
-    );
+    const metrics: Array<{ label: string; value: string; sub: string; highlight?: boolean }> = [
+      {
+        label: 'TOTAL LACTATION YIELD',
+        value: `${Number(data.totalYield || 0).toLocaleString('en-KE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`,
+        sub: 'Cumulative verified milk output',
+        highlight: true,
+      },
+      {
+        label: 'AVERAGE DAILY YIELD',
+        value: `${Number(data.avgDailyYield || 0).toFixed(2)} kg / day`,
+        sub: `Across ${data.daysInMilk || 0} days in milk`,
+      },
+      {
+        label: 'AVG BUTTERFAT / PROTEIN',
+        value: `${data.avgFatPercent != null ? `${data.avgFatPercent.toFixed(2)}%` : '—'}  /  ${data.avgProteinPercent != null ? `${data.avgProteinPercent.toFixed(2)}%` : '—'}`,
+        sub: 'Official laboratory composition',
+      },
+      {
+        label: 'LACTATION NUMBER',
+        value: `Lactation #${data.lactationNumber || 1}`,
+        sub: 'Recorded parity cycle',
+      },
+      {
+        label: 'CALVING DATE',
+        value: data.calvingDate || '—',
+        sub: 'Lactation cycle start date',
+      },
+      {
+        label: 'DAYS IN MILK (DIM)',
+        value: `${data.daysInMilk || 0} days`,
+        sub: `${data.verifiedRecordsCount || 0} verified DRSK test entries`,
+      },
+    ];
 
-    // Lactation metrics highlight box
-    let y = gridTop + 4 * rowH + 16;
-    doc.rect(left + 16, y, contentW - 32, 118).fillAndStroke('#F1FAE9', '#3E7D1F');
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(11).text('OFFICIAL DAIRY RECORDING SUMMARY', left + 28, y + 12);
+    metrics.forEach((m, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const x = left + col * (tileW + tileGap);
+      const y = kpiY + row * (tileH + 10);
+      doc.roundedRect(x, y, tileW, tileH, 6).fillAndStroke(
+        m.highlight ? theme.primary : '#FFFFFF',
+        m.highlight ? theme.primary : theme.borderTint
+      );
+      if (!m.highlight) {
+        doc.roundedRect(x, y, 5, tileH, 2.5).fill(theme.secondary);
+      }
+      doc
+        .fillColor(m.highlight ? '#C5E4D6' : theme.secondary)
+        .font('Helvetica-Bold')
+        .fontSize(6.6)
+        .text(m.label, x + 13, y + 8, { width: tileW - 22, characterSpacing: 0.6 });
+      doc
+        .fillColor(m.highlight ? '#FFFFFF' : '#141414')
+        .font('Helvetica-Bold')
+        .fontSize(15.5)
+        .text(m.value, x + 13, y + 19, { width: tileW - 22, ellipsis: true });
+      doc
+        .fillColor(m.highlight ? '#D7E7F4' : '#666666')
+        .font('Helvetica')
+        .fontSize(7.2)
+        .text(m.sub, x + 13, y + 39, { width: tileW - 22, ellipsis: true });
+    });
 
-    const drawMetric = (label: string, val: string, xOffset: number, yOffset: number) => {
-      doc.fillColor('#585858').font('Helvetica-Bold').fontSize(8).text(label.toUpperCase(), left + 28 + xOffset, y + yOffset);
-      doc.fillColor('#111111').font('Helvetica-Bold').fontSize(13).text(val, left + 28 + xOffset, y + yOffset + 12);
-    };
-
-    const thirdW = (contentW - 60) / 3;
-    drawMetric('Lactation No.', String(data.lactationNumber), 0, 36);
-    drawMetric('Calving Date', data.calvingDate, thirdW, 36);
-    drawMetric('Days in Milk', `${data.daysInMilk} days`, thirdW * 2, 36);
-    drawMetric('Total Yield', `${data.totalYield.toFixed(1)} kg`, 0, 74);
-    drawMetric('Avg Daily Yield', `${data.avgDailyYield.toFixed(2)} kg/day`, thirdW, 74);
-    drawMetric(
-      'Avg Fat / Protein',
-      `${data.avgFatPercent != null ? `${data.avgFatPercent.toFixed(2)}%` : '—'} / ${
-        data.avgProteinPercent != null ? `${data.avgProteinPercent.toFixed(2)}%` : '—'
-      }`,
-      thirdW * 2,
-      74
-    );
-
-    y += 132;
+    // ── Bottom Verification Band: QR | Seal | Signature ──
+    const sigY = kpiY + tileH * 2 + 28;
+    doc.roundedRect(left, sigY, 72, 72, 4).fillAndStroke('#FFFFFF', theme.borderTint);
+    doc.image(qrPng, left + 3, sigY + 3, { width: 66, height: 66 });
     doc
-      .fillColor('#585858')
-      .font('Helvetica')
-      .fontSize(9)
-      .text(`Based on ${data.verifiedRecordsCount} verified milk recording entries.`, left + 20, y);
-
-    y += 28;
-    doc.image(qrPng, left + 24, y, { width: 92, height: 92 });
+      .fillColor(theme.primary)
+      .font('Helvetica-Bold')
+      .fontSize(6.8)
+      .text('VERIFY LACTATION RECORD', left + 82, sigY + 14, { width: 165, characterSpacing: 0.5 });
     doc
-      .fillColor('#585858')
+      .fillColor('#666666')
       .font('Helvetica')
-      .fontSize(7.5)
-      .text('Scan to verify lactation record', left + 16, y + 96, { width: 112, align: 'center' });
+      .fontSize(7.2)
+      .text(
+        `Compiled from ${data.verifiedRecordsCount || 0} verified milk recording entries under official Dairy Recording Service of Kenya protocols.`,
+        left + 82,
+        sigY + 26,
+        { width: 175 }
+      );
 
-    const sigX = right - 210;
-    doc.moveTo(sigX, y + 62).lineTo(right - 24, y + 62).lineWidth(1).stroke('#111111');
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10.5).text('Editor', sigX, y + 68, { width: 186, align: 'center' });
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(9.5).text('KENYA STUD BOOK', sigX, y + 82, { width: 186, align: 'center' });
+    drawOfficialRosette(doc, W / 2, sigY + 31, theme, 'DRSK');
 
-    drawKlbaFooter(doc, left, right, contentW);
+    const sigLineX = W - left - 206;
+    doc.moveTo(sigLineX, sigY + 44).lineTo(W - left, sigY + 44).lineWidth(1).stroke(theme.primary);
+    doc
+      .fillColor(theme.primary)
+      .font('Times-Bold')
+      .fontSize(11)
+      .text('Chief Milk Recorder / Editor', sigLineX, sigY + 49, { width: 206, align: 'center' });
+    doc
+      .fillColor('#555555')
+      .font('Helvetica-Bold')
+      .fontSize(7.2)
+      .text('DRSK  •  KENYA STUD BOOK (KLBA)', sigLineX, sigY + 62, {
+        width: 206,
+        align: 'center',
+        characterSpacing: 0.5,
+      });
+
+    if (data.status === 'superseded') {
+      doc.save();
+      doc.rotate(-25, { origin: [W / 2, H / 2] });
+      doc
+        .fillColor('#7B1113')
+        .opacity(0.2)
+        .font('Helvetica-Bold')
+        .fontSize(78)
+        .text('SUPERSEDED', 80, H / 2 - 40, { width: W - 160, align: 'center' });
+      doc.restore();
+    }
+
+    drawLandscapeFooter(doc, theme);
     doc.end();
   });
 }

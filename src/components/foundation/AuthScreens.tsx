@@ -1,5 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { Lock, Moon, ShieldCheck, Smartphone, Sun, ArrowLeft, KeyRound } from 'lucide-react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Milk,
+  Moon,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Sun,
+} from 'lucide-react';
 import { KlbaLogo } from '../ds/KlbaLogo';
 import { Button, Card, StatusChip, TextField, type ToastItem } from '../ds/Primitives';
 import {
@@ -78,6 +91,16 @@ const SAMPLE_ACCOUNTS: SampleAccountItem[] = [
   },
 ];
 
+function getInitials(name: string): string {
+  return name
+    .replace(/^Dr\.\s*/i, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+}
+
 interface LoginPageProps {
   darkMode: boolean;
   onToggleDark: () => void;
@@ -97,10 +120,12 @@ export function LoginPage({
 }: LoginPageProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [trustedDevice, setTrustedDevice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
+  const [heroFailed, setHeroFailed] = useState(false);
 
   // 2FA step state
   const [challenge, setChallenge] = useState<LoginChallengeResponse | null>(null);
@@ -217,41 +242,108 @@ export function LoginPage({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <header className="bg-[var(--bg-topbar)] border-b-[3px] border-[#7B1113]">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-4 py-2.5 min-h-[60px]">
-          <div className="flex items-center gap-2.5">
-            <KlbaLogo size={40} />
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[var(--bg-page)] text-[var(--text-primary)]">
+      {/* Left Institutional Brand Showcase (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between overflow-hidden bg-[#142611] text-white p-10 xl:p-12">
+        {!heroFailed && (
+          <img
+            src="/src/assets/images/klba_hero_dairy_1798083196247.jpg"
+            alt="Dairy cattle grazing in the Kenyan highlands"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-[#11210F]/88 via-[#142712]/80 to-[#3D0C0E]/92"
+        />
+
+        <div className="relative z-10 flex items-center gap-4">
+          <KlbaLogo size={96} className="ring-2 ring-white/35 shadow-lg p-[4px]" />
+          <div className="leading-tight space-y-0.5">
+            <p className="text-[19px] font-bold tracking-[-0.015em]">Kenya Stud Book</p>
+            <p className="text-[13px] text-white/80">Kenya Livestock Breeders Association</p>
+          </div>
+        </div>
+
+        <div className="relative z-10 space-y-6 my-auto py-12">
+          <div className="space-y-3">
+            <p className="text-[13px] font-semibold text-[#B0E888]">
+              Official National Registry
+            </p>
+            <h1 className="text-[clamp(1.9rem,3vw,2.6rem)] font-bold leading-[1.15] tracking-[-0.03em] text-white">
+              Trusted lineage &amp; herd records across Kenya.
+            </h1>
+            <p className="text-[15px] text-white/80 leading-relaxed max-w-md">
+              Register farms and breeding stock, verify inspections in the field, record dairy yields, and issue QR-authenticated pedigree certificates.
+            </p>
+          </div>
+
+          <ul className="space-y-3.5 pt-2">
+            {[
+              {
+                Icon: BadgeCheck,
+                title: 'Pedigree & class grading',
+                desc: 'Pool, Foundation, Purebred, and Pedigree stud book verification.',
+              },
+              {
+                Icon: Milk,
+                title: 'Dairy recording & lab tests',
+                desc: 'Lactation tracking, butterfat and protein component analytics.',
+              },
+              {
+                Icon: QrCode,
+                title: 'Instant certificate checks',
+                desc: 'Every issued certificate supports public QR authenticity verification.',
+              },
+            ].map(({ Icon, title, desc }) => (
+              <li key={title} className="flex items-start gap-3">
+                <span className="mt-0.5 w-8 h-8 rounded-lg bg-white/12 border border-white/15 flex items-center justify-center shrink-0 text-[#B0E888]">
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold text-white">{title}</p>
+                  <p className="text-[12.5px] text-white/70 leading-snug">{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative z-10 text-[12px] text-white/65">
+          KLBA Headquarters · Nakuru, Kenya
+        </p>
+      </aside>
+
+      {/* Right Sign-In Workspace */}
+      <div className="lg:col-span-7 flex flex-col min-h-screen">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-8 py-1.5 min-h-[66px] border-b border-[var(--line)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
+          <div className="flex items-center gap-3 lg:invisible">
+            <KlbaLogo size={52} />
             <div className="leading-tight">
-              <p className="text-[15px] sm:text-[17px] font-bold tracking-tight">
-                KENYA STUD BOOK SYSTEM
-              </p>
-              <p className="text-[12px] text-[var(--text-muted)]">
-                Kenya Livestock Breeders Association
-              </p>
+              <p className="text-[15px] font-bold tracking-[-0.02em]">Kenya Stud Book</p>
+              <p className="text-[11.5px] text-[var(--text-muted)]">KLBA Registry</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onToggleDark}
             aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]"
+            className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
           >
-            {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            {darkMode ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
           </button>
-        </div>
-      </header>
+        </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Login or 2FA Card */}
-        <div className="lg:col-span-6">
-          <Card className="p-6 sm:p-7 space-y-5">
+        <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-8 py-8 lg:py-12 space-y-6 klba-page-enter">
+          <Card className="p-6 sm:p-8 space-y-5 shadow-[var(--shadow-sm)]">
             {!challenge ? (
               <>
-                <div className="space-y-1">
-                  <h1 className="klba-page-title">Sign in</h1>
-                  <p className="text-[15px] text-[var(--text-muted)]">
-                    Use your email address or registered Kenyan phone number and password.
+                <div className="space-y-1.5">
+                  <h2 className="klba-page-title">Sign in to your account</h2>
+                  <p className="text-[14.5px] text-[var(--text-muted)]">
+                    Use your email address or registered Kenyan phone number.
                   </p>
                 </div>
 
@@ -261,9 +353,9 @@ export function LoginPage({
                     style={{
                       backgroundColor: isLocked ? 'var(--status-error-bg)' : 'var(--status-pending-bg)',
                       color: isLocked ? 'var(--status-error-fg)' : 'var(--status-pending-fg)',
-                      borderColor: isLocked ? 'var(--maroon)' : '#B26A00',
+                      borderColor: isLocked ? 'var(--status-error-border)' : 'var(--status-pending-border)',
                     }}
-                    className="rounded-lg border px-4 py-3 text-[14px] font-bold flex items-start gap-2.5"
+                    className="rounded-lg border px-4 py-3 text-[13.5px] font-semibold flex items-start gap-2.5"
                   >
                     <Lock className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{error}</span>
@@ -281,29 +373,47 @@ export function LoginPage({
                     onChange={(e) => setIdentifier(e.target.value)}
                   />
 
-                  <TextField
-                    id="login-password"
-                    label="Password"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-[13.5px] font-semibold text-[var(--text-primary)]"
+                    >
+                      Password <span className="text-[var(--text-heading)]" aria-hidden="true">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full min-h-[42px] rounded-lg border border-[var(--line)] px-3.5 pr-11 py-2 text-[14.5px] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all hover:border-[var(--line-strong)] focus:outline-none focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--focus-ring)]/20"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
 
-                  <label className="flex items-start gap-2.5 cursor-pointer min-h-[44px] py-1">
+                  <label className="flex items-start gap-2.5 cursor-pointer py-1">
                     <input
                       id="login-trusted-device"
                       type="checkbox"
                       checked={trustedDevice}
                       onChange={(e) => setTrustedDevice(e.target.checked)}
-                      className="mt-1 h-4 w-4 accent-[#3E7D1F]"
+                      className="mt-0.5 h-4 w-4 accent-[#3E7D1F] rounded"
                     />
-                    <span className="text-[14px] text-[var(--text-primary)] leading-snug">
-                      Keep me signed in on this phone
+                    <span className="text-[13.5px] text-[var(--text-primary)] leading-snug">
+                      Keep me signed in on this device
                       <span className="block text-[12px] text-[var(--text-muted)]">
-                        Only select this on a personal phone, not a shared office computer.
+                        Only select on a personal phone or computer.
                       </span>
                     </span>
                   </label>
@@ -313,18 +423,18 @@ export function LoginPage({
                   </Button>
                 </form>
 
-                <div className="pt-3 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-[14px]">
+                <div className="pt-3 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
                   <button
                     type="button"
                     onClick={onForgotPassword}
-                    className="font-bold text-[var(--text-link)] hover:underline min-h-[44px] inline-flex items-center"
+                    className="font-semibold text-[var(--text-link)] hover:underline min-h-[36px] inline-flex items-center"
                   >
                     Forgot password?
                   </button>
                   <button
                     type="button"
                     onClick={onRegister}
-                    className="font-bold text-[var(--green-700)] hover:underline min-h-[44px] inline-flex items-center"
+                    className="font-semibold text-[var(--green-700)] dark:text-[#B0E888] hover:underline min-h-[36px] inline-flex items-center"
                   >
                     Register as a new farmer
                   </button>
@@ -332,12 +442,12 @@ export function LoginPage({
               </>
             ) : (
               <>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center gap-2 text-[var(--text-heading)]">
                     <ShieldCheck className="w-6 h-6" aria-hidden="true" />
-                    <h1 className="klba-page-title">Two-step verification</h1>
+                    <h2 className="klba-page-title">Two-step verification</h2>
                   </div>
-                  <p className="text-[15px] text-[var(--text-muted)]">
+                  <p className="text-[14.5px] text-[var(--text-muted)]">
                     Confirm sign-in for <strong>{challenge.userName}</strong> ({formatRoleLabel(challenge.role)}).
                   </p>
                 </div>
@@ -348,36 +458,44 @@ export function LoginPage({
                     style={{
                       backgroundColor: 'var(--status-error-bg)',
                       color: 'var(--status-error-fg)',
-                      borderColor: 'var(--maroon)',
+                      borderColor: 'var(--status-error-border)',
                     }}
-                    className="rounded-lg border px-4 py-3 text-[14px] font-bold"
+                    className="rounded-lg border px-4 py-3 text-[13.5px] font-semibold"
                   >
                     {error}
                   </div>
                 )}
 
-                <div className="flex gap-2">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--line)]">
                   {challenge.availableMethods.includes('totp') && (
-                    <Button
-                      variant={method === 'totp' ? 'primary' : 'secondary'}
+                    <button
+                      type="button"
                       onClick={() => setMethod('totp')}
-                      className="flex-1 text-[14px]"
+                      className={`min-h-[38px] rounded-md text-[13.5px] font-semibold transition-all ${
+                        method === 'totp'
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
                     >
                       Authenticator app
-                    </Button>
+                    </button>
                   )}
-                  <Button
-                    variant={method === 'sms' ? 'primary' : 'secondary'}
+                  <button
+                    type="button"
                     onClick={handleSwitchToSms}
                     disabled={submitting}
-                    className="flex-1 text-[14px]"
+                    className={`min-h-[38px] rounded-md text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+                      method === 'sms'
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
                   >
                     <Smartphone className="w-4 h-4" aria-hidden="true" />
                     SMS code
-                  </Button>
+                  </button>
                 </div>
 
-                <p className="text-[14px] text-[var(--text-muted)]">
+                <p className="text-[13.5px] text-[var(--text-muted)]">
                   {method === 'totp'
                     ? 'Enter the 6-digit code from your authenticator app.'
                     : `Enter the 6-digit SMS code sent to ${maskedPhone}.`}
@@ -388,16 +506,18 @@ export function LoginPage({
                     style={{
                       backgroundColor: 'var(--status-verified-bg)',
                       color: 'var(--status-verified-fg)',
+                      borderColor: 'var(--status-verified-border)',
                     }}
-                    className="rounded-lg border border-[var(--green-700)] px-4 py-2.5 text-[14px] flex items-center justify-between gap-2"
+                    className="rounded-lg border px-4 py-2.5 text-[13.5px] flex items-center justify-between gap-2"
                   >
                     <span>
-                      Preview verification code: <strong className="tabular-nums tracking-wider">{smsHint}</strong>
+                      Preview verification code:{' '}
+                      <strong className="font-mono tabular-nums tracking-wider">{smsHint}</strong>
                     </span>
                     <button
                       type="button"
                       onClick={() => setCode(smsHint)}
-                      className="underline font-bold text-[13px] min-h-[32px]"
+                      className="underline font-semibold text-[13px] min-h-[28px]"
                     >
                       Use code
                     </button>
@@ -412,7 +532,7 @@ export function LoginPage({
                     inputMode="numeric"
                     maxLength={6}
                     placeholder="000000"
-                    className="tracking-[0.25em] font-bold tabular-nums text-center text-[20px]"
+                    className="tracking-[0.28em] font-mono font-bold tabular-nums text-center text-[20px]"
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   />
@@ -422,7 +542,7 @@ export function LoginPage({
                   </Button>
 
                   <Button
-                    variant="secondary"
+                    variant="ghost"
                     className="w-full"
                     onClick={() => {
                       setChallenge(null);
@@ -437,40 +557,44 @@ export function LoginPage({
               </>
             )}
           </Card>
-        </div>
 
-        {/* Right: Staff & Farmer quick sign-in */}
-        <div className="lg:col-span-6 space-y-4">
-          <Card className="space-y-4">
-            <div>
-              <h2 className="klba-section-heading">Sample accounts</h2>
-              <p className="text-[14px] text-[var(--text-muted)] mt-1">
-                Select an account to fill the form or sign in directly.
-              </p>
+          {/* Sample Accounts */}
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="klba-section-heading">Sample accounts</h3>
+                <p className="text-[13px] text-[var(--text-muted)]">
+                  Explore farmer, recording officer, finance, IT admin, and CEO workspaces.
+                </p>
+              </div>
             </div>
 
-            <ul className="divide-y divide-[var(--line)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {SAMPLE_ACCOUNTS.map((item) => (
-                <li
+                <div
                   key={item.roleKey}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="rounded-xl border border-[var(--line)] bg-[var(--bg-surface-muted)]/45 p-3 flex flex-col justify-between gap-2.5 hover:border-[var(--line-strong)] transition-colors"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-[15px] text-[var(--text-primary)]">
-                        {item.name}
-                      </span>
-                      <StatusChip
-                        status={item.needs2FA ? 'pending' : 'verified'}
-                        label={item.roleLabel}
-                      />
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-full bg-[var(--bg-surface)] border border-[var(--line)] text-[11.5px] font-bold text-[var(--text-primary)] inline-flex items-center justify-center shrink-0 mt-0.5">
+                      {getInitials(item.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[13.5px] text-[var(--text-primary)] truncate">
+                          {item.name}
+                        </span>
+                        <StatusChip
+                          status={item.needs2FA ? 'pending' : 'verified'}
+                          label={item.roleLabel}
+                        />
+                      </div>
+                      <p className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
+                        {item.detail}
+                      </p>
                     </div>
-                    <p className="text-[13px] text-[var(--text-muted)] break-all">
-                      {item.identifier} · {item.phone}
-                    </p>
-                    <p className="text-[12px] text-[var(--text-muted)]">{item.detail}</p>
                   </div>
-                  <div className="flex gap-2 shrink-0">
+                  <div className="flex gap-1.5">
                     <Button
                       variant="secondary"
                       disabled={submitting}
@@ -479,7 +603,7 @@ export function LoginPage({
                         setChallenge(null);
                         setError(null);
                       }}
-                      className="text-[13px] px-3"
+                      className="flex-1 text-[12.5px] min-h-[34px] px-2.5"
                     >
                       Fill
                     </Button>
@@ -487,17 +611,17 @@ export function LoginPage({
                       variant="primary"
                       disabled={submitting}
                       onClick={() => handleSampleSignIn(item)}
-                      className="text-[13px] px-3"
+                      className="flex-1 text-[12.5px] min-h-[34px] px-2.5"
                     >
                       Sign in
                     </Button>
                   </div>
-                </li>
+                </div>
               ))}
-            </ul>
+            </div>
           </Card>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
@@ -588,25 +712,25 @@ export function ForgotPasswordPage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <header className="bg-[var(--bg-topbar)] border-b-[3px] border-[#7B1113]">
-        <div className="max-w-xl mx-auto flex items-center gap-2.5 px-4 py-2.5 min-h-[60px]">
-          <KlbaLogo size={40} />
-          <p className="text-[15px] sm:text-[17px] font-bold">KENYA STUD BOOK SYSTEM</p>
+      <header className="klba-topbar border-b-2 border-[#7B1113]/90">
+        <div className="max-w-xl mx-auto flex items-center gap-3 px-4 py-1.5 min-h-[70px]">
+          <KlbaLogo size={56} />
+          <p className="text-[15px] font-bold tracking-[-0.02em]">Kenya Stud Book</p>
         </div>
       </header>
 
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 py-10">
-        <Card className="p-6 sm:p-7 space-y-5">
-          <div className="space-y-1">
+      <main className="flex-1 max-w-xl w-full mx-auto px-4 py-10 klba-page-enter">
+        <Card className="p-6 sm:p-8 space-y-5 shadow-[var(--shadow-sm)]">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-[var(--text-heading)]">
-              <KeyRound className="w-6 h-6" aria-hidden="true" />
+              <KeyRound className="w-5 h-5" aria-hidden="true" />
               <h1 className="klba-page-title">
                 {step === 'request' ? 'Farmer password reset' : 'Enter reset code'}
               </h1>
             </div>
-            <p className="text-[15px] text-[var(--text-muted)]">
+            <p className="text-[14px] text-[var(--text-muted)] leading-relaxed">
               {step === 'request'
-                ? 'Farmers: enter your account email to receive a 6-digit password reset code valid for 15 minutes. Staff and employees: please contact the IT Admin to reset your password.'
+                ? 'Farmers: enter your account email to receive a 6-digit password reset code valid for 15 minutes. Staff and employees: contact the IT Admin for a password reset.'
                 : 'Enter the 6-digit code sent to your email and choose a new password.'}
             </p>
           </div>
@@ -617,9 +741,9 @@ export function ForgotPasswordPage({
               style={{
                 backgroundColor: 'var(--status-error-bg)',
                 color: 'var(--status-error-fg)',
-                borderColor: 'var(--maroon)',
+                borderColor: 'var(--status-error-border)',
               }}
-              className="rounded-lg border px-4 py-3 text-[14px] font-bold"
+              className="rounded-lg border px-4 py-3 text-[13.5px] font-semibold"
             >
               {error}
             </div>
@@ -631,18 +755,20 @@ export function ForgotPasswordPage({
               style={{
                 backgroundColor: 'var(--status-verified-bg)',
                 color: 'var(--status-verified-fg)',
-                borderColor: 'var(--green-700)',
+                borderColor: 'var(--status-verified-border)',
               }}
-              className="rounded-lg border px-4 py-3 text-[14px] space-y-2"
+              className="rounded-lg border px-4 py-3 text-[13.5px] space-y-2"
             >
-              <p className="font-bold">{infoMessage}</p>
+              <p className="font-semibold">{infoMessage}</p>
               {previewCode && (
-                <div className="pt-2 border-t border-[var(--green-700)]/30 flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2 border-t border-[var(--status-verified-border)] flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[13px]">
-                    Preview email code: <strong className="font-mono text-[15px]">{previewCode}</strong>
+                    Preview email code:{' '}
+                    <strong className="font-mono text-[15px] tabular-nums">{previewCode}</strong>
                   </p>
                   <Button
                     variant="secondary"
+                    className="min-h-[34px] text-[13px]"
                     onClick={() => {
                       setCode(previewCode);
                       setStep('reset');
@@ -669,18 +795,18 @@ export function ForgotPasswordPage({
               <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
                 {submitting ? 'Sending code...' : 'Send 6-digit reset code'}
               </Button>
-              <div className="flex flex-wrap justify-between gap-2 pt-2">
+              <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-[var(--line)]">
                 <button
                   type="button"
                   onClick={onBackToLogin}
-                  className="text-[14px] font-bold text-[var(--text-link)] hover:underline min-h-[44px]"
+                  className="text-[13.5px] font-semibold text-[var(--text-link)] hover:underline min-h-[36px]"
                 >
                   Back to sign in
                 </button>
                 <button
                   type="button"
                   onClick={() => setStep('reset')}
-                  className="text-[14px] text-[var(--text-link)] hover:underline min-h-[44px]"
+                  className="text-[13.5px] text-[var(--text-muted)] hover:text-[var(--text-link)] hover:underline min-h-[36px]"
                 >
                   Already have a 6-digit code?
                 </button>
@@ -705,6 +831,7 @@ export function ForgotPasswordPage({
                     maxLength={6}
                     inputMode="numeric"
                     placeholder="123456"
+                    className="font-mono tracking-[0.2em] tabular-nums"
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   />
@@ -739,21 +866,21 @@ export function ForgotPasswordPage({
               <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
                 {submitting ? 'Saving password...' : 'Save new password'}
               </Button>
-              <div className="flex flex-wrap justify-between gap-2 pt-2">
+              <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-[var(--line)]">
                 <button
                   type="button"
                   onClick={() => {
                     setStep('request');
                     setError(null);
                   }}
-                  className="text-[14px] text-[var(--text-link)] hover:underline min-h-[44px]"
+                  className="text-[13.5px] text-[var(--text-muted)] hover:text-[var(--text-link)] hover:underline min-h-[36px]"
                 >
                   Request a new code
                 </button>
                 <button
                   type="button"
                   onClick={onBackToLogin}
-                  className="text-[14px] font-bold text-[var(--text-link)] hover:underline min-h-[44px]"
+                  className="text-[13.5px] font-semibold text-[var(--text-link)] hover:underline min-h-[36px]"
                 >
                   Back to sign in
                 </button>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
 import { KNumberTag, StatusChip, type StatusKind } from './Primitives';
 
 export interface StudBookRow {
@@ -72,7 +72,7 @@ export function DataTable({ rows, caption = 'Sample Stud Book Records' }: DataTa
             Search table records
           </label>
           <Search
-            className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -81,16 +81,26 @@ export function DataTable({ rows, caption = 'Sample Stud Book Records' }: DataTa
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search K number, name, breed..."
-            className="w-full min-h-[44px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-9 pr-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            className="w-full min-h-[40px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-10 pr-9 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all hover:border-[var(--line-strong)] focus:outline-none focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--focus-ring)]/20"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
-        <p className="text-[14px] text-[var(--text-muted)] tabular-nums">
+        <p className="text-[13px] font-medium text-[var(--text-muted)] tabular-nums">
           {visibleRows.length} of {rows.length} records
         </p>
       </div>
 
-      <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] overflow-hidden">
-        <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
+      <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] overflow-hidden shadow-[var(--shadow-xs)]">
+        <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
           <table className="w-full border-collapse klba-table-text text-left">
             <caption className="sr-only">{caption}</caption>
             <thead className="sticky top-0 z-10 bg-[var(--bg-table-head)] border-b border-[var(--line)]">
@@ -102,22 +112,22 @@ export function DataTable({ rows, caption = 'Sample Stud Book Records' }: DataTa
                       key={col.key}
                       scope="col"
                       aria-sort={getAriaSort(col.key)}
-                      className="px-4 py-2.5 font-bold text-[var(--text-primary)] whitespace-nowrap"
+                      className="px-4 py-2.5 text-[12.5px] font-semibold text-[var(--text-muted)] whitespace-nowrap"
                     >
                       <button
                         type="button"
                         onClick={() => toggleSort(col.key)}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] text-left hover:text-[var(--text-heading)]"
+                        className="inline-flex items-center gap-1.5 min-h-[30px] text-left hover:text-[var(--text-primary)] transition-colors"
                       >
                         <span>{col.label}</span>
                         {active ? (
                           sortDir === 'asc' ? (
-                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                            <ArrowUp className="w-3.5 h-3.5 text-[var(--text-heading)]" aria-hidden="true" />
                           ) : (
-                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            <ArrowDown className="w-3.5 h-3.5 text-[var(--text-heading)]" aria-hidden="true" />
                           )
                         ) : (
-                          <ArrowUpDown className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
+                          <ArrowUpDown className="w-3.5 h-3.5 opacity-40" aria-hidden="true" />
                         )}
                       </button>
                     </th>
@@ -130,7 +140,7 @@ export function DataTable({ rows, caption = 'Sample Stud Book Records' }: DataTa
                 <tr>
                   <td
                     colSpan={columns.length}
-                    className="px-4 py-8 text-center text-[14px] text-[var(--text-muted)]"
+                    className="px-4 py-10 text-center text-[14px] text-[var(--text-muted)]"
                   >
                     No matching records found for &ldquo;{query}&rdquo;.
                   </td>
@@ -139,26 +149,26 @@ export function DataTable({ rows, caption = 'Sample Stud Book Records' }: DataTa
                 visibleRows.map((row, idx) => (
                   <tr
                     key={row.id}
-                    className={`border-b border-[var(--line)] last:border-b-0 ${
+                    className={`border-b border-[var(--line)] last:border-b-0 transition-colors hover:bg-[var(--bg-hover)] ${
                       idx % 2 === 1 ? 'bg-[var(--bg-zebra)]' : 'bg-[var(--bg-surface)]'
                     }`}
                   >
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-4 py-2.5 whitespace-nowrap">
                       <KNumberTag value={row.kNumber} />
                     </td>
-                    <td className="px-4 py-3 font-bold text-[var(--text-primary)] whitespace-nowrap">
+                    <td className="px-4 py-2.5 font-semibold text-[var(--text-primary)] whitespace-nowrap">
                       {row.animalName}
                     </td>
-                    <td className="px-4 py-3 text-[var(--text-primary)] whitespace-nowrap">
+                    <td className="px-4 py-2.5 text-[var(--text-primary)] whitespace-nowrap">
                       {row.breed}
                     </td>
-                    <td className="px-4 py-3 text-[var(--text-primary)] whitespace-nowrap">
+                    <td className="px-4 py-2.5 text-[var(--text-primary)] whitespace-nowrap">
                       {row.animalClass}
                     </td>
-                    <td className="px-4 py-3 text-[var(--text-muted)] tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-2.5 text-[var(--text-muted)] font-mono text-[12.5px] tabular-nums whitespace-nowrap">
                       {row.herdNumber}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-4 py-2.5 whitespace-nowrap">
                       <StatusChip status={row.status} label={row.statusLabel} />
                     </td>
                   </tr>

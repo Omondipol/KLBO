@@ -160,10 +160,22 @@ export function AnimalRegistrationPage({
     return groups;
   }, [breeds]);
 
+  const isBoranSelected = Boolean(
+    selectedBreed &&
+      (selectedBreed.id === 'b-bn' ||
+        selectedBreed.gradingGroup === 'BORAN' ||
+        selectedBreed.name.trim().toLowerCase() === 'boran')
+  );
+
   const addCurrentToBatch = () => {
     setError(null);
-    if (!name.trim() || !earTag.trim() || !breedId || !birthDate) {
-      setError('Fill in name, ear tag, breed, sex, and birth date before adding to batch.');
+    if (!name.trim() || !earTag.trim() || !breedId) {
+      setError('Fill in name, ear tag, breed, and sex before adding to batch.');
+      return;
+    }
+    const normName = name.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (batchQueue.some((item) => item.name.trim().replace(/\s+/g, ' ').toLowerCase() === normName)) {
+      setError(`Animal name "${name.trim()}" is already in this batch. Each animal must have a unique name.`);
       return;
     }
     const upperTag = earTag.trim().toUpperCase();
@@ -206,12 +218,12 @@ export function AnimalRegistrationPage({
       return;
     }
     const hasCurrentFields = Boolean(name.trim() || earTag.trim());
-    if (batchQueue.length === 0 && (!name.trim() || !earTag.trim() || !breedId || !birthDate)) {
-      setError('Name, ear tag, breed, sex, and birth date are required.');
+    if (batchQueue.length === 0 && (!name.trim() || !earTag.trim() || !breedId)) {
+      setError('Name, ear tag, breed, and sex are required.');
       return;
     }
-    if (hasCurrentFields && (!name.trim() || !earTag.trim() || !breedId || !birthDate)) {
-      setError('Complete the current animal details or clear them before submitting the batch.');
+    if (hasCurrentFields && (!name.trim() || !earTag.trim() || !breedId)) {
+      setError('Complete the current animal name, ear tag, and breed or clear them before submitting the batch.');
       return;
     }
     setSubmitting(saveAs);
@@ -270,9 +282,15 @@ export function AnimalRegistrationPage({
       if (saveAs === 'draft') {
         onShowToast('success', `Draft saved for ${res.animal.name}.`);
       } else {
+        const ids = [
+          res.animal.kNumber ? `K No. ${res.animal.kNumber}` : null,
+          res.animal.regNumber ? `Reg. No. ${res.animal.regNumber}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         onShowToast(
           'success',
-          `Registration submitted (${res.animal.tempRef}) — Class ${res.animal.animalClass}.`
+          `Registered ${res.animal.name} — Class ${res.animal.animalClass}${ids ? ` · ${ids}` : ''}.`
         );
       }
       onCreated(res.animal.id);
@@ -334,7 +352,7 @@ export function AnimalRegistrationPage({
         />
         <h1 className="klba-page-title">Register Animal</h1>
         <p className="text-[14px] text-[var(--text-muted)] mt-1">
-          Submit a new animal registration for a verified farm or save it as a draft.
+          Submit a new animal registration for a verified farm or save as a draft. K No. and Reg. No. are assigned automatically on submission, and grading is calculated from whatever details are provided.
         </p>
       </div>
 
@@ -410,9 +428,9 @@ export function AnimalRegistrationPage({
 
             <TextField
               id="reg-dob"
-              label="Date of birth"
+              label="Date of birth (optional)"
               type="date"
-              required
+              helper="Leave blank if exact birth date is unknown."
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
             />
@@ -435,17 +453,20 @@ export function AnimalRegistrationPage({
             )}
           </div>
 
+          <p className="text-[13px] text-[var(--text-muted)]">
+            Dam and sire are optional if unknown. Type at least 2 characters (K No., Reg. No., ear tag, or name) to search registered parents.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <ParentPicker
               id="reg-dam"
-              label="Dam (mother)"
+              label="Dam (mother, optional)"
               sex="female"
               value={dam}
               onChange={setDam}
             />
             <ParentPicker
               id="reg-sire"
-              label="Sire (father)"
+              label="Sire (father, optional)"
               sex="male"
               value={sire}
               onChange={setSire}
@@ -484,8 +505,17 @@ export function AnimalRegistrationPage({
             />
             <TextField
               id="reg-colour"
-              label="Colour and markings"
-              placeholder="e.g. Black and white pied, white star"
+              label="Colour and markings (optional)"
+              placeholder={
+                isBoranSelected
+                  ? 'Optional — can be added later as coat changes'
+                  : 'e.g. Black and white pied, white star'
+              }
+              helper={
+                isBoranSelected
+                  ? 'Boran coat colour and markings change as cattle mature and are administered later.'
+                  : undefined
+              }
               value={colourMarkings}
               onChange={(e) => setColourMarkings(e.target.value)}
             />
@@ -529,7 +559,8 @@ export function AnimalRegistrationPage({
                       </span>
                     </p>
                     <p className="text-[12px] text-[var(--text-muted)]">
-                      {item.breedName} · <span className="capitalize">{item.sex}</span> · Class {item.animalClass} · DOB {item.birthDate}
+                      {item.breedName} · <span className="capitalize">{item.sex}</span> · Class {item.animalClass}
+                      {item.birthDate ? ` · DOB ${item.birthDate}` : ' · DOB not recorded'}
                     </p>
                   </div>
                   <button

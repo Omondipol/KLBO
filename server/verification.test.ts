@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildLineageChecklist,
   determineVerificationRoute,
+  findAnimalWithSameName,
   issueVerificationNumbers,
 } from './verification';
 import { createSeedDatabase } from './seed';
@@ -231,3 +232,47 @@ test('Lineage checklist detects duplicate ear tags, unverified parents, and bree
   assert.equal(byKey.breeds_consistent.status, 'fail');
   assert.equal(byKey.ear_tag_unique.status, 'fail');
 });
+
+test('Foundation animals automatically receive both a K number and a fallback Reg number', () => {
+  const seed = createSeedDatabase();
+  const boran = seed.breeds.find((b) => b.name.toLowerCase() === 'boran') ?? seed.breeds[0];
+  const animal: Animal = {
+    id: 'foundation-auto-1',
+    tempRef: 'APP-2026-000888',
+    kNumber: null,
+    regNumber: null,
+    farmId: 'f-1',
+    name: 'Unique Foundation Cow',
+    earTag: 'KE-FND-888',
+    breedId: boran.id,
+    sex: 'female',
+    birthDate: '',
+    damId: null,
+    sireId: null,
+    animalClass: 'Foundation',
+    ruleVersionUsed: 1,
+    status: 'pending_verification',
+    verificationRoute: 'office',
+    firstPaymentAmount: 0,
+    createdAt: new Date().toISOString(),
+  };
+
+  const issued = issueVerificationNumbers(seed, animal, boran, 2026);
+  assert.ok(issued.kNumber.startsWith('K26'), 'Must assign a K number');
+  assert.ok(issued.regNumber && issued.regNumber.length > 0, 'Must assign a Reg number even for Foundation');
+});
+
+test('findAnimalWithSameName enforces case-insensitive uniqueness and ignores rejected records', () => {
+  const seed = createSeedDatabase();
+  const base = seed.animals[0];
+  const list: Animal[] = [
+    { ...base, id: 'a-1', name: 'Savannah Pride', status: 'verified' },
+    { ...base, id: 'a-2', name: 'Old Bull', status: 'rejected' },
+  ];
+
+  assert.equal(findAnimalWithSameName(list, '  savannah   pride ')?.id, 'a-1');
+  assert.equal(findAnimalWithSameName(list, 'Savannah Pride', 'a-1'), undefined);
+  assert.equal(findAnimalWithSameName(list, 'Old Bull'), undefined);
+  assert.equal(findAnimalWithSameName(list, 'Brand New Name'), undefined);
+});
+

@@ -8,6 +8,7 @@ import {
   determineVerificationRoute,
   formatAnnualKNumber,
   formatHerdBookNumber,
+  formatRegNumber,
 } from '../src/domain/classRules';
 import { resolveRegionForCounty } from './onboarding';
 import { normalizeSpecializations } from './authSecurity';
@@ -288,7 +289,7 @@ export function issueVerificationNumbers(
   classCounters[animal.animalClass] = nextClassSeq;
 
   const template = draft.settings.herdBookTemplates?.[animal.animalClass] ?? '';
-  const regNumber = formatHerdBookNumber(template, {
+  const templatedReg = formatHerdBookNumber(template, {
     seq: nextClassSeq,
     volume: draft.settings.herdBookVolume ?? DEFAULT_HERD_BOOK_VOLUME,
     year,
@@ -299,7 +300,31 @@ export function issueVerificationNumbers(
   draft.numberCounters.regNumberSeqByBreed[breed.code] =
     (draft.numberCounters.regNumberSeqByBreed[breed.code] ?? 0) + 1;
 
+  // Ensure every animal receives a Reg No. automatically even when class template is blank (e.g. Foundation)
+  const regNumber =
+    templatedReg ??
+    formatRegNumber(breed.code, draft.numberCounters.regNumberSeqByBreed[breed.code]);
+
   return { kNumber, regNumber, kSequence: nextKSeq, classSequence: nextClassSeq };
+}
+
+export function normalizeAnimalName(name: string): string {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function findAnimalWithSameName(
+  animals: Animal[],
+  candidateName: string,
+  excludeId?: string
+): Animal | undefined {
+  const norm = normalizeAnimalName(candidateName);
+  if (!norm) return undefined;
+  return animals.find(
+    (a) =>
+      a.id !== excludeId &&
+      a.status !== 'rejected' &&
+      normalizeAnimalName(a.name) === norm
+  );
 }
 
 export interface IncomingInspectorPhoto {

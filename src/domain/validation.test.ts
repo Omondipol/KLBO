@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyFixedTwoDecimalMilkInput,
+  formatMilkYield,
   validateLabEntry,
   validateLactationCertEligibility,
   validateMilkEntry,
@@ -152,17 +154,43 @@ test('milk entry rejects future date, duplicate date, beef breed, male, and unre
   assert.equal(highWarn.valid, true);
   assert.ok(highWarn.warnings.length > 0);
 
+  const atMax = validateMilkEntry({
+    animal: cow,
+    breed: dairyBreed,
+    lactation: activeLactation,
+    existingEntries: [],
+    date: '2026-12-21',
+    morningYield: 100,
+    eveningYield: 10,
+    todayStr: '2026-12-23',
+  });
+  assert.equal(atMax.valid, true);
+  assert.ok(atMax.warnings.length > 0);
+
   const excessive = validateMilkEntry({
     animal: cow,
     breed: dairyBreed,
     lactation: activeLactation,
     existingEntries: [],
     date: '2026-12-21',
-    morningYield: 65,
+    morningYield: 100.01,
     eveningYield: 10,
     todayStr: '2026-12-23',
   });
   assert.equal(excessive.valid, false);
+});
+
+test('fixed 2-decimal milk yield formatter shifts digits and caps at 10000 (100.00 L)', () => {
+  assert.equal(applyFixedTwoDecimalMilkInput(''), '');
+  assert.equal(applyFixedTwoDecimalMilkInput('25'), '0.25');
+  assert.equal(applyFixedTwoDecimalMilkInput('250'), '2.50');
+  assert.equal(applyFixedTwoDecimalMilkInput('2500'), '25.00');
+  assert.equal(applyFixedTwoDecimalMilkInput('10000'), '100.00');
+  assert.equal(applyFixedTwoDecimalMilkInput('10001'), '100.00');
+  assert.equal(applyFixedTwoDecimalMilkInput('2.500', '2.50'), '25.00');
+  assert.equal(applyFixedTwoDecimalMilkInput('0.0', '0.00'), '');
+  assert.equal(formatMilkYield(14), '14.00');
+  assert.equal(formatMilkYield(12.5), '12.50');
 });
 
 test('lactation certificate checks active lactation, flags, and minimum verified count', () => {

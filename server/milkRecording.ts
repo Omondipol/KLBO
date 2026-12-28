@@ -217,8 +217,10 @@ export function createMilkEntryWithRules(
   // Run full date/yield/duplicate validation alongside eligibility
   const morningRaw = payload.morningYield;
   const eveningRaw = payload.eveningYield;
-  const morning = morningRaw === '' || morningRaw === null || morningRaw === undefined ? NaN : Number(morningRaw);
-  const evening = eveningRaw === '' || eveningRaw === null || eveningRaw === undefined ? NaN : Number(eveningRaw);
+  const rawMorning = morningRaw === '' || morningRaw === null || morningRaw === undefined ? NaN : Number(morningRaw);
+  const rawEvening = eveningRaw === '' || eveningRaw === null || eveningRaw === undefined ? NaN : Number(eveningRaw);
+  const morning = Number.isFinite(rawMorning) ? Math.round(rawMorning * 100) / 100 : NaN;
+  const evening = Number.isFinite(rawEvening) ? Math.round(rawEvening * 100) / 100 : NaN;
 
   const check = validateMilkEntry({
     animal,
@@ -226,8 +228,8 @@ export function createMilkEntryWithRules(
     lactation: eligibility.activeLactation,
     existingEntries: draft.milkEntries,
     date: String(payload.date || '').trim(),
-    morningYield: morning,
-    eveningYield: evening,
+    morningYield: rawMorning,
+    eveningYield: rawEvening,
     todayStr,
   });
 
@@ -276,7 +278,7 @@ export function createMilkEntryWithRules(
       recipientSpecialization: 'milk_recorder',
       recipientUserId: recorder.id,
       title: `New milk record (${county}) — ${animal!.name}`,
-      message: `${check.totalYield} L on ${entry.date} (${entry.source === 'farmer_reported' ? 'Farmer — unverified' : 'Staff verified'}).`,
+      message: `${check.totalYield.toFixed(2)} L on ${entry.date} (${entry.source === 'farmer_reported' ? 'Farmer — unverified' : 'Staff verified'}).`,
       entityType: 'milk',
       entityId: entry.id,
       readBy: [],
@@ -319,7 +321,7 @@ export function createMilkEntryWithRules(
       recipientSpecialization: 'lab_staff',
       recipientUserId: labUser.id,
       title: `Lab results needed — ${animal!.kNumber || animal!.name}`,
-      message: `${animal!.name} (${farm?.herdNumber || farm?.name || county}) recorded ${check.totalYield} L on ${entry.date}.`,
+      message: `${animal!.name} (${farm?.herdNumber || farm?.name || county}) recorded ${check.totalYield.toFixed(2)} L on ${entry.date}.`,
       entityType: 'milk_lab',
       entityId: entry.id,
       readBy: [],
@@ -410,8 +412,8 @@ export function editMilkEntryWithReason(
     totalYield: item.totalYield,
   };
   item.date = nextDate;
-  item.morningYield = Number(updates.morningYield);
-  item.eveningYield = Number(updates.eveningYield);
+  item.morningYield = Math.round(Number(updates.morningYield) * 100) / 100;
+  item.eveningYield = Math.round(Number(updates.eveningYield) * 100) / 100;
   item.totalYield = check.totalYield;
   if (updates.notes !== undefined) item.notes = String(updates.notes).trim();
   item.warning = check.warnings.length > 0 ? check.warnings.join(' ') : undefined;
@@ -563,11 +565,19 @@ export function recordLabTestDayBatch(
       throw new Error(`${animal.name} is not a dairy or dual-purpose animal.`);
     }
 
-    const am = Number(row.amYield);
-    const pm = Number(row.pmYield);
+    const rawAm = Number(row.amYield);
+    const rawPm = Number(row.pmYield);
+    if (!Number.isFinite(rawAm) || rawAm < 0 || rawAm > 100) {
+      throw new Error(`AM yield for ${animal.name} must be between 0.00 and 100.00 litres.`);
+    }
+    if (!Number.isFinite(rawPm) || rawPm < 0 || rawPm > 100) {
+      throw new Error(`PM yield for ${animal.name} must be between 0.00 and 100.00 litres.`);
+    }
+    const am = Math.round(rawAm * 100) / 100;
+    const pm = Math.round(rawPm * 100) / 100;
     const daysYield =
       row.daysYield != null && Number.isFinite(Number(row.daysYield)) && Number(row.daysYield) > 0
-        ? Number(row.daysYield)
+        ? Math.round(Number(row.daysYield) * 100) / 100
         : Math.round((am + pm) * 100) / 100;
     const { fatKg, proteinKg } = calculateLabComponentKgs(
       daysYield,

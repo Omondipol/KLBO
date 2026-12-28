@@ -45,8 +45,8 @@ export function PublicVerifyCertPage({
     <div className="min-h-screen bg-[#F5F7F2] text-[#111111] flex flex-col">
       <header className="bg-white border-b border-[#D9DED5]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <KlbaLogo size={40} />
+          <div className="flex items-center gap-3.5">
+            <KlbaLogo size={68} />
             <div>
               <div className="text-sm font-bold tracking-tight text-[#111111]">
                 Kenya Livestock Breeders Association

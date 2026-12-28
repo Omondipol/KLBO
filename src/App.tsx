@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
+  Award,
   Bell,
   BookOpen,
   Building2,
   ClipboardCheck,
+  FileCheck2,
   Hash,
   Home,
   LayoutDashboard,
@@ -19,6 +21,7 @@ import {
   Printer,
   Receipt,
   ScrollText,
+  Search,
   ShieldCheck,
   Sun,
   User as UserIcon,
@@ -27,11 +30,11 @@ import {
   X,
 } from 'lucide-react';
 import { KlbaLogo } from './components/ds/KlbaLogo';
+import { CommandPalette, type PaletteNavItem } from './components/ds/CommandPalette';
+import { OfficeDashboard } from './components/ds/OfficeDashboard';
 import {
   Breadcrumbs,
   Button,
-  Card,
-  StatusChip,
   ToastHost,
   type ToastItem,
 } from './components/ds/Primitives';
@@ -47,7 +50,9 @@ import {
 } from './components/foundation/RecordViews';
 import { AccountsSectionPage } from './components/accounts/AccountsSectionPage';
 import { PublicVerifyCertPage } from './components/certificates/PublicVerifyCertPage';
+import { CertificatesPage } from './components/certificates/CertificatesPage';
 import { TransfersPage } from './components/certificates/TransfersPage';
+import { BirthNotificationsPage } from './components/boran/BirthNotificationsPage';
 import { MilkRecordingPage } from './components/milk/MilkRecordingPage';
 import { StaffToolsPage, type StaffToolsTab } from './components/staff/StaffToolsPage';
 import { AdminExecutivePage, type AdminExecTab } from './components/admin/AdminExecutivePage';
@@ -103,8 +108,10 @@ type RouteState =
   | { page: 'animal-detail'; animalId: string }
   | { page: 'breeds-rules' }
   | { page: 'milk' }
+  | { page: 'birth-notifications' }
   | { page: 'staff-tools'; initialTab?: StaffToolsTab }
   | { page: 'admin-executive'; initialTab?: AdminExecTab }
+  | { page: 'certificates' }
   | { page: 'transfers' }
   | { page: 'accounts' }
   | { page: 'payments' }
@@ -178,7 +185,9 @@ function parseHashRoute(rawHash: string): RouteState {
       : undefined) as AdminExecTab | undefined;
     return { page: 'admin-executive', initialTab: tab };
   }
+  if (pathPart === '/certificates') return { page: 'certificates' };
   if (pathPart === '/transfers') return { page: 'transfers' };
+  if (pathPart === '/birth-notifications') return { page: 'birth-notifications' };
   if (pathPart === '/accounts') return { page: 'accounts' };
   if (pathPart === '/payments') return { page: 'payments' };
   if (pathPart === '/learn') return { page: 'learn' };
@@ -243,8 +252,12 @@ function buildHashForRoute(route: RouteState): string {
       return route.initialTab
         ? `#/admin-executive?tab=${encodeURIComponent(route.initialTab)}`
         : '#/admin-executive';
+    case 'certificates':
+      return '#/certificates';
     case 'transfers':
       return '#/transfers';
+    case 'birth-notifications':
+      return '#/birth-notifications';
     case 'accounts':
       return '#/accounts';
     case 'payments':
@@ -264,21 +277,40 @@ function buildHashForRoute(route: RouteState): string {
   }
 }
 
+type NavSection = 'Overview' | 'Verification' | 'Operations' | 'Administration';
+
 interface NavEntry {
   id: RouteState['page'];
   label: string;
+  section: NavSection;
   mobileLabel?: string;
   icon: typeof Home;
   visible: (user: User) => boolean;
 }
 
+const NAV_SECTION_ORDER: NavSection[] = [
+  'Overview',
+  'Verification',
+  'Operations',
+  'Administration',
+];
+
 const NAV_ITEMS: NavEntry[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: Home, visible: () => true },
-  { id: 'farms', label: 'Farms', icon: Building2, visible: () => true },
-  { id: 'animals', label: 'Animals', icon: PawPrint, visible: () => true },
+  { id: 'dashboard', label: 'Dashboard', section: 'Overview', icon: Home, visible: () => true },
+  { id: 'farms', label: 'Farms', section: 'Overview', icon: Building2, visible: () => true },
+  { id: 'animals', label: 'Animals', section: 'Overview', icon: PawPrint, visible: () => true },
+  {
+    id: 'learn',
+    label: 'Learn',
+    section: 'Overview',
+    mobileLabel: 'Learn',
+    icon: BookOpen,
+    visible: () => true,
+  },
   {
     id: 'farm-verifications',
     label: 'Farm Verifications',
+    section: 'Verification',
     mobileLabel: 'Verify',
     icon: ClipboardCheck,
     visible: (u) => u.role === 'staff' || u.role === 'ceo',
@@ -286,6 +318,7 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'animal-verifications',
     label: 'Animal Verification',
+    section: 'Verification',
     mobileLabel: 'Review',
     icon: ShieldCheck,
     visible: (u) => u.role === 'staff' || u.role === 'ceo',
@@ -293,6 +326,7 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'inspector-visits',
     label: 'My Visits',
+    section: 'Verification',
     mobileLabel: 'Visits',
     icon: MapPin,
     visible: (u) =>
@@ -301,57 +335,42 @@ const NAV_ITEMS: NavEntry[] = [
       (u.role === 'staff' && (u.specializations?.includes('inspector') ?? u.specialization === 'inspector')),
   },
   {
-    id: 'numbering-settings',
-    label: 'Numbers & Formats',
-    mobileLabel: 'Numbers',
-    icon: Hash,
-    visible: (u) => u.role === 'staff' || u.role === 'it_admin' || u.role === 'ceo',
-  },
-  {
-    id: 'breeds-rules',
-    label: 'Breeds & Rules',
-    mobileLabel: 'Breeds',
-    icon: BookOpen,
-    visible: (u) => u.role === 'staff' || u.role === 'it_admin' || u.role === 'ceo',
-  },
-  {
     id: 'milk',
     label: 'Milk Recording',
+    section: 'Operations',
     mobileLabel: 'Milk',
     icon: Milk,
     visible: (u) => u.role === 'farmer' || u.role === 'staff' || u.role === 'ceo',
   },
   {
-    id: 'staff-tools',
-    label: 'Staff Tools',
-    mobileLabel: 'Tools',
-    icon: Wrench,
-    visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
+    id: 'certificates',
+    label: 'Certificates',
+    section: 'Operations',
+    mobileLabel: 'Certs',
+    icon: Award,
+    visible: () => true,
   },
   {
-    id: 'admin-executive',
-    label: 'Admin & Executive',
-    mobileLabel: 'Executive',
-    icon: LayoutDashboard,
-    visible: (u) => u.role === 'ceo' || u.role === 'it_admin',
+    id: 'birth-notifications',
+    label: 'Birth Notifications',
+    section: 'Operations',
+    mobileLabel: 'Births',
+    icon: FileCheck2,
+    visible: (u) =>
+      u.role === 'farmer' || u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
   },
   {
     id: 'transfers',
     label: 'Ownership Transfers',
+    section: 'Operations',
     mobileLabel: 'Transfers',
     icon: ArrowRightLeft,
     visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
   },
   {
-    id: 'learn',
-    label: 'Learn',
-    mobileLabel: 'Learn',
-    icon: BookOpen,
-    visible: () => true,
-  },
-  {
     id: 'accounts',
     label: 'Accounts & Billing',
+    section: 'Operations',
     mobileLabel: 'Accounts',
     icon: Receipt,
     visible: (u) => u.role !== 'staff' && u.role !== 'farmer',
@@ -359,13 +378,47 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'payments',
     label: 'Payments',
+    section: 'Operations',
     mobileLabel: 'Payments',
     icon: Receipt,
     visible: (u) => u.role === 'farmer',
   },
   {
+    id: 'staff-tools',
+    label: 'Staff Tools',
+    section: 'Operations',
+    mobileLabel: 'Tools',
+    icon: Wrench,
+    visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
+  },
+  {
+    id: 'admin-executive',
+    label: 'Executive Suite',
+    section: 'Administration',
+    mobileLabel: 'Executive',
+    icon: LayoutDashboard,
+    visible: (u) => u.role === 'ceo' || u.role === 'it_admin',
+  },
+  {
+    id: 'numbering-settings',
+    label: 'Numbers & Formats',
+    section: 'Administration',
+    mobileLabel: 'Numbers',
+    icon: Hash,
+    visible: (u) => u.role === 'staff' || u.role === 'it_admin' || u.role === 'ceo',
+  },
+  {
+    id: 'breeds-rules',
+    label: 'Breeds & Rules',
+    section: 'Administration',
+    mobileLabel: 'Breeds',
+    icon: BookOpen,
+    visible: (u) => u.role === 'staff' || u.role === 'it_admin' || u.role === 'ceo',
+  },
+  {
     id: 'users',
     label: 'User Management',
+    section: 'Administration',
     mobileLabel: 'Users',
     icon: Users,
     visible: (u) => u.role === 'it_admin' || u.role === 'ceo',
@@ -373,39 +426,70 @@ const NAV_ITEMS: NavEntry[] = [
   {
     id: 'audit-log',
     label: 'Audit Log',
+    section: 'Administration',
     mobileLabel: 'Audit',
     icon: ScrollText,
     visible: (u) => u.role === 'it_admin' || u.role === 'ceo',
   },
-  { id: 'profile', label: 'My Profile', mobileLabel: 'Profile', icon: UserIcon, visible: () => true },
   {
     id: 'letterhead',
     label: 'Official Letterhead',
+    section: 'Administration',
     mobileLabel: 'Letterhead',
     icon: Printer,
     visible: (u) => u.role !== 'farmer',
   },
+  {
+    id: 'profile',
+    label: 'My Profile',
+    section: 'Administration',
+    mobileLabel: 'Profile',
+    icon: UserIcon,
+    visible: () => true,
+  },
 ];
+
+function getInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+}
 
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [sessionMeta, setSessionMeta] = useState<SessionMeta | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('klba_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
   const [moreOpen, setMoreOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [notifications, setNotifications] = useState<ClientNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [previewVerifyToken, setPreviewVerifyToken] = useState<string | null>(null);
   const [unclassifiedBreeds, setUnclassifiedBreeds] = useState<Breed[]>([]);
   const [hasDairyAnimals, setHasDairyAnimals] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const notifContainerRef = useRef<HTMLDivElement>(null);
 
-  // Apply .dark class on <html>
+  // Apply and persist .dark class on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (darkMode) root.classList.add('dark');
     else root.classList.remove('dark');
+    try {
+      window.localStorage.setItem('klba_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors
+    }
   }, [darkMode]);
 
   // Listen to browser hash changes
@@ -414,22 +498,48 @@ export default function App() {
       setRoute(parseHashRoute(window.location.hash));
       setMoreOpen(false);
       setNotifOpen(false);
+      setSearchOpen(false);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Escape closes mobile drawer & notification popover
+  // Escape closes popovers/drawers & Cmd/Ctrl+K opens Quick Search
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (currentUser) {
+          e.preventDefault();
+          setSearchOpen((prev) => !prev);
+          setNotifOpen(false);
+          setMoreOpen(false);
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         setMoreOpen(false);
         setNotifOpen(false);
+        setSearchOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [currentUser]);
+
+  // Click outside closes notification popover
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [notifOpen]);
 
   const showToast = useCallback((kind: ToastItem['kind'], message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -687,42 +797,81 @@ export default function App() {
       ? `Staff · ${currentUser.specializations!.map(formatSpecLabel).join(', ')}`
       : formatRoleLabel(currentUser.role);
 
+  const paletteNavItems: PaletteNavItem[] = visibleNav.map((item) => ({
+    id: item.id,
+    label: item.label,
+    section: item.section,
+    icon: item.icon,
+    onSelect: () => navigate({ page: item.id } as RouteState),
+  }));
+
+  const groupedNav = NAV_SECTION_ORDER.map((section) => ({
+    section,
+    items: visibleNav.filter((item) => item.section === section),
+  })).filter((g) => g.items.length > 0);
+
+  const routeKey = buildHashForRoute(route);
+
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-page)] text-[var(--text-primary)]">
       <OfflineIndicator />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:bg-[var(--green-700)] focus:px-4 focus:py-2 focus:text-white focus:font-bold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:bg-[var(--green-700)] focus:px-4 focus:py-2 focus:text-white focus:font-semibold"
       >
         Skip to main content
       </a>
 
-      {/* Top Bar with 3px maroon line underneath */}
-      <header className="no-print sticky top-0 z-40 bg-[var(--bg-topbar)] border-b-[3px] border-[#7B1113]">
-        <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 min-h-[60px]">
+      {/* Frosted Top Bar with sleek maroon hairline */}
+      <header className="no-print klba-topbar sticky top-0 z-40 border-b-2 border-[#7B1113]/90">
+        <div className="flex items-center justify-between gap-3 sm:gap-6 px-3 sm:px-6 py-1.5 min-h-[68px]">
           <button
             type="button"
             onClick={() => navigate({ page: 'dashboard' })}
-            className="flex items-center gap-2.5 min-h-[44px] text-left shrink-0"
+            className="flex items-center gap-3 min-h-[54px] text-left shrink-0 group"
           >
-            <KlbaLogo size={40} />
-            <span className="text-[14px] sm:text-[17px] font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-              <span className="hidden min-[420px]:inline">KENYA STUD BOOK SYSTEM</span>
-              <span className="min-[420px]:hidden">KLBA STUD BOOK</span>
+            <KlbaLogo size={54} className="group-hover:scale-[1.03] transition-transform" />
+            <span className="text-[14px] sm:text-[16px] font-bold tracking-[-0.02em] text-[var(--text-primary)] leading-tight whitespace-nowrap">
+              <span className="hidden min-[460px]:inline">Kenya Stud Book</span>
+              <span className="min-[460px]:hidden">KLBA</span>
             </span>
           </button>
 
-          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+          {/* Center quick search trigger */}
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search pages, farms, and animals"
+            className="hidden md:flex items-center justify-between gap-4 w-full max-w-[340px] min-h-[38px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/75 hover:bg-[var(--bg-surface)] hover:border-[var(--line-strong)] text-[13.5px] text-[var(--text-muted)] transition-all"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Search farms, K numbers, pages...</span>
+            </span>
+            <kbd className="klba-kbd shrink-0">⌘K</kbd>
+          </button>
+
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Quick search"
+              className="md:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            >
+              <Search className="w-4.5 h-4.5" aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]"
+              title={darkMode ? 'Light mode' : 'Dark mode'}
+              className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
             >
-              {darkMode ? <Sun className="w-5 h-5" aria-hidden="true" /> : <Moon className="w-5 h-5" aria-hidden="true" />}
+              {darkMode ? <Sun className="w-4.5 h-4.5" aria-hidden="true" /> : <Moon className="w-4.5 h-4.5" aria-hidden="true" />}
             </button>
 
-            <div className="relative">
+            <div className="relative" ref={notifContainerRef}>
               <button
                 type="button"
                 aria-label={`Notifications (${unreadCount} unread)`}
@@ -732,12 +881,12 @@ export default function App() {
                   setNotifOpen(opening);
                   if (opening) void refreshNotifications();
                 }}
-                className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]"
+                className="relative inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
               >
-                <Bell className="w-5 h-5" aria-hidden="true" />
+                <Bell className="w-4.5 h-4.5" aria-hidden="true" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#7B1113] text-white text-[11px] font-bold tabular-nums">
-                    {unreadCount}
+                  <span className="absolute top-1 right-1 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-[#7B1113] text-white text-[10.5px] font-bold tabular-nums ring-2 ring-[var(--bg-surface)]">
+                    {unreadCount > 99 ? '99+' : unreadCount}
                   </span>
                 )}
               </button>
@@ -746,78 +895,82 @@ export default function App() {
                 <div
                   role="dialog"
                   aria-label="Notifications panel"
-                  className="absolute right-0 mt-2 w-[300px] sm:w-[340px] rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] shadow-xl p-3 z-50 max-h-[70vh] overflow-y-auto"
+                  className="klba-pop-enter absolute right-0 mt-2 w-[310px] sm:w-[360px] rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-md)] overflow-hidden z-50 max-h-[70vh] flex flex-col"
                 >
-                  <div className="flex items-center justify-between pb-2 border-b border-[var(--line)]">
-                    <span className="text-[14px] font-bold">Notifications ({unreadCount})</span>
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--line)] bg-[var(--bg-surface-muted)]/60">
+                    <span className="text-[13.5px] font-bold">Notifications ({unreadCount})</span>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         onClick={handleMarkAllRead}
-                        className="text-[13px] font-bold text-[var(--text-link)] hover:underline min-h-[32px] px-1"
+                        className="text-[12.5px] font-semibold text-[var(--text-link)] hover:underline"
                       >
                         Mark all read
                       </button>
                     )}
                   </div>
-                  {notifications.length === 0 ? (
-                    <p className="py-4 text-center text-[13px] text-[var(--text-muted)]">
-                      No notifications yet.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-[var(--line)]">
-                      {notifications.map((item) => (
-                        <li key={item.id} className="py-2.5">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!item.read) {
-                                try {
-                                  await foundationApi.markNotificationRead(item.id);
-                                  setNotifications((prev) =>
-                                    prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-                                  );
-                                  setUnreadCount((c) => Math.max(0, c - 1));
-                                } catch {
-                                  // ignore
+                  <div className="overflow-y-auto px-3 py-1">
+                    {notifications.length === 0 ? (
+                      <p className="py-8 text-center text-[13.5px] text-[var(--text-muted)]">
+                        No notifications yet.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-[var(--line)]">
+                        {notifications.map((item) => (
+                          <li key={item.id} className="py-2.5">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!item.read) {
+                                  try {
+                                    await foundationApi.markNotificationRead(item.id);
+                                    setNotifications((prev) =>
+                                      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+                                    );
+                                    setUnreadCount((c) => Math.max(0, c - 1));
+                                  } catch {
+                                    // ignore
+                                  }
                                 }
-                              }
-                              if (item.entityType === 'farm' && item.entityId) {
-                                const targetRoute: RouteState =
-                                  currentUser.role === 'staff' || currentUser.role === 'ceo'
-                                    ? { page: 'farm-verifications' }
-                                    : { page: 'farm-detail', farmId: item.entityId };
-                                navigate(targetRoute);
-                              } else if (item.entityType === 'verification' && item.entityId) {
-                                const isInspector =
-                                  currentUser.role === 'staff' &&
-                                  (currentUser.specializations?.includes('inspector') ?? false) &&
-                                  !(currentUser.specializations?.includes('recording_officer') ?? false);
-                                navigate(
-                                  isInspector
-                                    ? { page: 'inspector-visit-detail', vrId: item.entityId }
-                                    : { page: 'animal-verifications' }
-                                );
-                              } else if (item.entityType === 'animal' && item.entityId) {
-                                navigate({ page: 'animal-detail', animalId: item.entityId });
-                              } else if (item.entityType === 'correction_request') {
-                                navigate({ page: 'numbering-settings' });
-                              }
-                            }}
-                            className="w-full text-left"
-                          >
-                            <p className={`text-[14px] ${!item.read ? 'font-bold' : 'text-[var(--text-muted)]'}`}>
-                              {item.title}
-                            </p>
-                            <p className="text-[13px] text-[var(--text-muted)] mt-0.5">{item.message}</p>
-                            <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                              {new Date(item.createdAt).toLocaleString('en-KE')}
-                            </p>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                                if (item.entityType === 'farm' && item.entityId) {
+                                  const targetRoute: RouteState =
+                                    currentUser.role === 'staff' || currentUser.role === 'ceo'
+                                      ? { page: 'farm-verifications' }
+                                      : { page: 'farm-detail', farmId: item.entityId };
+                                  navigate(targetRoute);
+                                } else if (item.entityType === 'verification' && item.entityId) {
+                                  const isInspector =
+                                    currentUser.role === 'staff' &&
+                                    (currentUser.specializations?.includes('inspector') ?? false) &&
+                                    !(currentUser.specializations?.includes('recording_officer') ?? false);
+                                  navigate(
+                                    isInspector
+                                      ? { page: 'inspector-visit-detail', vrId: item.entityId }
+                                      : { page: 'animal-verifications' }
+                                  );
+                                } else if (item.entityType === 'animal' && item.entityId) {
+                                  navigate({ page: 'animal-detail', animalId: item.entityId });
+                                } else if (item.entityType === 'correction_request') {
+                                  navigate({ page: 'numbering-settings' });
+                                } else if (item.entityType === 'birth_notification') {
+                                  navigate({ page: 'birth-notifications' });
+                                }
+                              }}
+                              className="w-full text-left rounded-lg p-1.5 -m-1.5 hover:bg-[var(--bg-hover)] transition-colors"
+                            >
+                              <p className={`text-[13.5px] leading-snug ${!item.read ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
+                                {item.title}
+                              </p>
+                              <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">{item.message}</p>
+                              <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+                                {new Date(item.createdAt).toLocaleString('en-KE')}
+                              </p>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -825,11 +978,16 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigate({ page: 'profile' })}
-              className="hidden md:flex flex-col items-end leading-tight pl-3 border-l border-[var(--line)] min-h-[44px] justify-center text-right"
+              className="hidden md:flex items-center gap-2.5 pl-3 ml-1 border-l border-[var(--line)] min-h-[40px] text-left rounded-r-lg hover:opacity-85 transition-opacity"
             >
-              <span className="text-[14px] font-bold whitespace-nowrap">{currentUser.name}</span>
-              <span className="text-[12px] text-[var(--text-muted)] whitespace-nowrap max-w-[200px] truncate">
-                {roleSubtitle}
+              <span className="w-8 h-8 rounded-full bg-[#3E7D1F] text-white text-[12px] font-bold inline-flex items-center justify-center shrink-0">
+                {getInitials(currentUser.name)}
+              </span>
+              <span className="flex flex-col leading-tight min-w-0">
+                <span className="text-[13.5px] font-semibold whitespace-nowrap">{currentUser.name}</span>
+                <span className="text-[11.5px] text-[var(--text-muted)] whitespace-nowrap max-w-[160px] truncate">
+                  {roleSubtitle}
+                </span>
               </span>
             </button>
           </div>
@@ -837,44 +995,54 @@ export default function App() {
       </header>
 
       <div className="flex-1 flex min-w-0">
-        {/* Desktop Sidebar (--green-50) */}
+        {/* Desktop Grouped Sticky Sidebar */}
         <aside
-          className="no-print hidden lg:flex w-[260px] shrink-0 flex-col bg-[var(--bg-sidebar)] border-r border-[var(--line)] p-3"
+          className="no-print hidden lg:flex w-[256px] shrink-0 flex-col bg-[var(--bg-sidebar)] border-r border-[var(--line)] p-3 sticky top-[62px] h-[calc(100vh-62px)] overflow-y-auto"
           aria-label="Primary navigation"
         >
-          <nav className="space-y-1">
-            {visibleNav.map((item) => {
-              const Icon = item.icon;
-              const active = activePageId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigate({ page: item.id } as RouteState)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`w-full flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-[15px] transition-colors text-left ${
-                    active
-                      ? 'bg-[#B0E888] text-[#7B1113] font-bold'
-                      : 'text-[var(--text-primary)] hover:bg-[#B0E888]/35 font-normal'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
+          <nav className="space-y-5 pt-1">
+            {groupedNav.map((group) => (
+              <div key={group.section} className="space-y-0.5">
+                <p className="px-3 pb-1 text-[11.5px] font-semibold text-[var(--text-muted)]">
+                  {group.section}
+                </p>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activePageId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigate({ page: item.id } as RouteState)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`w-full flex items-center gap-2.5 px-3 min-h-[38px] rounded-lg text-[13.5px] transition-all duration-150 text-left ${
+                        active
+                          ? 'bg-[#B0E888] text-[#141914] font-semibold shadow-[var(--shadow-xs)]'
+                          : 'text-[var(--text-primary)]/85 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] font-medium'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${active ? 'text-[#7B1113]' : 'text-[var(--text-muted)]'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
-          <div className="mt-auto pt-4 border-t border-[var(--line)] space-y-2.5">
+          <div className="mt-auto pt-4 border-t border-[var(--line)] space-y-2">
             <DataSaverToggle />
             <PWAInstallButton />
-            <Button variant="secondary" onClick={handleLogout} className="w-full justify-start">
+            <Button variant="secondary" onClick={handleLogout} className="w-full justify-start min-h-[38px] text-[13.5px]">
               <LogOut className="w-4 h-4" aria-hidden="true" />
               Sign out
             </Button>
-            <div className="px-1 text-[12px] text-[var(--text-muted)] leading-snug">
-              <p className="font-bold text-[var(--text-primary)]">
-                Kenya Livestock Breeders Association
+            <div className="px-1 pt-1 text-[11.5px] text-[var(--text-muted)] leading-snug">
+              <p className="font-semibold text-[var(--text-primary)]">
+                KLBA Registry
               </p>
               <p className="mt-0.5">Nakuru · Kenya Stud Book</p>
             </div>
@@ -885,7 +1053,7 @@ export default function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1360px] w-full mx-auto space-y-5"
+          className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1380px] w-full mx-auto space-y-5"
         >
           {/* Email verification notice for unverified farmer accounts */}
           {currentUser.role === 'farmer' && currentUser.emailVerified === false && (
@@ -958,6 +1126,7 @@ export default function App() {
               </div>
             )}
 
+          <div key={routeKey} className="klba-page-enter space-y-5">
           {route.page === 'dashboard' && currentUser.role === 'farmer' && (
             <FarmerHomePage
               currentUser={currentUser}
@@ -973,115 +1142,15 @@ export default function App() {
           )}
 
           {route.page === 'dashboard' && currentUser.role !== 'farmer' && (
-            <div className="space-y-6">
-              <div>
-                <Breadcrumbs items={[{ label: 'Dashboard' }]} />
-                <h1 className="klba-page-title">Welcome, {currentUser.name}</h1>
-                <p className="text-[15px] text-[var(--text-muted)] mt-1">
-                  Signed in as <strong>{roleSubtitle}</strong> · Region: <strong>{currentUser.region}</strong>
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <Card className="space-y-2">
-                  <p className="text-[13px] font-bold text-[var(--text-muted)]">Account Role</p>
-                  <p className="text-[20px] font-bold">{formatRoleLabel(currentUser.role)}</p>
-                  <p className="text-[13px] text-[var(--text-muted)]">
-                    Region: {currentUser.region}
-                  </p>
-                </Card>
-
-                <Card className="space-y-2">
-                  <p className="text-[13px] font-bold text-[var(--text-muted)]">Current Session</p>
-                  <p className="text-[20px] font-bold">
-                    {sessionMeta?.trustedDevice ? 'Trusted mobile' : 'Office desktop'}
-                  </p>
-                  <p className="text-[13px] text-[var(--text-muted)]">
-                    {sessionMeta?.device ?? 'Current browser'}
-                  </p>
-                </Card>
-
-                <Card className="space-y-2">
-                  <p className="text-[13px] font-bold text-[var(--text-muted)]">Account Security</p>
-                  <div className="flex items-center gap-2 text-[var(--green-700)] font-bold">
-                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-                    <span>
-                      {currentUser.twoFactorEnabled ? 'Two-step verification on' : 'Standard sign-in'}
-                    </span>
-                  </div>
-                  <StatusChip
-                    status={currentUser.twoFactorEnabled ? 'verified' : 'pending'}
-                    label={
-                      currentUser.twoFactorEnabled
-                        ? currentUser.twoFactorMethod === 'totp'
-                          ? 'Authenticator app'
-                          : 'SMS verification'
-                        : '2FA not enabled'
-                    }
-                  />
-                </Card>
-              </div>
-
-              <Card className="space-y-4">
-                <h2 className="klba-section-heading">Quick Actions</h2>
-                <div className="flex flex-wrap gap-3">
-                  <Button variant="primary" onClick={() => navigate({ page: 'farms' })}>
-                    View Farms
-                  </Button>
-                  <Button variant="secondary" onClick={() => navigate({ page: 'animals' })}>
-                    View Animals
-                  </Button>
-                  {(currentUser.role === 'staff' || currentUser.role === 'ceo') && (
-                    <>
-                      <Button variant="secondary" onClick={() => navigate({ page: 'farm-verifications' })}>
-                        Farm Verifications
-                      </Button>
-                      <Button variant="secondary" onClick={() => navigate({ page: 'animal-verifications' })}>
-                        Animal Verification
-                      </Button>
-                    </>
-                  )}
-                  {(currentUser.role === 'ceo' ||
-                    (currentUser.role === 'staff' &&
-                      (currentUser.specializations?.includes('inspector') ??
-                        currentUser.specialization === 'inspector'))) && (
-                    <Button variant="secondary" onClick={() => navigate({ page: 'inspector-visits' })}>
-                      My Visits
-                    </Button>
-                  )}
-                  {(currentUser.role === 'staff' ||
-                    currentUser.role === 'it_admin' ||
-                    currentUser.role === 'ceo') && (
-                    <Button variant="secondary" onClick={() => navigate({ page: 'numbering-settings' })}>
-                      Numbers &amp; Formats
-                    </Button>
-                  )}
-                  {(currentUser.role === 'it_admin' || currentUser.role === 'ceo') && (
-                    <Button variant="secondary" onClick={() => navigate({ page: 'breeds-rules' })}>
-                      Breeds &amp; Class Rules
-                    </Button>
-                  )}
-                  {currentUser.role !== 'staff' && (
-                    <Button variant="secondary" onClick={() => navigate({ page: 'accounts' })}>
-                      Accounts &amp; Billing
-                    </Button>
-                  )}
-                  <Button variant="secondary" onClick={() => navigate({ page: 'profile' })}>
-                    My Profile
-                  </Button>
-                  {(currentUser.role === 'it_admin' || currentUser.role === 'ceo') && (
-                    <>
-                      <Button variant="secondary" onClick={() => navigate({ page: 'users' })}>
-                        User Management
-                      </Button>
-                      <Button variant="secondary" onClick={() => navigate({ page: 'audit-log' })}>
-                        Audit Log
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </Card>
-            </div>
+            <OfficeDashboard
+              currentUser={currentUser}
+              roleSubtitle={roleSubtitle}
+              sessionMeta={sessionMeta}
+              notifications={notifications}
+              unreadCount={unreadCount}
+              onNavigate={(page) => navigate({ page } as RouteState)}
+              onOpenSearch={() => setSearchOpen(true)}
+            />
           )}
 
           {route.page === 'profile' && (
@@ -1241,11 +1310,28 @@ export default function App() {
             />
           )}
 
+          {route.page === 'certificates' && (
+            <CertificatesPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+              onShowToast={showToast}
+            />
+          )}
+
           {route.page === 'transfers' && (
             <TransfersPage
               currentUser={currentUser}
               onToast={(message, tone = 'info') => showToast(tone, message)}
               onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+            />
+          )}
+
+          {route.page === 'birth-notifications' && (
+            <BirthNotificationsPage
+              currentUser={currentUser}
+              onNavigateHome={() => navigate({ page: 'dashboard' })}
+              onShowToast={showToast}
             />
           )}
 
@@ -1309,13 +1395,14 @@ export default function App() {
               onShowToast={showToast}
             />
           )}
+          </div>
         </main>
       </div>
 
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-sidebar)] border-t border-[var(--line)] grid grid-cols-5"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 klba-topbar border-t border-[var(--line)] grid grid-cols-5"
       >
         {mobilePrimary.map((item) => {
           const Icon = item.icon;
@@ -1328,8 +1415,8 @@ export default function App() {
               aria-current={active ? 'page' : undefined}
               className={`flex flex-col items-center justify-center min-h-[56px] px-1 text-[11px] leading-tight transition-colors ${
                 active
-                  ? 'bg-[#B0E888] text-[#7B1113] font-bold'
-                  : 'text-[var(--text-primary)] font-normal'
+                  ? 'bg-[#B0E888]/65 text-[#7B1113] font-bold'
+                  : 'text-[var(--text-muted)] font-medium'
               }`}
             >
               <Icon className="w-5 h-5 mb-0.5 shrink-0" aria-hidden="true" />
@@ -1343,10 +1430,10 @@ export default function App() {
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
           aria-label="More navigation items"
-          className={`flex flex-col items-center justify-center min-h-[56px] px-1 text-[11px] leading-tight ${
+          className={`flex flex-col items-center justify-center min-h-[56px] px-1 text-[11px] leading-tight transition-colors ${
             moreIsActive
-              ? 'bg-[#B0E888] text-[#7B1113] font-bold'
-              : 'text-[var(--text-primary)] font-normal'
+              ? 'bg-[#B0E888]/65 text-[#7B1113] font-bold'
+              : 'text-[var(--text-muted)] font-medium'
           }`}
         >
           <Menu className="w-5 h-5 mb-0.5 shrink-0" aria-hidden="true" />
@@ -1357,28 +1444,38 @@ export default function App() {
       {/* Mobile More Drawer */}
       {moreOpen && (
         <div
-          className="no-print lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/50"
+          className="no-print lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-[2px]"
+          onClick={() => setMoreOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-label="More navigation menu"
         >
-          <div className="bg-[var(--bg-surface)] rounded-t-[16px] border-t border-[var(--line)] p-4 space-y-3 max-h-[82vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-[var(--line)]">
-              <div>
-                <p className="text-[16px] font-bold">{currentUser.name}</p>
-                <p className="text-[13px] text-[var(--text-muted)]">{roleSubtitle}</p>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="klba-sheet-enter bg-[var(--bg-surface)] rounded-t-2xl border-t border-[var(--line)] p-4 space-y-3 max-h-[82vh] overflow-y-auto shadow-[var(--shadow-md)]"
+          >
+            <div className="mx-auto w-10 h-1 rounded-full bg-[var(--line-strong)] mb-1" aria-hidden="true" />
+            <div className="flex items-center justify-between pb-2.5 border-b border-[var(--line)]">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-full bg-[#3E7D1F] text-white text-[13px] font-bold inline-flex items-center justify-center shrink-0">
+                  {getInitials(currentUser.name)}
+                </span>
+                <div>
+                  <p className="text-[15px] font-bold">{currentUser.name}</p>
+                  <p className="text-[12.5px] text-[var(--text-muted)]">{roleSubtitle}</p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 aria-label="Close more menu"
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg hover:bg-[var(--bg-zebra)]"
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg hover:bg-[var(--bg-hover)]"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5">
+            <div className="grid grid-cols-1 gap-1">
               {mobileMore.map((item) => {
                 const Icon = item.icon;
                 const active = activePageId === item.id;
@@ -1388,10 +1485,10 @@ export default function App() {
                     type="button"
                     onClick={() => navigate({ page: item.id } as RouteState)}
                     aria-current={active ? 'page' : undefined}
-                    className={`w-full flex items-center gap-3 px-4 min-h-[48px] rounded-lg text-[15px] text-left ${
+                    className={`w-full flex items-center gap-3 px-3.5 min-h-[44px] rounded-lg text-[14.5px] text-left transition-colors ${
                       active
-                        ? 'bg-[#B0E888] text-[#7B1113] font-bold'
-                        : 'bg-[var(--bg-sidebar)] text-[var(--text-primary)]'
+                        ? 'bg-[#B0E888] text-[#141914] font-semibold'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1411,6 +1508,14 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <CommandPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        navItems={paletteNavItems}
+        onOpenFarm={(farmId) => navigate({ page: 'farm-detail', farmId })}
+        onOpenAnimal={(animalId) => navigate({ page: 'animal-detail', animalId })}
+      />
 
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
     </div>
