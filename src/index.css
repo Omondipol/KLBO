@@ -34,9 +34,10 @@
   --bg-surface: #FFFFFF;
   --bg-surface-muted: #F2F5EF;
   --bg-sidebar: #F1F6EC;
-  --bg-topbar: rgba(255, 255, 255, 0.88);
+  --bg-topbar: rgba(255, 255, 255, 0.96);
   --bg-zebra: #F8FAF6;
   --bg-table-head: #EEF3E9;
+  --bg-unread: #FFFBF0;
   --bg-hover: rgba(62, 125, 31, 0.06);
   --text-heading: var(--maroon);
   --text-primary: var(--ink);
@@ -64,9 +65,10 @@
   --bg-surface: #151C16;
   --bg-surface-muted: #1B241C;
   --bg-sidebar: #111812;
-  --bg-topbar: rgba(21, 28, 22, 0.88);
+  --bg-topbar: rgba(17, 24, 18, 0.96);
   --bg-zebra: #19211A;
   --bg-table-head: #1E281F;
+  --bg-unread: rgba(217, 155, 38, 0.09);
   --bg-hover: rgba(176, 232, 136, 0.08);
   --line: #283329;
   --line-strong: #39483A;
@@ -267,13 +269,33 @@
   }
 }
 
+@keyframes klba-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes klba-cert-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .klba-skeleton {
   animation: klba-shimmer 1.4s ease-in-out infinite;
   background-color: var(--line);
 }
 
 .klba-page-enter {
-  animation: klba-fade-up 220ms var(--ease-out-expo) both;
+  animation: klba-fade-up 220ms var(--ease-out-expo) backwards;
 }
 
 .klba-pop-enter {
@@ -286,6 +308,14 @@
 
 .klba-sheet-enter {
   animation: klba-sheet-in 220ms var(--ease-out-expo) both;
+}
+
+.klba-backdrop-enter {
+  animation: klba-backdrop-in 180ms ease-out backwards;
+}
+
+.klba-cert-sheet-enter {
+  animation: klba-cert-sheet-in 240ms var(--ease-out-expo) backwards;
 }
 
 /* Soft frosted top bar */
@@ -303,7 +333,9 @@
   .klba-page-enter,
   .klba-pop-enter,
   .klba-toast-enter,
-  .klba-sheet-enter {
+  .klba-sheet-enter,
+  .klba-backdrop-enter,
+  .klba-cert-sheet-enter {
     animation: none !important;
   }
 }

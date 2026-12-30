@@ -145,7 +145,7 @@ export function StaffViews({
     try {
       const res = await apiRequest<{
         animal: Animal;
-        invoice: { invoiceNumber: string; totalKes: number };
+        invoice: { invoiceNumber: string; totalKes?: number };
       }>(`/api/verifications/${vrId}/approve`, {
         method: 'POST',
         body: JSON.stringify({
@@ -157,7 +157,7 @@ export function StaffViews({
       await onRefresh();
       setFeedback({
         type: 'ok',
-        text: `Verified ${res.animal.name}! Issued K Number ${res.animal.kNumber} and Herd Book ${res.animal.regNumber}. Invoice ${res.invoice.invoiceNumber} (KES ${res.invoice.totalKes.toLocaleString()}) queued for Accounts.`,
+        text: `Verified ${res.animal.name}! Issued K Number ${res.animal.kNumber} and Herd Book ${res.animal.regNumber}. Invoice ${res.invoice.invoiceNumber} queued for Accounts.`,
       });
     } catch (err) {
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Approval failed.' });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -29,18 +29,16 @@ interface SampleAccountItem {
   name: string;
   roleLabel: string;
   identifier: string;
-  phone: string;
   detail: string;
   needs2FA: boolean;
 }
 
-const SAMPLE_ACCOUNTS: SampleAccountItem[] = [
+const DEFAULT_SAMPLE_ACCOUNTS: SampleAccountItem[] = [
   {
     roleKey: 'farmer',
     name: 'James Kamau',
     roleLabel: 'Farmer',
     identifier: 'farmer@riftvalley.co.ke',
-    phone: '+254712340001',
     detail: 'Rift Valley Dairy Estate',
     needs2FA: false,
   },
@@ -49,7 +47,6 @@ const SAMPLE_ACCOUNTS: SampleAccountItem[] = [
     name: 'Grace Wanjiku',
     roleLabel: 'Farmer',
     identifier: 'farmer@laikipia.co.ke',
-    phone: '+254712340002',
     detail: 'Laikipia Highlands Ranch',
     needs2FA: false,
   },
@@ -58,7 +55,6 @@ const SAMPLE_ACCOUNTS: SampleAccountItem[] = [
     name: 'Daniel Kiprop',
     roleLabel: 'Staff',
     identifier: 'recording@klba.or.ke',
-    phone: '+254722110010',
     detail: 'Recording Officer & Inspector · Rift Valley',
     needs2FA: false,
   },
@@ -67,17 +63,15 @@ const SAMPLE_ACCOUNTS: SampleAccountItem[] = [
     name: 'Beatrice Njeri',
     roleLabel: 'Accountant',
     identifier: 'accounts@klba.or.ke',
-    phone: '+254722110020',
-    detail: 'Finance & Billing · Nakuru HQ',
+    detail: 'Finance & Billing · HQ Nairobi',
     needs2FA: true,
   },
   {
     roleKey: 'it_admin',
-    name: 'Kevin Ochieng',
+    name: 'Polycarp Ochieng',
     roleLabel: 'IT Admin',
     identifier: 'itadmin@klba.or.ke',
-    phone: '+254722110030',
-    detail: 'System Administration · Nakuru HQ',
+    detail: 'System Administration · HQ Nairobi',
     needs2FA: true,
   },
   {
@@ -85,8 +79,7 @@ const SAMPLE_ACCOUNTS: SampleAccountItem[] = [
     name: 'Dr. Margaret Muthoni',
     roleLabel: 'CEO',
     identifier: 'ceo@klba.or.ke',
-    phone: '+254722110040',
-    detail: 'Chief Executive Officer · Nakuru HQ',
+    detail: 'Chief Executive Officer · HQ Nairobi',
     needs2FA: true,
   },
 ];
@@ -133,6 +126,24 @@ export function LoginPage({
   const [code, setCode] = useState('');
   const [smsHint, setSmsHint] = useState<string | undefined>(undefined);
   const [maskedPhone, setMaskedPhone] = useState('');
+  const [sampleAccounts, setSampleAccounts] = useState<SampleAccountItem[]>(DEFAULT_SAMPLE_ACCOUNTS);
+
+  useEffect(() => {
+    let active = true;
+    foundationApi
+      .getSampleAccounts()
+      .then((res) => {
+        if (active && Array.isArray(res.accounts) && res.accounts.length > 0) {
+          setSampleAccounts(res.accounts);
+        }
+      })
+      .catch(() => {
+        // Keep fallback labels if request is briefly unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handlePasswordLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -570,7 +581,7 @@ export function LoginPage({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {SAMPLE_ACCOUNTS.map((item) => (
+              {sampleAccounts.map((item) => (
                 <div
                   key={item.roleKey}
                   className="rounded-xl border border-[var(--line)] bg-[var(--bg-surface-muted)]/45 p-3 flex flex-col justify-between gap-2.5 hover:border-[var(--line-strong)] transition-colors"

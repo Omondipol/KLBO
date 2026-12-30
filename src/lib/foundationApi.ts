@@ -440,6 +440,7 @@ export interface PublicVerifyCertResponse {
   latestVersion: number;
   kNumber: string;
   regNumber: string;
+  herdNumber?: string | null;
   animalName: string;
   breed: string;
   animalClass: AnimalClass;
@@ -481,6 +482,13 @@ export interface TransferFarmOption {
   county: string;
 }
 
+export interface TransferRecipientOption {
+  farmId: string;
+  farmName: string;
+  ownerName: string;
+  accountType: 'individual' | 'business';
+}
+
 export interface OnboardingConfig {
   farmRegistrationFeeKes: number;
   counties: string[];
@@ -490,8 +498,13 @@ export interface OnboardingConfig {
 export interface FarmVerificationQueueItem {
   farm: Farm;
   farmer: Farmer | null;
-  receipt: Receipt | null;
-  invoice: Invoice | null;
+  receipt: (Omit<Receipt, 'amountKes'> & { amountKes?: number; paid?: boolean }) | null;
+  invoice: (Omit<Invoice, 'totalKes' | 'paidKes' | 'lines'> & {
+    totalKes?: number;
+    paidKes?: number;
+    lines?: Invoice['lines'];
+    paid?: boolean;
+  }) | null;
 }
 
 export interface ClientNotification extends NotificationItem {
@@ -505,6 +518,7 @@ export interface SessionMeta {
   lastActivityAt: string;
   device: string;
   ipAddress: string;
+  location?: import('../domain/types').IpLocationInfo | null;
   current?: boolean;
 }
 
@@ -817,10 +831,22 @@ export const foundationApi = {
     URL.revokeObjectURL(url);
   },
   listFarms() {
-    return request<{ farms: Farm[]; registrationFeeKes: number }>('/api/farms');
+    return request<{ farms: Farm[]; registrationFeeKes: number | null }>('/api/farms');
   },
   getOnboardingConfig() {
     return request<OnboardingConfig>('/api/public/onboarding-config');
+  },
+  getSampleAccounts() {
+    return request<{
+      accounts: Array<{
+        roleKey: string;
+        name: string;
+        roleLabel: string;
+        identifier: string;
+        detail: string;
+        needs2FA: boolean;
+      }>;
+    }>('/api/public/sample-accounts');
   },
   registerFarmer(payload: {
     accountType: FarmerAccountType;
@@ -855,7 +881,11 @@ export const foundationApi = {
       { method: 'POST' }
     );
   },
+  listFarmers() {
+    return request<{ farmers: Farmer[] }>('/api/farmers');
+  },
   createFarm(payload: {
+    farmerId?: string;
     name: string;
     county: string;
     subCounty: string;
@@ -878,7 +908,7 @@ export const foundationApi = {
       animals: Animal[];
       registrationInvoice: Invoice | null;
       receipts: Receipt[];
-      registrationFeeKes: number;
+      registrationFeeKes: number | null;
       canAddAnimal: boolean;
     }>(`/api/farms/${encodeURIComponent(id)}`);
   },
@@ -1532,8 +1562,18 @@ export const foundationApi = {
       animals: TransferAnimalOption[];
       farmers: TransferFarmerOption[];
       farms: TransferFarmOption[];
-      transferFeeKes: number;
+      transferFeeKes: number | null;
+      feeRedactedForRole?: boolean;
     }>('/api/transfers');
+  },
+  searchTransferRecipients(q: string, sourceAnimalIds?: string[]) {
+    const params = new URLSearchParams({ q });
+    if (sourceAnimalIds && sourceAnimalIds.length > 0) {
+      params.set('sourceAnimalIds', sourceAnimalIds.join(','));
+    }
+    return request<{ recipients: TransferRecipientOption[] }>(
+      `/api/transfers/search-recipients?${params.toString()}`
+    );
   },
   createTransfer(payload: {
     animalIds: string[];
@@ -1547,6 +1587,39 @@ export const foundationApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+  payTransferFee(
+    transferId: string,
+    payload: {
+      method: 'mpesa' | 'card' | 'bank';
+      reference?: string;
+      bankSlipDataUrl?: string;
+      bankSlipName?: string;
+    }
+  ) {
+    return request<{
+      transfer: OwnershipTransfer;
+      invoice: Invoice | null;
+      receipt: Receipt | null;
+    }>(`/api/transfers/${encodeURIComponent(transferId)}/pay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  verifyTransfer(transferId: string) {
+    return request<{ transfer: OwnershipTransfer; emailedRecipients: string[] }>(
+      `/api/transfers/${encodeURIComponent(transferId)}/verify`,
+      { method: 'POST' }
+    );
+  },
+  rejectTransfer(transferId: string, reason: string) {
+    return request<{ transfer: OwnershipTransfer }>(
+      `/api/transfers/${encodeURIComponent(transferId)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }
+    );
   },
   async downloadTransferLetterPdf(transferId: string, fileName: string): Promise<void> {
     const headers = new Headers();
@@ -2142,10 +2215,59 @@ export const foundationApi = {
       }
     );
   },
+  batchApproveBirthNotifications(ids: string[], reviewNotes?: string) {
+    return request<{
+      notifications: BirthNotification[];
+      letter: import('../domain/types').BirthNotificationBatchLetterPayload;
+    }>('/api/birth-notifications/batch-approve', {
+      method: 'POST',
+      body: JSON.stringify({ ids, reviewNotes: reviewNotes || '' }),
+    });
+  },
+  getCombinedBirthNotificationLetter(ids: string[]) {
+    return request<{
+      notifications: BirthNotification[];
+      letter: import('../domain/types').BirthNotificationBatchLetterPayload;
+    }>('/api/birth-notifications/combined-letter', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
+  async downloadCombinedBirthNotificationLetterPdf(ids: string[], label?: string) {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const qs = new URLSearchParams({ ids: ids.join(',') });
+    const res = await fetch(`/api/birth-notifications/combined-letter/pdf?${qs.toString()}`, {
+      headers,
+    });
+    if (!res.ok) {
+      let msg = 'Could not download combined confirmation letter PDF.';
+      try {
+        const errData = (await res.json()) as { error?: string };
+        if (errData.error) msg = errData.error;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeLabel = (label || `${ids.length}-calves`).replace(/[^a-zA-Z0-9_.-]/g, '_');
+    a.href = url;
+    a.download = `KLBA-Boran-Combined-Confirmation-${safeLabel}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
   getBirthNotificationLetter(id: string) {
-    return request<{ notification: BirthNotification; letter: BirthNotificationLetterPayload }>(
-      `/api/birth-notifications/${encodeURIComponent(id)}/letter`
-    );
+    return request<{
+      notification: BirthNotification;
+      notifications?: BirthNotification[];
+      letter: BirthNotificationLetterPayload;
+      batchLetter?: import('../domain/types').BirthNotificationBatchLetterPayload;
+    }>(`/api/birth-notifications/${encodeURIComponent(id)}/letter`);
   },
   async downloadBirthNotificationLetterPdf(id: string, letterNumber?: string) {
     const headers = new Headers();

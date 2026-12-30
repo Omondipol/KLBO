@@ -468,14 +468,27 @@ export interface OwnershipTransferAnimalSnapshot {
   previousOwnerAddress: string;
 }
 
+export type OwnershipTransferStatus =
+  | 'pending_payment'
+  | 'pending_verification'
+  | 'verified'
+  | 'rejected';
+
 export interface OwnershipTransfer {
   id: string;
   letterNumber: string;
   transferDate: string;
+  status?: OwnershipTransferStatus;
+  paymentStatus?: 'unpaid' | 'paid' | 'waived';
+  previousOwnerFarmerId?: string;
+  previousOwnerFarmId?: string;
+  previousOwnerEmail?: string;
   previousOwnerName: string;
   previousOwnerAddress: string;
   newOwnerFarmerId?: string;
   newOwnerFarmId?: string;
+  newOwnerFarmName?: string;
+  newOwnerEmail?: string;
   newOwnerName: string;
   newOwnerAddress: string;
   breederName: string;
@@ -484,7 +497,25 @@ export interface OwnershipTransfer {
   animals: OwnershipTransferAnimalSnapshot[];
   invoiceId?: string;
   invoiceNumber?: string;
-  transferFeeKes?: number;
+  transferFeeKes?: number | null;
+  paymentId?: string;
+  receiptId?: string;
+  receiptNumber?: string;
+  paymentMethod?: 'mpesa' | 'card' | 'bank';
+  paymentReference?: string;
+  paidAt?: string;
+  paidBy?: string;
+  requestedBy?: string;
+  requestedByName?: string;
+  verifiedBy?: string;
+  verifiedByName?: string;
+  verifiedAt?: string;
+  rejectedBy?: string;
+  rejectedByName?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
+  emailedRecipients?: string[];
+  emailedAt?: string;
   pdfFile?: string;
   createdBy: string;
   createdByName: string;
@@ -887,6 +918,8 @@ export interface BirthNotification {
   rejectionReason?: string;
   letterFileName?: string;
   letterIssuedAt?: string;
+  batchLetterCount?: number;
+  batchRegisteredDate?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -919,4 +952,57 @@ export interface BirthNotificationLetterPayload {
   approvedAt: string;
   reviewNotes?: string;
 }
+
+export interface BirthNotificationBatchLetterItem {
+  id: string;
+  referenceNumber: string;
+  calfName: string;
+  earTag: string;
+  sex: Sex;
+  birthDate: string;
+  birthWeightKg?: number;
+  coatColour?: string;
+  markings?: string;
+  damDisplay: string;
+  sireDisplay: string;
+  submittedAt: string;
+  daysFromBirthAtSubmission: number | null;
+  within30Days: boolean | null;
+}
+
+export interface BirthNotificationBatchLetterPayload {
+  isBatch: true;
+  letterNumber: string;
+  issuedAt: string;
+  issuedDateFormatted: string;
+  registeredDate: string;
+  registeredDateFormatted: string;
+  recipientName: string;
+  recipientEmail: string;
+  recipientAddressLines: string[];
+  farmName: string;
+  herdNumber: string;
+  subject: string;
+  referenceNumbers: string[];
+  entries: BirthNotificationBatchLetterItem[];
+  approvedByName: string;
+  approvedAt: string;
+  reviewNotes?: string;
+}
+
+export interface IpLocationInfo {
+  ip: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  countryCode?: string;
+  label: string;
+  isp?: string;
+  latitude?: number;
+  longitude?: number;
+  timezone?: string;
+  isLocal?: boolean;
+  resolvedAt: string;
+}
+
 

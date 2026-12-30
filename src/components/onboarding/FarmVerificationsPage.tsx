@@ -71,6 +71,10 @@ export function FarmVerificationsPage({
 
   const canVerify = currentUser.role === 'staff' || currentUser.role === 'ceo';
   const canBlock = currentUser.role === 'ceo' || currentUser.role === 'it_admin';
+  const canViewExactPaymentAmounts =
+    currentUser.role === 'it_admin' ||
+    currentUser.role === 'ceo' ||
+    currentUser.role === 'accountant';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -235,9 +239,11 @@ export function FarmVerificationsPage({
                         {item.farm.herdNumber}
                       </span>
                     )}
-                    {item.receipt && (
-                      <span className="tabular-nums font-bold text-[var(--text-primary)]">
-                        Paid KES {item.receipt.amountKes.toLocaleString()}
+                    {(item.receipt || item.farm.registrationFeePaid) && (
+                      <span className="tabular-nums font-bold text-[var(--status-verified-fg)]">
+                        {canViewExactPaymentAmounts && typeof item.receipt?.amountKes === 'number'
+                          ? `Paid KES ${item.receipt.amountKes.toLocaleString()}`
+                          : 'Paid'}
                       </span>
                     )}
                   </div>
@@ -367,40 +373,53 @@ export function FarmVerificationsPage({
                 {/* Payment Documents */}
                 <div className="pt-4 border-t border-[var(--line)] space-y-3">
                   <h3 className="text-[15px] font-bold">Payment &amp; Documents</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {selected.receipt ? (
-                      <Button
-                        variant="secondary"
-                        onClick={() =>
-                          foundationApi.openReceiptPdf(
-                            selected.receipt!.id,
-                            selected.receipt!.receiptNumber,
-                            true
-                          )
-                        }
-                      >
-                        <Download className="w-4 h-4" aria-hidden="true" />
-                        Receipt PDF ({selected.receipt.receiptNumber})
-                      </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selected.receipt || selected.farm.registrationFeePaid ? (
+                      canViewExactPaymentAmounts ? (
+                        <>
+                          {selected.receipt && (
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                foundationApi.openReceiptPdf(
+                                  selected.receipt!.id,
+                                  selected.receipt!.receiptNumber,
+                                  true
+                                )
+                              }
+                            >
+                              <Download className="w-4 h-4" aria-hidden="true" />
+                              Receipt PDF ({selected.receipt.receiptNumber})
+                            </Button>
+                          )}
+                          {typeof selected.receipt?.amountKes === 'number' && (
+                            <span className="text-[14px] font-bold tabular-nums text-[var(--status-verified-fg)]">
+                              Paid KES {selected.receipt.amountKes.toLocaleString()}
+                            </span>
+                          )}
+                          {selected.farm.bankSlip && (
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                foundationApi.openBankSlip(
+                                  selected.farm.id,
+                                  selected.farm.bankSlip!.fileName
+                                )
+                              }
+                            >
+                              <FileText className="w-4 h-4" aria-hidden="true" />
+                              Download Bank Slip
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <StatusChip status="verified" label="Paid" />
+                      )
                     ) : (
                       <span className="text-[14px] text-[var(--text-muted)] inline-flex items-center gap-1.5">
                         <MapPin className="w-4 h-4" aria-hidden="true" />
                         Registration fee not yet paid.
                       </span>
-                    )}
-                    {selected.farm.bankSlip && (
-                      <Button
-                        variant="secondary"
-                        onClick={() =>
-                          foundationApi.openBankSlip(
-                            selected.farm.id,
-                            selected.farm.bankSlip!.fileName
-                          )
-                        }
-                      >
-                        <FileText className="w-4 h-4" aria-hidden="true" />
-                        Download Bank Slip
-                      </Button>
                     )}
                   </div>
                 </div>

@@ -16,6 +16,7 @@ import { ensureCertificatesConfig } from './certificates';
 import { ensureMilkConfig } from './milkRecording';
 import { ensureAccountDeletionConfig } from './accountDeletion';
 import { ensureBirthNotificationsConfig } from './birthNotifications';
+import { normalizeStoredNotificationsPrivacy } from './notificationsPrivacy';
 import type { AuditLogEntry, User } from '../src/domain/types';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -192,6 +193,7 @@ function hydrateDatabase(loaded: KlbaDatabase): KlbaDatabase {
     }
   }
   loaded.auditLog = loaded.auditLog.map(normalizeAuditEntry);
+  normalizeStoredNotificationsPrivacy(loaded);
   return loaded;
 }
 
@@ -203,7 +205,9 @@ function ensureLoaded(): KlbaDatabase {
   if (fs.existsSync(STORE_PATH)) {
     try {
       const raw = fs.readFileSync(STORE_PATH, 'utf-8');
-      db = hydrateDatabase(JSON.parse(raw) as KlbaDatabase);
+      const parsed = JSON.parse(raw) as KlbaDatabase;
+      db = hydrateDatabase(parsed);
+      persistSync(db);
       return db;
     } catch {
       // Fall back to fresh seed if store is unreadable

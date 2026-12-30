@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { KlbaDatabase } from './seed';
 import { appendAudit } from './store';
 import { escapeCsvCell } from './authSecurity';
+import { emitPaymentNotifications } from './notificationsPrivacy';
 import {
   calculateUpgradeFee,
   formatCreditNoteNumber,
@@ -722,20 +723,23 @@ export function issueReceiptForPayment(
     sentAt: nowIso,
   });
 
-  // Notify staff that payment succeeded so they can continue processing (no financial amounts exposed)
+  // Notify staff ("Paid" only, zero monetary amounts) and IT/CEO/Accountant (exact figure paid)
   const subjectLabel = inv.animalName
     ? `${inv.animalName}${inv.kNumber ? ` (${inv.kNumber})` : ''}`
     : farm?.name ?? 'Registered Farm';
-  draft.notifications.unshift({
-    id: makeAccId('n'),
-    recipientRole: 'staff',
-    recipientSpecialization: 'recording_officer',
-    title: 'Payment confirmed — proceed with processing',
-    message: `Payment received for ${subjectLabel} (${farm?.name ?? 'Farm'}). You may continue processing.`,
+  const amountText = `KES ${payment.amountKes.toLocaleString()}`;
+  const methodLabel = payment.method.toUpperCase();
+  emitPaymentNotifications(draft, {
     entityType: inv.animalId ? 'animal' : 'farm',
     entityId: inv.animalId ?? inv.farmId,
-    readBy: [],
+    amountKes: payment.amountKes,
+    method: payment.method,
+    reference: payment.reference,
     createdAt: nowIso,
+    staffTitle: 'Payment confirmed (Paid) — proceed with processing',
+    staffMessage: `Paid for ${subjectLabel} (${farm?.name ?? 'Farm'}). You may continue processing.`,
+    exactTitle: `Payment received — ${amountText} (${receipt.receiptNumber})`,
+    exactMessage: `${subjectLabel} (${farm?.name ?? 'Farm'}) — ${amountText} paid via ${methodLabel} (${payment.reference}) against ${inv.invoiceNumber}.`,
   });
   return receipt;
 }

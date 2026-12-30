@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1722,56 +1723,98 @@ export function AnimalDetailPage({
         </div>
       )}
       {/* Interactive Society Certificate Preview Modal */}
-      {previewCert && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col bg-black/75 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Certificate Preview"
-        >
-          <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-[#121914] px-4 py-3 text-white sm:px-6">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">
-                {previewCert.certNumber} · {previewCert.snapshotAnimalName}
-              </p>
-              <p className="truncate text-xs text-white/70">
-                {getBreedSocietyTheme(previewCert.snapshotBreedName, previewCert.type).societyName} · A4 Landscape
-              </p>
+      {previewCert &&
+        createPortal(
+          <CertificatePreviewPortal
+            onClose={() => setPreviewCert(null)}
+          >
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-[#121914] px-4 py-3 text-white sm:px-6">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">
+                  {previewCert.certNumber} · {previewCert.snapshotAnimalName}
+                </p>
+                <p className="truncate text-xs text-white/70">
+                  {getBreedSocietyTheme(previewCert.snapshotBreedName, previewCert.type).societyName} · A4 Landscape
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={certBusy === `${previewCert.id}:print`}
+                  onClick={() => void handleCertPdf(previewCert, 'print')}
+                >
+                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                  {certBusy === `${previewCert.id}:print` ? 'Preparing...' : 'Print PDF'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={certBusy === `${previewCert.id}:download`}
+                  onClick={() => void handleCertPdf(previewCert, 'download')}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  {certBusy === `${previewCert.id}:download` ? 'Downloading...' : 'Download PDF'}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewCert(null)}
+                  aria-label="Close certificate preview"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 text-white hover:bg-white/15"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={certBusy === `${previewCert.id}:print`}
-                onClick={() => void handleCertPdf(previewCert, 'print')}
-              >
-                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                {certBusy === `${previewCert.id}:print` ? 'Preparing...' : 'Print PDF'}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={certBusy === `${previewCert.id}:download`}
-                onClick={() => void handleCertPdf(previewCert, 'download')}
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                {certBusy === `${previewCert.id}:download` ? 'Downloading...' : 'Download PDF'}
-              </Button>
-              <button
-                type="button"
-                onClick={() => setPreviewCert(null)}
-                aria-label="Close certificate preview"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 text-white hover:bg-white/15"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <div
+              className="flex-1 overflow-auto p-4 sm:p-8"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setPreviewCert(null);
+              }}
+            >
+              <div className="klba-cert-sheet-enter mx-auto max-w-[1080px]">
+                <CertificateTemplateCard data={certificateToTemplateData(previewCert)} />
+              </div>
             </div>
-          </div>
-          <div className="flex-1 overflow-auto p-4 sm:p-8">
-            <CertificateTemplateCard data={certificateToTemplateData(previewCert)} />
-          </div>
-        </div>
-      )}
+          </CertificatePreviewPortal>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+function CertificatePreviewPortal({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const prevActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      if (prevActive) {
+        window.requestAnimationFrame(() => prevActive.focus());
+      }
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="klba-backdrop-enter fixed inset-0 z-[100] flex flex-col bg-[#0F1411]/82 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Certificate Preview"
+    >
+      {children}
     </div>
   );
 }

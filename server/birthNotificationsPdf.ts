@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import type { BirthNotificationLetterPayload } from '../src/domain/types';
+import type {
+  BirthNotificationBatchLetterPayload,
+  BirthNotificationLetterPayload,
+} from '../src/domain/types';
 
 export const BIRTH_LETTERS_DIR = path.resolve(process.cwd(), 'data', 'birth-letters');
 
@@ -329,6 +332,280 @@ export async function saveBirthLetterPdf(
   data: BirthNotificationLetterPayload
 ): Promise<{ fileName: string; fullPath: string }> {
   const buffer = await generateBirthLetterPdfBuffer(data);
+  const fileName = `${data.letterNumber}.pdf`;
+  const fullPath = safeWriteLetterFile(fileName, buffer);
+  return { fileName: path.basename(fullPath), fullPath };
+}
+
+export async function generateBatchBirthLetterPdfBuffer(
+  data: BirthNotificationBatchLetterPayload
+): Promise<Buffer> {
+  const qrText = [
+    `KLBA BORAN COMBINED BIRTH NOTIFICATION LETTER`,
+    `LETTER: ${data.letterNumber}`,
+    `REGISTERED: ${data.registeredDate}`,
+    `COUNT: ${data.entries.length}`,
+    `REFS: ${data.referenceNumbers.join(',')}`,
+    `HERD: ${data.herdNumber}`,
+    `APPROVED: ${data.issuedDateFormatted}`,
+  ].join(' | ');
+  const qrPng = await generateQrPngBuffer(qrText);
+
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 44,
+      info: {
+        Title: `Boran Birth Notifications Confirmation Letter — ${data.letterNumber}`,
+        Author: 'Kenya Livestock Breeders Association',
+        Subject: `Combined confirmation for ${data.entries.length} Boran calf birth notifications (${data.registeredDate})`,
+      },
+    });
+    const chunks: Buffer[] = [];
+    doc.on('data', (c: Buffer) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const { left, right, contentW } = drawKlbaLetterhead(doc);
+
+    let y = 126;
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(9.5);
+    doc.text(`OUR REF: KLBA/KSB/${data.letterNumber}`, left, y);
+    doc
+      .font('Helvetica')
+      .text(`Date: ${data.issuedDateFormatted}`, left, y, { width: contentW, align: 'right' });
+    y += 13;
+    doc.font('Helvetica').fontSize(8.8).fillColor('#444444');
+    doc.text(`Date Registered: ${data.registeredDateFormatted} (${data.entries.length} calves)`, left, y);
+    doc.text(`Herd No.: ${data.herdNumber}`, left, y, { width: contentW, align: 'right' });
+    y += 20;
+
+    // Recipient address block
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10);
+    doc.text(data.recipientName.toUpperCase(), left, y);
+    y += 12.5;
+    doc.font('Helvetica-Bold').fontSize(9.3).text(data.farmName.toUpperCase(), left, y);
+    y += 12.5;
+    doc.font('Helvetica').fontSize(9.2).fillColor('#222222');
+    for (const line of data.recipientAddressLines) {
+      if (line.trim()) {
+        doc.text(line.trim(), left, y);
+        y += 11.5;
+      }
+    }
+    if (data.recipientEmail) {
+      doc.text(`Email: ${data.recipientEmail}`, left, y);
+      y += 11.5;
+    }
+
+    y += 10;
+    doc.fillColor('#111111').font('Helvetica').fontSize(9.5).text('Dear Member / Breeder,', left, y);
+    y += 16;
+
+    doc
+      .fillColor('#7B1113')
+      .font('Helvetica-Bold')
+      .fontSize(10.2)
+      .text(data.subject, left, y, { width: contentW, underline: true });
+    y += 18;
+
+    doc.fillColor('#111111').font('Helvetica').fontSize(9.2);
+    doc.text(
+      `The Kenya Livestock Breeders Association (KLBA) — Kenya Stud Book hereby officially confirms that the ${data.entries.length} Boran calf birth notifications listed below, all registered on ${data.registeredDateFormatted} for ${data.farmName} (Herd No. ${data.herdNumber}), have been received, reviewed, and approved in accordance with the Boran Cattle Breeders' Society (BCBS) stud book rules.`,
+      left,
+      y,
+      { width: contentW, align: 'justify', lineGap: 2.5 }
+    );
+    y = doc.y + 12;
+
+    doc
+      .fillColor('#111111')
+      .font('Helvetica-Bold')
+      .fontSize(9.2)
+      .text(`CONFIRMED BORAN BIRTH NOTIFICATIONS (${data.entries.length})`, left, y);
+    y += 13;
+
+    // Column definitions summing to contentW (~507pt on A4 with 44pt margins)
+    const cols: Array<{ header: string; width: number; align?: 'left' | 'center' | 'right' }> = [
+      { header: '#', width: 20, align: 'center' },
+      { header: 'Ref No.', width: 72 },
+      { header: 'Calf Name / Ear Tag', width: 98 },
+      { header: 'Sex', width: 34, align: 'center' },
+      { header: 'Born / 30d Rule', width: 72 },
+      { header: 'Wt', width: 31, align: 'right' },
+      { header: 'Dam (Boran)', width: 90 },
+      { header: 'Sire (Boran)', width: contentW - (20 + 72 + 98 + 34 + 72 + 31 + 90) },
+    ];
+
+    const drawTableHeader = (topY: number) => {
+      const h = 21;
+      doc.rect(left, topY, contentW, h).fill('#2B4E19');
+      let cx = left;
+      for (const col of cols) {
+        doc
+          .fillColor('#FFFFFF')
+          .font('Helvetica-Bold')
+          .fontSize(7.1)
+          .text(col.header, cx + 3, topY + 6.5, {
+            width: col.width - 6,
+            align: col.align || 'left',
+          });
+        cx += col.width;
+      }
+      return topY + h;
+    };
+
+    y = drawTableHeader(y);
+
+    const footerLimitY = doc.page.height - 95;
+    for (let i = 0; i < data.entries.length; i++) {
+      const entry = data.entries[i];
+      const rowH = 30;
+      if (y + rowH > footerLimitY) {
+        drawKlbaFooter(doc, left, right, contentW);
+        doc.addPage();
+        drawKlbaLetterhead(doc);
+        y = 126;
+        doc
+          .fillColor('#111111')
+          .font('Helvetica-Bold')
+          .fontSize(8.8)
+          .text(`CONFIRMED BORAN BIRTH NOTIFICATIONS (CONTINUED) — ${data.letterNumber}`, left, y);
+        y += 14;
+        y = drawTableHeader(y);
+      }
+
+      const bg = i % 2 === 0 ? '#F6FAF2' : '#FFFFFF';
+      doc.rect(left, y, contentW, rowH).fill(bg);
+      doc.rect(left, y, contentW, rowH).lineWidth(0.45).stroke('#CFCBC3');
+
+      const ruleText =
+        entry.within30Days === null || entry.daysFromBirthAtSubmission === null
+          ? 'Date pending'
+          : entry.within30Days
+          ? `On time (${entry.daysFromBirthAtSubmission}d)`
+          : `Late (${entry.daysFromBirthAtSubmission}d)`;
+
+      let cx = left;
+      const drawCell = (colIdx: number, primary: string, secondary?: string, opts?: { color?: string; bold?: boolean }) => {
+        const col = cols[colIdx];
+        if (colIdx > 0) {
+          doc.moveTo(cx, y).lineTo(cx, y + rowH).lineWidth(0.35).stroke('#DDD9D0');
+        }
+        doc
+          .fillColor(opts?.color || '#111111')
+          .font(opts?.bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(7.1)
+          .text(primary, cx + 3, secondary ? y + 5.5 : y + 10.5, {
+            width: col.width - 6,
+            align: col.align || 'left',
+            ellipsis: true,
+            lineBreak: false,
+          });
+        if (secondary) {
+          doc
+            .fillColor('#4D554B')
+            .font('Helvetica')
+            .fontSize(6.5)
+            .text(secondary, cx + 3, y + 16.5, {
+              width: col.width - 6,
+              align: col.align || 'left',
+              ellipsis: true,
+              lineBreak: false,
+            });
+        }
+        cx += col.width;
+      };
+
+      drawCell(0, String(i + 1), undefined, { bold: true });
+      drawCell(1, entry.referenceNumber, undefined, { bold: true });
+      drawCell(2, entry.calfName, entry.earTag, { bold: true });
+      drawCell(3, entry.sex === 'female' ? 'F' : 'M', entry.sex === 'female' ? 'Heifer' : 'Bull');
+      drawCell(
+        4,
+        entry.birthDate || 'Not rec.',
+        ruleText,
+        { color: entry.within30Days === false ? '#8F5A00' : '#111111' }
+      );
+      drawCell(5, entry.birthWeightKg != null ? `${entry.birthWeightKg}` : '—');
+      drawCell(6, entry.damDisplay);
+      drawCell(7, entry.sireDisplay);
+      y += rowH;
+    }
+
+    if (y + 165 > doc.page.height - 76) {
+      drawKlbaFooter(doc, left, right, contentW);
+      doc.addPage();
+      drawKlbaLetterhead(doc);
+      y = 128;
+    } else {
+      y += 12;
+    }
+
+    if (data.reviewNotes && data.reviewNotes.trim()) {
+      doc
+        .fillColor('#333333')
+        .font('Helvetica-Bold')
+        .fontSize(8.3)
+        .text('Officer Remarks: ', left, y, { continued: true })
+        .font('Helvetica')
+        .text(data.reviewNotes.trim(), { width: contentW });
+      y = doc.y + 8;
+    }
+
+    doc
+      .fillColor('#333333')
+      .font('Helvetica-Oblique')
+      .fontSize(8)
+      .text(
+        'Note: This combined confirmation letter records receipt and approval of all listed Boran birth notifications registered on the same date. Please quote your Herd Number and respective Notification References in any future registration, inspection, or pedigree correspondence. Full stud book registration and K-Number/Certificate issuance remain subject to verification and fee requirements.',
+        left,
+        y,
+        { width: contentW, lineGap: 2 }
+      );
+    y = doc.y + 16;
+
+    doc.fillColor('#111111').font('Helvetica').fontSize(9.2).text('Yours faithfully,', left, y);
+    const sigTop = y + 30;
+
+    doc.moveTo(left, sigTop).lineTo(left + 160, sigTop).lineWidth(0.8).stroke('#111111');
+    doc
+      .fillColor('#555555')
+      .font('Helvetica-Oblique')
+      .fontSize(7.5)
+      .text('Authorized Institute Signatory', left, sigTop - 13);
+    doc
+      .fillColor('#111111')
+      .font('Helvetica-Bold')
+      .fontSize(9.2)
+      .text('Registrar — Kenya Stud Book', left, sigTop + 6);
+    doc
+      .font('Helvetica')
+      .fontSize(8.2)
+      .fillColor('#333333')
+      .text(`Approved by: ${data.approvedByName}`, left, sigTop + 19);
+    doc.text(`Approval Date: ${data.issuedDateFormatted}`, left, sigTop + 30);
+
+    const qrSize = 70;
+    const qrX = right - qrSize - 6;
+    const qrY = y - 4;
+    doc.rect(qrX - 4, qrY - 4, qrSize + 8, qrSize + 24).lineWidth(0.6).stroke('#CFCBC3');
+    doc.image(qrPng, qrX, qrY, { width: qrSize, height: qrSize });
+    doc
+      .fillColor('#555555')
+      .font('Helvetica')
+      .fontSize(6.5)
+      .text(data.letterNumber, qrX - 4, qrY + qrSize + 4, { width: qrSize + 8, align: 'center' });
+
+    drawKlbaFooter(doc, left, right, contentW);
+    doc.end();
+  });
+}
+
+export async function saveBatchBirthLetterPdf(
+  data: BirthNotificationBatchLetterPayload
+): Promise<{ fileName: string; fullPath: string }> {
+  const buffer = await generateBatchBirthLetterPdfBuffer(data);
   const fileName = `${data.letterNumber}.pdf`;
   const fullPath = safeWriteLetterFile(fileName, buffer);
   return { fileName: path.basename(fullPath), fullPath };

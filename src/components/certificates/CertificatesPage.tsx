@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   Eye,
@@ -11,6 +14,8 @@ import {
   Search,
   Sparkles,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   Breadcrumbs,
@@ -34,7 +39,6 @@ import {
   buildSampleTemplateData,
   CertificateTemplateCard,
   certificateToTemplateData,
-  SocietyCrest,
   type CertificateTemplateData,
 } from './CertificateTemplateCard';
 
@@ -44,6 +48,10 @@ type EnrichedCertificate = Certificate & {
   farmName: string;
   county: string;
   animalStatus: string;
+  birthWeightKg?: number | null;
+  colourMarkings?: string;
+  pedigree?: import('../../domain/breedSocieties').CertPedigreeTree;
+  lactationDetails?: import('../../domain/breedSocieties').CertLactationDetails;
 };
 
 interface CertificatesPageProps {
@@ -83,7 +91,11 @@ export function CertificatesPage({
   const [viewerCert, setViewerCert] = useState<EnrichedCertificate | null>(null);
   const [viewerData, setViewerData] = useState<CertificateTemplateData | null>(null);
   const [viewerTheme, setViewerTheme] = useState<BreedSocietyTheme | undefined>(undefined);
+  const [viewerZoom, setViewerZoom] = useState<number>(1);
   const [pdfBusyKey, setPdfBusyKey] = useState<string | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const scrollCanvasRef = useRef<HTMLDivElement | null>(null);
 
   const loadCertificates = useCallback(async () => {
     setLoading(true);
@@ -117,6 +129,11 @@ export function CertificatesPage({
     return allThemes.filter((t) => t.category === templateFilter);
   }, [allThemes, templateFilter]);
 
+  const unlockedCerts = useMemo(
+    () => (isFarmer ? certificates.filter((c) => c.farmerUnlocked) : certificates),
+    [certificates, isFarmer]
+  );
+
   const handleOpenCertViewer = (cert: EnrichedCertificate) => {
     if (isFarmer && !cert.farmerUnlocked) {
       onShowToast(
@@ -125,22 +142,95 @@ export function CertificatesPage({
       );
       return;
     }
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setViewerCert(cert);
     setViewerData(certificateToTemplateData(cert));
     setViewerTheme(getBreedSocietyTheme(cert.snapshotBreedName, cert.type));
+    setViewerZoom(1);
   };
 
   const handleOpenTemplatePreview = (theme: BreedSocietyTheme) => {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setViewerCert(null);
     setViewerData(buildSampleTemplateData(theme));
     setViewerTheme(theme);
+    setViewerZoom(1);
   };
 
-  const handleCloseViewer = () => {
+  const handleCloseViewer = useCallback(() => {
     setViewerCert(null);
     setViewerData(null);
     setViewerTheme(undefined);
-  };
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener) {
+      window.requestAnimationFrame(() => opener.focus());
+    }
+  }, []);
+
+  const currentViewerIndex = useMemo(() => {
+    if (!viewerData) return -1;
+    if (viewerCert) {
+      return unlockedCerts.findIndex((c) => c.id === viewerCert.id);
+    }
+    if (viewerTheme) {
+      return filteredThemes.findIndex((t) => t.id === viewerTheme.id);
+    }
+    return -1;
+  }, [viewerData, viewerCert, viewerTheme, unlockedCerts, filteredThemes]);
+
+  const viewerListCount = viewerCert ? unlockedCerts.length : viewerTheme ? filteredThemes.length : 0;
+
+  const handleStepViewer = useCallback(
+    (delta: -1 | 1) => {
+      if (currentViewerIndex < 0 || viewerListCount < 2) return;
+      const nextIdx = (currentViewerIndex + delta + viewerListCount) % viewerListCount;
+      if (viewerCert) {
+        const nextCert = unlockedCerts[nextIdx];
+        if (!nextCert) return;
+        setViewerCert(nextCert);
+        setViewerData(certificateToTemplateData(nextCert));
+        setViewerTheme(getBreedSocietyTheme(nextCert.snapshotBreedName, nextCert.type));
+      } else {
+        const nextTheme = filteredThemes[nextIdx];
+        if (!nextTheme) return;
+        setViewerData(buildSampleTemplateData(nextTheme));
+        setViewerTheme(nextTheme);
+      }
+      if (scrollCanvasRef.current) {
+        scrollCanvasRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [currentViewerIndex, viewerListCount, viewerCert, unlockedCerts, filteredThemes]
+  );
+
+  useEffect(() => {
+    if (!viewerData) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.requestAnimationFrame(() => closeBtnRef.current?.focus());
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleCloseViewer();
+      } else if (e.key === 'ArrowLeft') {
+        handleStepViewer(-1);
+      } else if (e.key === 'ArrowRight') {
+        handleStepViewer(1);
+      } else if (e.key === '+' || e.key === '=') {
+        setViewerZoom((z) => Math.min(1.5, Number((z + 0.25).toFixed(2))));
+      } else if (e.key === '-') {
+        setViewerZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))));
+      } else if (e.key === '0') {
+        setViewerZoom(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [viewerData, handleCloseViewer, handleStepViewer]);
 
   const handlePdfAction = async (cert: EnrichedCertificate, mode: 'download' | 'print') => {
     if (isFarmer && !cert.farmerUnlocked) {
@@ -395,12 +485,24 @@ export function CertificatesPage({
                       </div>
 
                       <div
-                        className={locked ? 'opacity-65 grayscale-[30%]' : 'cursor-pointer'}
+                        className={
+                          locked
+                            ? 'opacity-65 grayscale-[30%] rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7D1F] focus-visible:ring-offset-2'
+                            : 'cursor-pointer rounded-xs transition-transform duration-150 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7D1F] focus-visible:ring-offset-2'
+                        }
                         onClick={() => handleOpenCertViewer(cert)}
                         role="button"
                         tabIndex={0}
+                        aria-label={
+                          locked
+                            ? `${cert.snapshotAnimalName} certificate awaiting payment`
+                            : `Preview certificate ${cert.certNumber} for ${cert.snapshotAnimalName}`
+                        }
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') handleOpenCertViewer(cert);
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleOpenCertViewer(cert);
+                          }
                         }}
                       >
                         <CertificateTemplateCard data={previewData} themeOverride={theme} compact />
@@ -486,9 +588,9 @@ export function CertificatesPage({
       {activeTab === 'templates' && (
         <div className="no-print space-y-4">
           <Card className="p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-[var(--text-muted)]">
-                Each certificate combines the official <strong className="text-[var(--text-primary)]">KLBA</strong> crest with the animal’s Kenyan breeding society emblem, bespoke border style, pedigree lineage layout, and QR verification.
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <p className="max-w-2xl text-sm text-[var(--text-muted)]">
+                Formatted to the official <strong className="text-[var(--text-primary)]">Kenya Stud Book (KLBA)</strong> A4 landscape layout with herd-book section codes, a 3-generation pedigree tree, DRSK lactation summaries, and QR verification. Boran certificates carry the official <strong className="text-[var(--text-primary)]">BCBS</strong> logo; other societies carry the official KLBA emblem and their registered section code.
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {(
@@ -527,12 +629,11 @@ export function CertificatesPage({
                   className="flex flex-col justify-between gap-3 p-4 transition-shadow hover:shadow-md"
                 >
                   <div className="space-y-3">
-                    <div className="flex items-center gap-3">
-                      <SocietyCrest theme={theme} size={46} />
+                    <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white"
+                            className="rounded-xs px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white"
                             style={{ backgroundColor: theme.primary }}
                           >
                             {theme.breedCode}
@@ -541,45 +642,50 @@ export function CertificatesPage({
                             {getSocietyCategoryLabel(theme.category)}
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate text-sm font-bold text-[var(--text-primary)]">
+                        <p className="mt-1 text-sm font-bold leading-snug text-[var(--text-primary)]">
                           {theme.societyName}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                          {theme.contactEmail}
+                          {theme.website ? ` · ${theme.website}` : ''}
                         </p>
                       </div>
                     </div>
 
                     <div
                       onClick={() => handleOpenTemplatePreview(theme)}
-                      className="cursor-pointer"
+                      className="cursor-pointer rounded-xs transition-transform duration-150 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3E7D1F] focus-visible:ring-offset-2"
                       role="button"
                       tabIndex={0}
+                      aria-label={`Preview ${theme.societyName} specimen certificate`}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') handleOpenTemplatePreview(theme);
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleOpenTemplatePreview(theme);
+                        }
                       }}
                     >
                       <CertificateTemplateCard data={sample} themeOverride={theme} compact />
                     </div>
 
-                    <p className="text-xs italic text-[var(--text-muted)]">{theme.tagline}</p>
+                    <p className="text-[11px] leading-snug text-[var(--text-muted)]">
+                      {theme.logoVerifiedNote}
+                    </p>
                   </div>
 
                   <div className="flex items-center justify-between border-t border-[var(--line)] pt-3">
-                    <div className="flex items-center gap-1.5" aria-label="Society palette">
-                      {[theme.primary, theme.secondary, theme.accent].map((hex, i) => (
-                        <span
-                          key={i}
-                          className="h-4 w-4 rounded-full border border-black/15"
-                          style={{ backgroundColor: hex }}
-                          title={hex}
-                        />
-                      ))}
-                    </div>
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                      {theme.category === 'lactation' ? 'Form DRSK/LAC-01' : `Form KSB/REG/${theme.breedCode}`}
+                      {' · '}
+                      {theme.officialLogoUrl ? 'Official logo' : 'KLBA letterhead'}
+                    </span>
                     <Button
                       size="sm"
                       variant="primary"
                       onClick={() => handleOpenTemplatePreview(theme)}
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      Preview template
+                      Preview sheet
                     </Button>
                   </div>
                 </Card>
@@ -590,79 +696,164 @@ export function CertificatesPage({
       )}
 
       {/* FULL-SCREEN INTERACTIVE CERTIFICATE VIEWER MODAL */}
-      {viewerData && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col bg-black/75 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Certificate Preview"
-        >
-          {/* Modal Action Toolbar */}
-          <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-[#121914] px-4 py-3 text-white sm:px-6">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">
-                {viewerData.isSample
-                  ? `${viewerTheme?.societyName} — Specimen Template`
-                  : `${viewerData.certNumber} · ${viewerData.animalName}`}
-              </p>
-              <p className="truncate text-xs text-white/70">
-                {viewerData.type === 'lactation'
-                  ? 'Dairy Recording Service of Kenya (DRSK) · Official A4 Landscape'
-                  : `${viewerTheme?.societyName || 'Kenya Stud Book'} · Official A4 Landscape`}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {viewerCert ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={pdfBusyKey === `${viewerCert.id}:print`}
-                    onClick={() => void handlePdfAction(viewerCert, 'print')}
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    {pdfBusyKey === `${viewerCert.id}:print` ? 'Preparing...' : 'Print PDF'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={pdfBusyKey === `${viewerCert.id}:download`}
-                    onClick={() => void handlePdfAction(viewerCert, 'download')}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    {pdfBusyKey === `${viewerCert.id}:download` ? 'Downloading...' : 'Download PDF'}
-                  </Button>
-                  <a
-                    href={`#/verify-cert/${encodeURIComponent(viewerCert.certNumber)}?v=${viewerCert.version}`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Verify QR
-                  </a>
-                </>
-              ) : (
-                <Button size="sm" variant="primary" onClick={handleBrowserPrintPreview}>
-                  <Printer className="h-3.5 w-3.5" />
-                  Print Specimen
-                </Button>
-              )}
-              <button
-                type="button"
-                onClick={handleCloseViewer}
-                aria-label="Close certificate preview"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 text-white hover:bg-white/15"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+      {viewerData &&
+        createPortal(
+          <div
+            className="klba-backdrop-enter fixed inset-0 z-[100] flex flex-col bg-[#0F1411]/82 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Certificate Preview"
+          >
+            {/* Modal Action Toolbar */}
+            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-b border-white/15 bg-[#121914] px-3 py-2.5 text-white sm:px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {viewerListCount > 1 && (
+                  <div className="inline-flex shrink-0 items-center overflow-hidden rounded-lg border border-white/20 bg-white/5">
+                    <button
+                      type="button"
+                      onClick={() => handleStepViewer(-1)}
+                      aria-label="Previous certificate (Left arrow)"
+                      title="Previous (←)"
+                      className="inline-flex h-8 w-8 items-center justify-center text-white/90 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B0E888]"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="border-x border-white/15 px-2 font-mono text-[11px] tabular-nums text-white/80">
+                      {currentViewerIndex + 1}/{viewerListCount}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleStepViewer(1)}
+                      aria-label="Next certificate (Right arrow)"
+                      title="Next (→)"
+                      className="inline-flex h-8 w-8 items-center justify-center text-white/90 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B0E888]"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold leading-tight">
+                    {viewerData.isSample
+                      ? `${viewerTheme?.societyName} — Specimen`
+                      : `${viewerData.certNumber} · ${viewerData.animalName}`}
+                  </p>
+                  <p className="truncate text-[11px] text-white/70">
+                    {viewerData.type === 'lactation'
+                      ? 'DRSK Official Lactation Certificate · A4 Landscape'
+                      : `${viewerTheme?.societyName || 'Kenya Stud Book'} · A4 Landscape`}
+                  </p>
+                </div>
+              </div>
 
-          {/* Scrollable Certificate Canvas */}
-          <div className="flex-1 overflow-auto p-4 sm:p-8">
-            <CertificateTemplateCard data={viewerData} themeOverride={viewerTheme} />
-          </div>
-        </div>
-      )}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Zoom Controls */}
+                <div className="hidden items-center overflow-hidden rounded-lg border border-white/20 bg-white/5 sm:inline-flex">
+                  <button
+                    type="button"
+                    onClick={() => setViewerZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                    disabled={viewerZoom <= 0.75}
+                    aria-label="Zoom out (-)"
+                    title="Zoom out (-)"
+                    className="inline-flex h-8 w-8 items-center justify-center text-white/90 transition-colors hover:bg-white/15 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B0E888]"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewerZoom(1)}
+                    title="Reset zoom (0)"
+                    aria-label={`Current zoom ${Math.round(viewerZoom * 100)} percent. Click to reset`}
+                    className="border-x border-white/15 px-2 font-mono text-[11px] font-semibold tabular-nums text-white/90 hover:bg-white/10"
+                  >
+                    {viewerZoom === 1 ? 'Fit' : `${Math.round(viewerZoom * 100)}%`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewerZoom((z) => Math.min(1.5, Number((z + 0.25).toFixed(2))))}
+                    disabled={viewerZoom >= 1.5}
+                    aria-label="Zoom in (+)"
+                    title="Zoom in (+)"
+                    className="inline-flex h-8 w-8 items-center justify-center text-white/90 transition-colors hover:bg-white/15 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B0E888]"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {viewerCert ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={pdfBusyKey === `${viewerCert.id}:print`}
+                      onClick={() => void handlePdfAction(viewerCert, 'print')}
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      {pdfBusyKey === `${viewerCert.id}:print` ? 'Preparing...' : 'Print PDF'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={pdfBusyKey === `${viewerCert.id}:download`}
+                      onClick={() => void handlePdfAction(viewerCert, 'download')}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {pdfBusyKey === `${viewerCert.id}:download` ? 'Downloading...' : 'Download PDF'}
+                    </Button>
+                    <a
+                      href={`#/verify-cert/${encodeURIComponent(viewerCert.certNumber)}?v=${viewerCert.version}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B0E888]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Verify
+                    </a>
+                  </>
+                ) : (
+                  <Button size="sm" variant="primary" onClick={handleBrowserPrintPreview}>
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Specimen
+                  </Button>
+                )}
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  onClick={handleCloseViewer}
+                  aria-label="Close certificate preview (Escape)"
+                  title="Close (Esc)"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B0E888]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Certificate Canvas */}
+            <div
+              ref={scrollCanvasRef}
+              className="flex-1 overflow-auto p-4 sm:p-7"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) handleCloseViewer();
+              }}
+            >
+              <div
+                key={viewerCert?.id ?? viewerTheme?.id}
+                className="klba-cert-sheet-enter mx-auto transition-[max-width] duration-200"
+                style={{
+                  maxWidth: `${Math.round(1080 * viewerZoom)}px`,
+                  width: viewerZoom > 1 ? `${Math.round(1080 * viewerZoom)}px` : '100%',
+                }}
+              >
+                <CertificateTemplateCard data={viewerData} themeOverride={viewerTheme} />
+              </div>
+              <p className="no-print mt-3 text-center text-[11px] text-white/55">
+                {viewerListCount > 1
+                  ? 'Tip: Use Left / Right arrow keys to browse · + / − to zoom · Esc to close'
+                  : 'Tip: Use + / − to zoom · Esc or click outside the sheet to close'}
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

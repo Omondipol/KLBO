@@ -95,6 +95,19 @@ test('High-risk changes notify CEO and rollback reverts settings without alterin
   });
   rollbackChangeReview(db, ceo, notifRev.id, 'Keep role alerts enabled');
   assert.equal(db.settings.notificationRules![0].enabled, true);
+
+  // System setting rollback preserves dataSaverDefault
+  const prevSaver = Boolean(db.settings.dataSaverDefault);
+  db.settings.dataSaverDefault = !prevSaver;
+  const setRev = recordChangeReview(db, itAdmin, {
+    entityType: 'setting',
+    entityId: 'system_settings',
+    summary: 'Toggled data saver',
+    oldValue: { minLactationVerifiedRecords: 5, syncIntervalSeconds: 8, dataSaverDefault: prevSaver },
+    newValue: { minLactationVerifiedRecords: 5, syncIntervalSeconds: 8, dataSaverDefault: !prevSaver },
+  });
+  rollbackChangeReview(db, ceo, setRev.id, 'Restore default data saver');
+  assert.equal(db.settings.dataSaverDefault, prevSaver);
 });
 
 test('CEO dashboard computes cards, splits, top regions, trends, and worker activity', () => {

@@ -104,8 +104,11 @@ export function ProfilePage({ onNavigateHome, onUserUpdated, onShowToast }: Prof
         region: region.trim(),
       });
       setUser(res.user);
+      setName(res.user.name);
+      setPhone(res.user.phone);
+      setRegion(res.user.region);
       onUserUpdated(res.user);
-      onShowToast('success', 'Profile updated.');
+      onShowToast('success', 'Profile updated and synced across your account.');
     } catch (err) {
       setProfileError(err instanceof Error ? err.message : 'Could not update profile.');
     } finally {
@@ -529,7 +532,9 @@ export function ProfilePage({ onNavigateHome, onUserUpdated, onShowToast }: Prof
                     )}
                   </p>
                   <p className="text-[13px] text-[var(--text-muted)]">
-                    IP {s.ipAddress} · {s.trustedDevice ? 'Trusted mobile phone' : 'Office computer'}
+                    {s.location?.label ? `${s.location.label} · ` : ''}
+                    IP <span className="font-mono">{s.ipAddress}</span> ·{' '}
+                    {s.trustedDevice ? 'Trusted mobile phone' : 'Office computer'}
                   </p>
                 </div>
               </div>

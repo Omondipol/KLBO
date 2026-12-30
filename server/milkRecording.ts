@@ -164,17 +164,23 @@ export function detectAbnormalYield(
   return { abnormal, avgYield: Math.round(avg * 10) / 10, percentDiff };
 }
 
+const SPECIALIZED_MILK_ENTITY_TYPES = new Set(['milk', 'milk_lab', 'milk_abnormal']);
+
 export function canUserSeeNotification(
   n: NotificationItem,
   user: Pick<User, 'id' | 'role' | 'specialization' | 'specializations' | 'region'>
 ): boolean {
-  if (n.recipientUserId) {
+  const isMilkSpecAlert = SPECIALIZED_MILK_ENTITY_TYPES.has(n.entityType);
+  if (n.recipientUserId && (n.recipientRole !== 'staff' || isMilkSpecAlert)) {
     return n.recipientUserId === user.id;
   }
   if (n.recipientRole !== user.role) return false;
   if (n.recipientSpecialization) {
     if (user.role !== 'staff') return false;
-    return userHasSpecialization(user, n.recipientSpecialization);
+    if (isMilkSpecAlert) {
+      return userHasSpecialization(user, n.recipientSpecialization);
+    }
+    return true;
   }
   return true;
 }

@@ -237,7 +237,7 @@ export function createSeedDatabase(): KlbaDatabase {
     },
     {
       id: 'u-it-admin',
-      name: 'Kevin Ochieng',
+      name: 'Polycarp Ochieng',
       email: 'itadmin@klba.or.ke',
       phone: '+254722110030',
       role: 'it_admin',
@@ -962,7 +962,7 @@ export function createSeedDatabase(): KlbaDatabase {
       snapshotBirthDate: '2022-02-08',
       snapshotDamKNumber: null,
       snapshotSireKNumber: null,
-      qrPayload: 'https://klba.or.ke/verify/KLBA-REG-2026-000537',
+      qrPayload: 'https://klba.or.ke/#/verify-cert/KLBA-REG-2026-000537?v=1',
     },
     {
       id: 'cert-2',
@@ -986,7 +986,7 @@ export function createSeedDatabase(): KlbaDatabase {
       snapshotBirthDate: '2023-08-19',
       snapshotDamKNumber: 'K25006392',
       snapshotSireKNumber: 'K25006391',
-      qrPayload: 'https://klba.or.ke/verify/KLBA-REG-2026-000538',
+      qrPayload: 'https://klba.or.ke/#/verify-cert/KLBA-REG-2026-000538?v=1',
     },
     {
       id: 'cert-3',
@@ -1010,7 +1010,7 @@ export function createSeedDatabase(): KlbaDatabase {
       snapshotBirthDate: '2024-01-22',
       snapshotDamKNumber: null,
       snapshotSireKNumber: null,
-      qrPayload: 'https://klba.or.ke/verify/KLBA-REG-2026-000539',
+      qrPayload: 'https://klba.or.ke/#/verify-cert/KLBA-REG-2026-000539?v=1',
     },
     {
       id: 'cert-4',
@@ -1034,7 +1034,7 @@ export function createSeedDatabase(): KlbaDatabase {
       snapshotBirthDate: '2024-11-04',
       snapshotDamKNumber: 'K25006393',
       snapshotSireKNumber: 'K25006391',
-      qrPayload: 'https://klba.or.ke/verify/KLBA-REG-2026-000540',
+      qrPayload: 'https://klba.or.ke/#/verify-cert/KLBA-REG-2026-000540?v=1',
     },
   ];
 
@@ -1089,7 +1089,7 @@ export function createSeedDatabase(): KlbaDatabase {
       entityId: 'system_settings',
       summary: 'Lowered minimum verified milk records for lactation certificate from 4 to 3',
       madeBy: 'u-it-admin',
-      madeByName: 'Kevin Ochieng',
+      madeByName: 'Polycarp Ochieng',
       madeAt: iso(2),
       oldValue: { minLactationVerifiedRecords: 4 },
       newValue: { minLactationVerifiedRecords: 3 },
@@ -1205,9 +1205,9 @@ export function createSeedDatabase(): KlbaDatabase {
       id: 'aud-4',
       time: iso(2),
       timestamp: iso(2),
-      user: 'Kevin Ochieng',
+      user: 'Polycarp Ochieng',
       actorId: 'u-it-admin',
-      actorName: 'Kevin Ochieng',
+      actorName: 'Polycarp Ochieng',
       role: 'it_admin',
       actorRole: 'it_admin',
       action: 'SETTINGS_UPDATED',

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { StaffSpecialization, TwoFactorMethod, UserRole } from '../src/domain/types';
+import type { IpLocationInfo, StaffSpecialization, TwoFactorMethod, UserRole } from '../src/domain/types';
 
 export const LOCKOUT_MAX_ATTEMPTS = 5;
 export const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -109,6 +109,7 @@ export interface SessionPolicyRecord {
   idleTimeoutMs: number;
   ipAddress: string;
   device: string;
+  location?: IpLocationInfo;
 }
 
 export function createSessionTiming(trustedDevice: boolean, nowMs = Date.now()): {

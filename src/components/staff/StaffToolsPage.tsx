@@ -425,7 +425,7 @@ export function StaffToolsPage({
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-[13.5px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap ${
                 active
-                  ? 'border-[#3E7D1F] text-[var(--text-primary)]'
+                  ? 'border-[#3E7D1F] dark:border-[#B0E888] text-[var(--text-primary)]'
                   : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--line-strong)]'
               }`}
             >
@@ -451,10 +451,10 @@ export function StaffToolsPage({
                       setAlertType(k);
                       setAlertPage(1);
                     }}
-                    className={`rounded-md border px-2.5 py-1 capitalize ${
+                    className={`rounded-md border px-2.5 py-1 capitalize transition-colors ${
                       alertType === k
-                        ? 'bg-[#7B1113] text-white border-[#7B1113]'
-                        : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                        ? 'bg-[#7B1113] text-white border-[#7B1113] dark:bg-[#9E2427] dark:border-[#9E2427]'
+                        : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)]'
                     }`}
                   >
                     {k} ({alertsData.countsByType[k] ?? 0})
@@ -464,17 +464,19 @@ export function StaffToolsPage({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <TextField
-              id="alert-search"
-              label="Search submissions"
-              placeholder="Name, ear tag, K number, owner..."
-              value={alertSearch}
-              onChange={(e) => {
-                setAlertSearch(e.target.value);
-                setAlertPage(1);
-              }}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="sm:col-span-2 lg:col-span-2">
+              <TextField
+                id="alert-search"
+                label="Search submissions"
+                placeholder="Name, ear tag, K number, owner..."
+                value={alertSearch}
+                onChange={(e) => {
+                  setAlertSearch(e.target.value);
+                  setAlertPage(1);
+                }}
+              />
+            </div>
             <SelectField
               id="alert-type"
               label="Type"
@@ -542,51 +544,90 @@ export function StaffToolsPage({
               <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
                 <table className="w-full text-left border-collapse text-[14px]">
                   <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
-                    <tr>
-                      <th className="px-3 py-2.5 font-bold">Type</th>
-                      <th className="px-3 py-2.5 font-bold">Submission</th>
-                      <th className="px-3 py-2.5 font-bold">Region</th>
-                      <th className="px-3 py-2.5 font-bold">Status</th>
-                      <th className="px-3 py-2.5 font-bold">Waited</th>
-                      <th className="px-3 py-2.5 font-bold text-right">Actions</th>
+                    <tr className="text-[12px] uppercase tracking-wider text-[var(--text-muted)]">
+                      <th className="px-3.5 py-2.5 font-semibold">Type</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Submission</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Region</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Status</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Waited</th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--line)]">
                     {alertsData.items.map((item) => {
                       const chip = mapGenericStatus(item.status);
+                      const rowTone: Record<
+                        StatusKind,
+                        { unread: string; readBar: string; typeText: string }
+                      > = {
+                        verified: {
+                          unread:
+                            'bg-[#F1F8EB] hover:bg-[#E5F2D9] shadow-[inset_3px_0_0_#3E7D1F] dark:bg-[rgba(62,125,31,0.12)] dark:hover:bg-[rgba(62,125,31,0.19)] dark:shadow-[inset_3px_0_0_#6BC441]',
+                          readBar: 'shadow-[inset_2px_0_0_rgba(62,125,31,0.45)] dark:shadow-[inset_2px_0_0_rgba(107,196,65,0.45)]',
+                          typeText: 'text-[#265E10] dark:text-[#9BE374]',
+                        },
+                        pending: {
+                          unread:
+                            'bg-[#FFF8E6] hover:bg-[#FEF0CB] shadow-[inset_3px_0_0_#D99B26] dark:bg-[rgba(217,155,38,0.12)] dark:hover:bg-[rgba(217,155,38,0.19)] dark:shadow-[inset_3px_0_0_#F2B84B]',
+                          readBar: 'shadow-[inset_2px_0_0_rgba(217,155,38,0.45)] dark:shadow-[inset_2px_0_0_rgba(242,184,75,0.45)]',
+                          typeText: 'text-[#945600] dark:text-[#FFD27D]',
+                        },
+                        locked: {
+                          unread:
+                            'bg-[#F3F5F3] hover:bg-[#E8ECE8] shadow-[inset_3px_0_0_#7A8680] dark:bg-[rgba(130,145,138,0.09)] dark:hover:bg-[rgba(130,145,138,0.15)] dark:shadow-[inset_3px_0_0_#8C9991]',
+                          readBar: 'shadow-[inset_2px_0_0_rgba(122,134,128,0.35)] dark:shadow-[inset_2px_0_0_rgba(140,153,145,0.35)]',
+                          typeText: 'text-[#4B534A] dark:text-[#C5CFC3]',
+                        },
+                        error: {
+                          unread:
+                            'bg-[#FBEFEE] hover:bg-[#F5DFDE] shadow-[inset_3px_0_0_#B32629] dark:bg-[rgba(179,38,41,0.14)] dark:hover:bg-[rgba(179,38,41,0.22)] dark:shadow-[inset_3px_0_0_#E36568]',
+                          readBar: 'shadow-[inset_2px_0_0_rgba(179,38,41,0.45)] dark:shadow-[inset_2px_0_0_rgba(227,101,104,0.45)]',
+                          typeText: 'text-[#7B1113] dark:text-[#F7A3A5]',
+                        },
+                      };
+                      const tone = rowTone[chip.kind];
                       return (
                         <tr
                           key={item.id}
-                          className={item.read ? 'opacity-70 bg-[var(--bg-surface)]' : 'bg-[#FFFDF5]'}
+                          className={
+                            item.read
+                              ? `bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] transition-colors ${tone.readBar}`
+                              : `transition-colors ${tone.unread}`
+                          }
                         >
-                          <td className="px-3 py-2.5 capitalize font-bold text-[12px] text-[var(--maroon)]">
+                          <td className={`px-3.5 py-3 font-semibold text-[11.5px] tracking-wide uppercase whitespace-nowrap ${tone.typeText}`}>
                             {item.type}
                           </td>
-                          <td className="px-3 py-2.5">
-                            <p className={item.read ? 'font-normal' : 'font-bold'}>{item.title}</p>
-                            <p className="text-[12px] text-[var(--text-muted)]">{item.subtitle}</p>
+                          <td className="px-3.5 py-3 min-w-[220px]">
+                            <p className={item.read ? 'font-medium text-[var(--text-muted)]' : 'font-semibold text-[var(--text-primary)]'}>
+                              {item.title}
+                            </p>
+                            <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5 break-words">{item.subtitle}</p>
                           </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">{item.region}</td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">
+                          <td className={`px-3.5 py-3 whitespace-nowrap ${item.read ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'}`}>
+                            {item.region}
+                          </td>
+                          <td className="px-3.5 py-3 whitespace-nowrap">
                             <StatusChip status={chip.kind} label={chip.label} />
                           </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap tabular-nums font-bold">
+                          <td className={`px-3.5 py-3 whitespace-nowrap tabular-nums font-semibold ${item.read ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'}`}>
                             {item.waitLabel}
                           </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap text-right">
+                          <td className="px-3.5 py-3 whitespace-nowrap text-right">
                             <div className="inline-flex items-center gap-2">
                               {!item.read && (
                                 <Button
+                                  size="sm"
                                   variant="secondary"
                                   disabled={markingId === item.id}
                                   onClick={() => handleMarkRead(item)}
                                 >
-                                  <Check className="w-4 h-4" aria-hidden="true" />
+                                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
                                   {markingId === item.id ? 'Saving...' : 'Mark read'}
                                 </Button>
                               )}
-                              <Button variant="primary" onClick={() => handleOpenAlert(item)}>
-                                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                              <Button size="sm" variant="primary" onClick={() => handleOpenAlert(item)}>
+                                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                 Open
                               </Button>
                             </div>
@@ -1132,7 +1173,7 @@ export function StaffToolsPage({
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="klba-section-heading flex items-center gap-2">
-                  <BarChart3 className="w-5 h-5 text-[var(--maroon)]" aria-hidden="true" />
+                  <BarChart3 className="w-5 h-5 text-[var(--text-heading)]" aria-hidden="true" />
                   Registry Analytics &amp; Year-over-Year Comparison
                 </h2>
                 {analyticsData && (

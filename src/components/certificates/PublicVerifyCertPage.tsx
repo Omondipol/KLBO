@@ -169,6 +169,14 @@ export function PublicVerifyCertPage({
                     {data.breed} · {data.animalClass}
                   </dd>
                 </div>
+                {data.herdNumber && (
+                  <div>
+                    <dt className="text-xs font-semibold uppercase text-[#585858]">Herd Number</dt>
+                    <dd className="font-mono font-semibold text-[#111111] mt-0.5">
+                      {data.herdNumber}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-xs font-semibold uppercase text-[#585858]">
                     Scanned Version Issued

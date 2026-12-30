@@ -8,6 +8,7 @@ import {
   issueReceiptForPayment,
   recordInvoicePayment,
 } from './accounts';
+import { emitPaymentNotifications } from './notificationsPrivacy';
 
 function makeBatchUid(prefix: string): string {
   return `${prefix}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
@@ -115,19 +116,28 @@ export function queuePaidInvoiceEmail(
     createdAt: paidAt,
   });
 
-  // Notify staff that payment cleared so they can proceed with any follow-up process
-  draft.notifications.unshift({
-    id: makeBatchUid('n'),
-    recipientRole: 'staff',
-    title: `Payment confirmed — ${invoice.invoiceNumber}`,
-    message:
-      animalCount > 1
-        ? `${farmer.fullName} settled batch ${invoice.registrationBatchId || ''} (${animalCount} animals) in full.`
-        : `${farmer.fullName} settled ${invoice.invoiceNumber} in full.`,
+  // Notify staff ("Paid" only) and IT Admin, CEO, Accountant (exact figure paid)
+  const paidAmt = Number(invoice.paidKes || invoice.totalKes || 0);
+  const amountText = `KES ${paidAmt.toLocaleString()}`;
+  const methodLabel = String(invoice.paidMethod || 'mpesa').toUpperCase();
+  const refLabel = invoice.paidReference || invoice.receiptNumber || invoice.invoiceNumber;
+  emitPaymentNotifications(draft, {
     entityType: 'invoice',
     entityId: invoice.id,
-    readBy: [],
+    amountKes: paidAmt,
+    method: invoice.paidMethod || 'mpesa',
+    reference: refLabel,
     createdAt: paidAt,
+    staffTitle: `Paid — ${invoice.invoiceNumber}`,
+    staffMessage:
+      animalCount > 1
+        ? `${farmer.fullName} — Paid (batch ${invoice.registrationBatchId || ''}, ${animalCount} animals).`
+        : `${farmer.fullName} — Paid (${invoice.invoiceNumber}).`,
+    exactTitle: `Batch payment received — ${amountText} (${invoice.invoiceNumber})`,
+    exactMessage:
+      animalCount > 1
+        ? `${farmer.fullName} paid ${amountText} via ${methodLabel} (${refLabel}) covering batch ${invoice.registrationBatchId || ''} (${animalCount} animals).`
+        : `${farmer.fullName} paid ${amountText} via ${methodLabel} (${refLabel}) for ${invoice.invoiceNumber}.`,
   });
 }
 

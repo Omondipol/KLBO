@@ -12,6 +12,7 @@ import {
   withDbLock,
 } from './server/store';
 import {
+  buildBatchBirthNotificationLetterPayload,
   buildBirthNotificationLetterPayload,
   ensureBirthNotificationsConfig,
   evaluateThirtyDayRule,
@@ -21,13 +22,16 @@ import {
   isBirthNotificationAccessibleByUser,
   isBoranBreed,
   isValidBirthDateStr,
+  validateSameDayBatch,
 } from './server/birthNotifications';
 import {
+  generateBatchBirthLetterPdfBuffer,
   generateBirthLetterPdfBuffer,
   getBirthLetterPdfPath,
+  saveBatchBirthLetterPdf,
   saveBirthLetterPdf,
 } from './server/birthNotificationsPdf';
-import { hashPassword, verifyPassword, type StoredUser } from './server/seed';
+import { hashPassword, verifyPassword, type KlbaDatabase, type StoredUser } from './server/seed';
 import {
   canItAdminAccessUser,
   cancelFarmerDeletionRequest,
@@ -74,15 +78,22 @@ import {
 } from './server/accountsPdf';
 import {
   buildPublicVerifyUrl,
+  createRegistrationCertificateForAnimal,
   editCertificateWithVersioning,
+  ensureVerifiedAnimalsHaveCertificates,
   formatFarmerAddress,
   formatFarmerAddressLines,
   formatLetterDate,
   isFarmerCertificateReleased,
   issueLactationCertificate,
   logCertificateAccess,
+  payOwnershipTransferFee,
+  rejectOwnershipTransfer,
+  requestOwnershipTransfer,
   resolvePublicCertificateVerification,
+  searchTransferRecipientFarms,
   transferAnimals,
+  verifyOwnershipTransfer,
 } from './server/certificates';
 import {
   generateAnimalDetailsSheetPdfBuffer,
@@ -108,6 +119,12 @@ import {
   recordLabTestDayBatch,
   userHasSpecialization,
 } from './server/milkRecording';
+import {
+  emitPaymentNotifications,
+  sanitizeAnimalForUser,
+  sanitizeFarmVerificationItemForUser,
+  sanitizeNotificationForUser,
+} from './server/notificationsPrivacy';
 import {
   buildFarmAnimalsCsv,
   buildPedigreeAndPerformance,
@@ -168,6 +185,11 @@ import {
   type SessionPolicyRecord,
 } from './server/authSecurity';
 import {
+  isPrivateOrLoopbackIp,
+  pickClientIpFromHeaders,
+  resolveIpLocation,
+} from './server/ipGeo';
+import {
   VERIFICATION_PHOTOS_DIR,
   buildLineageChecklist,
   determineVerificationRoute,
@@ -202,6 +224,7 @@ import {
   validateMilkEntry,
 } from './src/domain/validation';
 import type {
+  Animal,
   AnimalClass,
   Certificate,
   Invoice,
@@ -210,6 +233,12 @@ import type {
   UserRole,
   WorkerMetricSummary,
 } from './src/domain/types';
+import type {
+  CertLactationDetails,
+  LactationHistoryRow,
+  LactationTestRow,
+} from './src/domain/breedSocieties';
+import { computeLactationMetrics } from './src/domain/lactationRules';
 
 dotenv.config();
 
@@ -222,11 +251,7 @@ const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
 app.use(express.json({ limit: '8mb' }));
 
 function extractClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.ip || req.socket.remoteAddress || 'unknown';
+  return pickClientIpFromHeaders(req.headers, req.ip || req.socket.remoteAddress);
 }
 
 // Automatically attach caller IP and parsed device to AsyncLocalStorage for every audit row
@@ -265,6 +290,93 @@ const DEMO_ROLE_USER_MAP: Record<string, string> = {
   it_admin: 'u-it-admin',
   ceo: 'u-ceo',
 };
+
+const SAMPLE_ACCOUNT_ROLE_KEYS = [
+  'farmer',
+  'farmer_new',
+  'recording_officer',
+  'accountant',
+  'it_admin',
+  'ceo',
+] as const;
+
+function buildSampleAccountDetail(db: KlbaDatabase, user: StoredUser, roleKey: string): string {
+  if (user.role === 'farmer') {
+    const farmer = db.farmers.find((f) => f.userId === user.id);
+    const farm = farmer ? db.farms.find((fm) => fm.farmerId === farmer.id) : undefined;
+    return farm?.name || user.region || 'Registered Farm';
+  }
+  if (user.role === 'accountant') return `Finance & Billing · ${user.region}`;
+  if (user.role === 'it_admin') return `System Administration · ${user.region}`;
+  if (user.role === 'ceo') return `Chief Executive Officer · ${user.region}`;
+  if (roleKey === 'recording_officer') {
+    return `Recording Officer & Inspector · ${user.region}`;
+  }
+  const specs = user.specializations ?? [];
+  const label = specs.length > 0 ? specs.map((s) => s.replace(/_/g, ' ')).join(' & ') : 'Registry Staff';
+  return `${label} · ${user.region}`;
+}
+
+function getSampleRoleLabel(user: StoredUser): string {
+  if (user.role === 'farmer') return 'Farmer';
+  if (user.role === 'accountant') return 'Accountant';
+  if (user.role === 'it_admin') return 'IT Admin';
+  if (user.role === 'ceo') return 'CEO';
+  return 'Staff';
+}
+
+/**
+ * Propagates updated user identity fields (name / phone) across active linked records
+ * while leaving immutable historical audit logs intact.
+ */
+function syncUserProfileReferences(
+  draft: KlbaDatabase,
+  user: StoredUser,
+  oldName: string
+): void {
+  const newName = user.name;
+  const nameChanged = Boolean(oldName && oldName !== newName);
+
+  // Sync linked farmer contact record
+  const farmer = draft.farmers.find((f) => f.userId === user.id);
+  if (farmer) {
+    farmer.phone = user.phone;
+    if (nameChanged && (farmer.type === 'individual' || farmer.fullName === oldName)) {
+      farmer.fullName = newName;
+    }
+    if (nameChanged) {
+      const farmIds = new Set(draft.farms.filter((fm) => fm.farmerId === farmer.id).map((fm) => fm.id));
+      for (const animal of draft.animals) {
+        if (!farmIds.has(animal.farmId)) continue;
+        if (animal.breederName === oldName) animal.breederName = newName;
+        if (animal.currentOwnerName === oldName) animal.currentOwnerName = newName;
+      }
+    }
+  }
+
+  if (!nameChanged) return;
+
+  for (const fm of draft.farmers) {
+    if (fm.verifiedBy === user.id) fm.verifiedByName = newName;
+  }
+  for (const farm of draft.farms) {
+    if (farm.verifiedBy === user.id) farm.verifiedByName = newName;
+    if (farm.infoRequestedBy === user.id) farm.infoRequestedByName = newName;
+  }
+  for (const animal of draft.animals) {
+    if (animal.verifiedBy === user.id) animal.verifiedByName = newName;
+  }
+  for (const vr of draft.verificationRequests) {
+    if (vr.infoRequestedBy === user.id) vr.infoRequestedByName = newName;
+    if (vr.completedBy === user.id) vr.completedByName = newName;
+  }
+  for (const me of draft.milkEntries) {
+    if (me.verifiedBy === user.id) me.verifiedByName = newName;
+  }
+  for (const cr of draft.changeReviews) {
+    if (cr.madeBy === user.id) cr.madeByName = newName;
+  }
+}
 
 function issueSession(userId: string, trustedDevice: boolean, req: Request): {
   token: string;
@@ -404,7 +516,31 @@ function serializeSessionMeta(session: SessionPolicyRecord) {
     lastActivityAt: new Date(session.lastActivityAt).toISOString(),
     device: session.device,
     ipAddress: session.ipAddress,
+    location: session.location ?? null,
   };
+}
+
+async function attachSessionLocation(session: SessionPolicyRecord, req?: Request): Promise<void> {
+  if (req) {
+    const incomingIp = extractClientIp(req);
+    if (
+      incomingIp &&
+      incomingIp !== 'unknown' &&
+      incomingIp !== session.ipAddress &&
+      (!isPrivateOrLoopbackIp(incomingIp) || isPrivateOrLoopbackIp(session.ipAddress) || session.ipAddress === 'unknown')
+    ) {
+      session.ipAddress = incomingIp;
+      session.location = undefined;
+    }
+  }
+  if (!session.location || session.location.ip !== session.ipAddress) {
+    session.location = await resolveIpLocation(session.ipAddress).catch(() => ({
+      ip: session.ipAddress,
+      label: session.ipAddress === 'unknown' ? 'Unavailable' : `IP ${session.ipAddress}`,
+      isLocal: isPrivateOrLoopbackIp(session.ipAddress),
+      resolvedAt: new Date().toISOString(),
+    }));
+  }
 }
 
 function create2FAChallenge(
@@ -474,14 +610,23 @@ function create2FAChallenge(
 // PUBLIC ENDPOINTS (QR Certificate Verification & Auth)
 // -----------------------------------------------------------------------------
 
+app.get('/verify/:certNumber', (req, res) => {
+  const certNumber = String(req.params.certNumber || '').trim();
+  const rawV = req.query.v !== undefined ? String(req.query.v).trim() : '';
+  const vQuery = /^\d+$/.test(rawV) ? `?v=${rawV}` : '';
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, `/#/verify-cert/${encodeURIComponent(certNumber)}${vQuery}`);
+});
+
 app.get('/api/public/verify-cert/:certNumber', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const db = readDb();
-  const requestedVersion =
-    req.query.v !== undefined && req.query.v !== '' ? Number(req.query.v) : null;
+  const rawV = req.query.v !== undefined ? String(req.query.v).trim() : '';
+  const requestedVersion = /^\d+$/.test(rawV) ? Number(rawV) : null;
   const result = resolvePublicCertificateVerification(
     db,
     String(req.params.certNumber),
-    Number.isFinite(requestedVersion) ? requestedVersion : null
+    requestedVersion !== null && Number.isFinite(requestedVersion) ? requestedVersion : null
   );
   if (!result) {
     res.status(404).json({ valid: false, error: 'Certificate number not found in KLBA registry.' });
@@ -572,6 +717,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   const { token, session } = issueSession(matched.id, trustedDevice, req);
+  await attachSessionLocation(session, req);
   await withDbLock((draft) => {
     const target = draft.users.find((u) => u.id === matched.id)!;
     target.lastLoginAt = new Date().toISOString();
@@ -620,6 +766,7 @@ app.post('/api/auth/demo-login', async (req, res) => {
     return;
   }
   const { token, session } = issueSession(user.id, Boolean(trustedDevice), req);
+  await attachSessionLocation(session, req);
   await withDbLock((draft) => {
     const target = draft.users.find((u) => u.id === user.id)!;
     target.lastLoginAt = new Date().toISOString();
@@ -736,6 +883,7 @@ app.post('/api/auth/verify-2fa', async (req, res) => {
 
   pending2fa.delete(cid);
   const { token, session } = issueSession(user.id, pending.trustedDevice, req);
+  await attachSessionLocation(session, req);
   await withDbLock((draft) => {
     const target = draft.users.find((u) => u.id === user.id)!;
     target.failedLoginAttempts = 0;
@@ -915,6 +1063,29 @@ app.get('/api/public/onboarding-config', (_req, res) => {
     counties: KENYA_COUNTIES,
     speciesOptions: SPECIES_OPTIONS,
   });
+});
+
+app.get('/api/public/sample-accounts', (_req, res) => {
+  if (!ALLOW_DEMO_LOGIN) {
+    res.json({ accounts: [] });
+    return;
+  }
+  const db = readDb();
+  const accounts = SAMPLE_ACCOUNT_ROLE_KEYS.map((roleKey) => {
+    const userId = DEMO_ROLE_USER_MAP[roleKey];
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.blocked || user.active === false) return null;
+    return {
+      roleKey,
+      name: user.name,
+      roleLabel: getSampleRoleLabel(user),
+      identifier: user.email,
+      detail: buildSampleAccountDetail(db, user, roleKey),
+      needs2FA: Boolean(user.twoFactorEnabled || requiresTwoFactor(user.role)),
+    };
+  }).filter(Boolean);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ accounts });
 });
 
 app.get('/api/breeds', requireAuth, (_req, res) => {
@@ -1154,6 +1325,7 @@ app.post('/api/auth/register-farmer', async (req, res) => {
     });
 
     const { token, session } = issueSession(result.user.id, false, req);
+    await attachSessionLocation(session, req);
     res.status(201).json({ token, session: serializeSessionMeta(session), ...result });
   } catch (err) {
     res.status(409).json({ error: err instanceof Error ? err.message : 'Registration failed.' });
@@ -1244,7 +1416,10 @@ app.post('/api/auth/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
+app.get('/api/auth/me', requireAuth, async (req: AuthedRequest, res) => {
+  if (req.sessionRecord) {
+    await attachSessionLocation(req.sessionRecord, req);
+  }
   res.json({
     user: sanitizeUser(req.currentUser!),
     session: req.sessionRecord ? serializeSessionMeta(req.sessionRecord) : undefined,
@@ -1255,14 +1430,21 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
 // MY PROFILE & TWO-STEP VERIFICATION MANAGEMENT
 // -----------------------------------------------------------------------------
 
-app.get('/api/profile', requireAuth, (req: AuthedRequest, res) => {
+app.get('/api/profile', requireAuth, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const activeSessions = Array.from(sessions.entries())
-    .filter(([, s]) => s.userId === user.id && !isSessionExpired(s).expired)
-    .map(([tok, s]) => ({
-      current: tok === req.sessionToken,
-      ...serializeSessionMeta(s),
-    }));
+  const matchingSessions = Array.from(sessions.entries())
+    .filter(([, s]) => s.userId === user.id && !isSessionExpired(s).expired);
+
+  await Promise.all(
+    matchingSessions.map(([tok, s]) =>
+      attachSessionLocation(s, tok === req.sessionToken ? req : undefined)
+    )
+  );
+
+  const activeSessions = matchingSessions.map(([tok, s]) => ({
+    current: tok === req.sessionToken,
+    ...serializeSessionMeta(s),
+  }));
 
   res.json({
     user: sanitizeUser(user),
@@ -1289,9 +1471,11 @@ app.put('/api/profile', requireAuth, async (req: AuthedRequest, res) => {
         throw new Error('Enter a valid phone number.');
       }
       const oldValue = { name: target.name, phone: target.phone, region: target.region };
+      const oldName = target.name;
       target.name = String(name).trim();
       target.phone = String(phone).trim();
       target.region = String(region).trim();
+      syncUserProfileReferences(draft, target, oldName);
       const newValue = { name: target.name, phone: target.phone, region: target.region };
       appendAudit(draft, target, 'PROFILE_UPDATED', 'users', target.id, oldValue, newValue);
       return sanitizeUser(target);
@@ -1309,19 +1493,32 @@ app.post('/api/profile/change-password', requireAuth, async (req: AuthedRequest,
     res.status(400).json({ error: 'New password must be at least 8 characters long.' });
     return;
   }
-  if (typeof currentPassword !== 'string' || !verifyPassword(currentPassword, current.passwordHash)) {
+  if (typeof currentPassword !== 'string' || !currentPassword) {
     res.status(400).json({ error: 'Current password is incorrect.' });
     return;
   }
-  await withDbLock((draft) => {
-    const target = draft.users.find((u) => u.id === current.id)!;
-    target.passwordHash = hashPassword(newPassword);
-    revokeAllUserSessions(target.id, req.sessionToken);
-    appendAudit(draft, target, 'PASSWORD_CHANGED', 'users', target.id, null, {
-      otherSessionsRevoked: true,
+  try {
+    await withDbLock((draft) => {
+      const target = draft.users.find((u) => u.id === current.id);
+      if (!target) throw new Error('User not found.');
+      if (!verifyPassword(currentPassword, target.passwordHash)) {
+        const err = new Error('Current password is incorrect.') as Error & { status?: number };
+        err.status = 400;
+        throw err;
+      }
+      target.passwordHash = hashPassword(newPassword);
+      target.failedLoginAttempts = 0;
+      target.lockedUntil = null;
+      revokeAllUserSessions(target.id, req.sessionToken);
+      appendAudit(draft, target, 'PASSWORD_CHANGED', 'users', target.id, null, {
+        otherSessionsRevoked: true,
+      });
     });
-  });
-  res.json({ ok: true, message: 'Password updated and other sessions signed out.' });
+    res.json({ ok: true, message: 'Password updated and other sessions signed out.' });
+  } catch (err) {
+    const status = (err as { status?: number })?.status ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Could not change password.' });
+  }
 });
 
 app.post('/api/profile/2fa/setup-totp', requireAuth, async (req: AuthedRequest, res) => {
@@ -1449,6 +1646,16 @@ app.post('/api/profile/sessions/revoke-others', requireAuth, async (req: AuthedR
 // SINGLE-RECORD FARM & ANIMAL ROUTES (STRICT SERVER-SIDE FARM ISOLATION)
 // -----------------------------------------------------------------------------
 
+app.get(
+  '/api/farmers',
+  requireAuth,
+  requireRoles('staff', 'ceo', 'it_admin', 'accountant'),
+  (_req, res) => {
+    const db = readDb();
+    res.json({ farmers: db.farmers });
+  }
+);
+
 app.get('/api/farms', requireAuth, (req: AuthedRequest, res) => {
   const user = req.currentUser!;
   const db = readDb();
@@ -1459,7 +1666,10 @@ app.get('/api/farms', requireAuth, (req: AuthedRequest, res) => {
   const registrationFeeKes =
     db.feeSchedule.find((f) => f.category === 'farm_registration')?.amountKes ??
     db.settings.farmRegistrationFeeKes;
-  res.json({ farms, registrationFeeKes });
+  res.json({
+    farms,
+    registrationFeeKes: user.role === 'staff' ? null : registrationFeeKes,
+  });
 });
 
 app.post('/api/farms', requireAuth, async (req: AuthedRequest, res) => {
@@ -1587,6 +1797,16 @@ app.post('/api/farms', requireAuth, async (req: AuthedRequest, res) => {
         readBy: [],
         createdAt: nowIso,
       });
+      draft.notifications.unshift({
+        id: makeId('n'),
+        recipientRole: 'ceo',
+        title: `New farm submitted: ${farm.name}`,
+        message: `${farm.name} (${farm.county}, ${farm.subCounty}) · Submitted by ${farmer.fullName}`,
+        entityType: 'farm',
+        entityId: farmId,
+        readBy: [],
+        createdAt: nowIso,
+      });
 
       appendAudit(draft, user, 'FARM_CREATED', 'farms', farmId, null, {
         name: farm.name,
@@ -1628,14 +1848,21 @@ app.get('/api/farms/:id', requireAuth, (req: AuthedRequest, res) => {
       return;
     }
   }
-  const animals = db.animals.filter((a) => a.farmId === farm.id);
+  const animals = db.animals
+    .filter((a) => a.farmId === farm.id)
+    .map((a) => sanitizeAnimalForUser(a, user));
   const farmer = db.farmers.find((fm) => fm.id === farm.farmerId) ?? null;
   const registrationInvoice =
-    db.invoices.find((i) => i.farmId === farm.id && i.purpose === 'farm_registration') ?? null;
-  const receipts = db.receipts.filter((r) => r.farmId === farm.id);
+    user.role === 'staff'
+      ? null
+      : db.invoices.find((i) => i.farmId === farm.id && i.purpose === 'farm_registration') ?? null;
+  const receipts =
+    user.role === 'staff' ? [] : db.receipts.filter((r) => r.farmId === farm.id);
   const registrationFeeKes =
-    db.feeSchedule.find((f) => f.category === 'farm_registration')?.amountKes ??
-    db.settings.farmRegistrationFeeKes;
+    user.role === 'staff'
+      ? null
+      : db.feeSchedule.find((f) => f.category === 'farm_registration')?.amountKes ??
+        db.settings.farmRegistrationFeeKes;
   res.json({
     farm,
     farmer,
@@ -1719,7 +1946,7 @@ app.get('/api/animals', requireAuth, (req: AuthedRequest, res) => {
     res.json({ animals: db.animals.filter((a) => owned.includes(a.farmId)) });
     return;
   }
-  res.json({ animals: db.animals });
+  res.json({ animals: db.animals.map((a) => sanitizeAnimalForUser(a, user)) });
 });
 
 app.get('/api/animals/search-parents', requireAuth, (req: AuthedRequest, res) => {
@@ -1828,15 +2055,23 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
       rawActiveRegCert &&
       !isFarmerCertificateReleased(db, rawActiveRegCert)
   );
+  const liveBaseUrl = resolveAppBaseUrl(req);
+  const withLiveQr = (cert: Certificate): Certificate => ({
+    ...cert,
+    qrPayload: buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version),
+  });
   const activeCertificate =
     user.role === 'farmer' && rawActiveRegCert && !isFarmerCertificateReleased(db, rawActiveRegCert)
       ? null
-      : rawActiveRegCert;
+      : rawActiveRegCert
+        ? withLiveQr(rawActiveRegCert)
+        : null;
   const allAnimalCerts = db.certificates.filter((c) => c.animalId === animal.id);
-  const certificates =
+  const certificates = (
     user.role === 'farmer'
       ? allAnimalCerts.filter((c) => c.status === 'active' && isFarmerCertificateReleased(db, c))
-      : allAnimalCerts;
+      : allAnimalCerts
+  ).map(withLiveQr);
   const certIds = new Set(allAnimalCerts.map((c) => c.id));
   const certificateLogs =
     user.role === 'farmer'
@@ -1851,7 +2086,7 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
   const milkEligibility = checkAnimalMilkEligibility(db, animal);
   const perf = buildPedigreeAndPerformance(db, animal.id);
   res.json({
-    animal,
+    animal: sanitizeAnimalForUser(animal, user),
     breed,
     farm,
     dam: summarizeParent(animal.damId),
@@ -2040,9 +2275,11 @@ app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
     : db.farmers;
 
   // Animals: farmers see ONLY their own farm animals; for parent lookup on verified animals, we expose a separate safe verifiedParentIndex!
-  const animals = isFarmer
-    ? db.animals.filter((a) => ownedFarmIds.includes(a.farmId))
-    : db.animals;
+  const animals = (
+    isFarmer
+      ? db.animals.filter((a) => ownedFarmIds.includes(a.farmId))
+      : db.animals
+  ).map((a) => sanitizeAnimalForUser(a, user));
 
   const verifiedParentIndex = db.animals
     .filter((a) => {
@@ -2112,7 +2349,9 @@ app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
     ? db.creditNotes
     : [];
 
-  const notifications = db.notifications.filter((n) => canUserSeeNotification(n, user));
+  const notifications = db.notifications
+    .filter((n) => canUserSeeNotification(n, user))
+    .map((n) => sanitizeNotificationForUser(n, user));
   const hasDairyAnimals = isFarmer ? farmHasDairyAnimals(db, ownedFarmIds) : true;
 
   res.json({
@@ -2327,28 +2566,32 @@ app.post('/api/farms/:id/pay-fee', requireAuth, async (req: AuthedRequest, res) 
         sentAt: nowIso,
       });
 
-      // Notify ALL recording_officer staff in the farm's region (bell + email)
+      // Notify ALL recording_officer staff in the farm's region ("Paid" only, no amounts)
+      // and notify IT Admin, CEO, and Accountant with the exact figure paid
       const officers = findRegionalRecordingOfficers(draft.users, farm.county);
       const regionName = resolveRegionForCounty(farm.county);
+      const amountText = `KES ${inv.totalKes.toLocaleString()}`;
+      const methodLabel = method.toUpperCase();
+      emitPaymentNotifications(draft, {
+        entityType: 'farm',
+        entityId: farmId,
+        amountKes: inv.totalKes,
+        method,
+        reference,
+        createdAt: nowIso,
+        staffSpecialization: 'recording_officer',
+        staffTitle: 'Paid — farm registration ready for verification',
+        staffMessage: `${farm.name} (${farm.county}, ${regionName}) — Paid (${reference}). Please continue with farm verification.`,
+        exactTitle: `Farm registration paid — ${amountText}`,
+        exactMessage: `${farm.name} (${farm.county}, ${regionName}) — ${amountText} paid via ${methodLabel} (${reference}).`,
+      });
       for (const officer of officers) {
-        draft.notifications.unshift({
-          id: makeId('n'),
-          recipientRole: 'staff',
-          recipientSpecialization: 'recording_officer',
-          recipientUserId: officer.id,
-          title: 'Payment confirmed — farm ready for verification',
-          message: `${farm.name} (${farm.county}, ${regionName}) — payment confirmed. Please continue with farm verification.`,
-          entityType: 'farm',
-          entityId: farmId,
-          readBy: [],
-          createdAt: nowIso,
-        });
         draft.outboundMessages.unshift({
           id: makeId('msg'),
           channel: 'email',
           to: officer.email,
           subject: `Verification Needed: ${farm.name} (${farm.county})`,
-          body: `Payment for ${farm.name} (${farm.county}) has been confirmed. Please review and continue processing in Farm Verifications.`,
+          body: `${farm.name} (${farm.county}) status is Paid. Please review and continue processing in Farm Verifications.`,
           status: 'sent',
           createdAt: nowIso,
           sentAt: nowIso,
@@ -2453,6 +2696,10 @@ app.get('/api/receipts/:id/pdf', requireAuth, async (req: AuthedRequest, res) =>
 
 app.get('/api/farms/:id/bank-slip', requireAuth, (req: AuthedRequest, res) => {
   const user = req.currentUser!;
+  if (user.role === 'staff') {
+    res.status(403).json({ error: 'Payment slips are restricted to Accounts, CEO, and IT Admin.' });
+    return;
+  }
   const farmId = String(req.params.id);
   const db = readDb();
   const farm = db.farms.find((f) => f.id === farmId);
@@ -2479,6 +2726,7 @@ app.get('/api/farms/:id/bank-slip', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.get('/api/farm-verifications', requireAuth, requireRoles('staff', 'ceo', 'it_admin', 'accountant'), (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
   const db = readDb();
   const statusFilter = String(req.query.status || '').trim();
   const items = db.farms
@@ -2487,7 +2735,7 @@ app.get('/api/farm-verifications', requireAuth, requireRoles('staff', 'ceo', 'it
       const farmer = db.farmers.find((fm) => fm.id === f.farmerId) ?? null;
       const receipt = db.receipts.find((r) => r.farmId === f.id) ?? null;
       const invoice = db.invoices.find((i) => i.farmId === f.id && i.purpose === 'farm_registration') ?? null;
-      return { farm: f, farmer, receipt, invoice };
+      return sanitizeFarmVerificationItemForUser({ farm: f, farmer, receipt, invoice }, user);
     })
     .sort((a, b) => {
       const order: Record<string, number> = { paid: 0, needs_information: 1, draft: 2, verified: 3, blocked: 4 };
@@ -2583,21 +2831,27 @@ app.post('/api/farms/:id/resubmit', requireAuth, async (req: AuthedRequest, res)
       f.status = 'paid';
       f.infoRequestNote = null;
 
-      const officers = findRegionalRecordingOfficers(draft.users, f.county);
-      for (const officer of officers) {
-        draft.notifications.unshift({
-          id: makeId('n'),
-          recipientRole: 'staff',
-          recipientSpecialization: 'recording_officer',
-          recipientUserId: officer.id,
-          title: 'Farm resubmitted for verification',
-          message: `${f.name} (${f.county}) updated details and is ready for review.`,
-          entityType: 'farm',
-          entityId: f.id,
-          readBy: [],
-          createdAt: nowIso,
-        });
-      }
+      draft.notifications.unshift({
+        id: makeId('n'),
+        recipientRole: 'staff',
+        recipientSpecialization: 'recording_officer',
+        title: 'Farm resubmitted for verification',
+        message: `${f.name} (${f.county}) updated details and is ready for review.`,
+        entityType: 'farm',
+        entityId: f.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+      draft.notifications.unshift({
+        id: makeId('n'),
+        recipientRole: 'ceo',
+        title: 'Farm resubmitted for verification',
+        message: `${f.name} (${f.county}) updated details and is ready for review.`,
+        entityType: 'farm',
+        entityId: f.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
 
       appendAudit(draft, user, 'FARM_RESUBMITTED', 'farms', f.id, { status: 'needs_information' }, { status: 'paid' });
       return f;
@@ -2908,7 +3162,7 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
         };
         draft.verificationRequests.unshift(vr);
 
-        // Always notify recording staff on every new animal submission
+        // Always notify staff & CEO on every new animal submission
         draft.notifications.unshift({
           id: makeId('n'),
           recipientRole: 'staff',
@@ -2922,14 +3176,25 @@ app.post('/api/animals', requireAuth, async (req: AuthedRequest, res) => {
           readBy: [],
           createdAt: nowIso,
         });
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'ceo',
+          title: calc.flaggedForStaff
+            ? `Rule check needed: ${animal.name} (${tempRef})`
+            : `New ${breed.name} submission (${tempRef})`,
+          message: `${animal.name} (${animal.earTag}) · Class ${calc.animalClass} · ${farm.name} · Route: ${route === 'inspector' ? 'Inspector' : 'Office'}`,
+          entityType: 'verification',
+          entityId: vr.id,
+          readBy: [],
+          createdAt: nowIso,
+        });
 
-        // Also notify field inspector if routed to inspection
+        // Also notify field visit queue if routed to inspection
         if (route === 'inspector') {
           draft.notifications.unshift({
             id: makeId('n'),
             recipientRole: 'staff',
             recipientSpecialization: 'inspector',
-            recipientUserId: regionalInspector?.id,
             title: `Field visit assigned: ${farm.name}`,
             message: `${animal.name} (${animal.earTag}) · ${farm.county} County (${tempRef})`,
             entityType: 'verification',
@@ -3154,6 +3419,16 @@ app.post('/api/animals/batch', requireAuth, async (req: AuthedRequest, res) => {
           readBy: [],
           createdAt: nowIso,
         });
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'ceo',
+          title: `Batch submission: ${createdAnimals.length} animals (${batchId})`,
+          message: `${farm.name} submitted ${createdAnimals.length} animals together for ${route === 'inspector' ? 'inspector visit' : 'office review'}.`,
+          entityType: 'verification',
+          entityId: createdVrs[0].id,
+          readBy: [],
+          createdAt: nowIso,
+        });
       }
 
       appendAudit(
@@ -3263,11 +3538,23 @@ app.post('/api/animals/:id/submit', requireAuth, async (req: AuthedRequest, res)
       };
       draft.verificationRequests.unshift(vr);
 
-      // Always notify recording staff
+      // Always notify staff & CEO
       draft.notifications.unshift({
         id: makeId('n'),
         recipientRole: 'staff',
         recipientSpecialization: 'recording_officer',
+        title: calc.flaggedForStaff
+          ? `Rule check needed: ${animal.name} (${tempRef})`
+          : `New ${breed.name} submission (${tempRef})`,
+        message: `${animal.name} (${animal.earTag}) · Class ${calc.animalClass} · ${farm.name} · Route: ${route === 'inspector' ? 'Inspector' : 'Office'}`,
+        entityType: 'verification',
+        entityId: vr.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+      draft.notifications.unshift({
+        id: makeId('n'),
+        recipientRole: 'ceo',
         title: calc.flaggedForStaff
           ? `Rule check needed: ${animal.name} (${tempRef})`
           : `New ${breed.name} submission (${tempRef})`,
@@ -3283,7 +3570,6 @@ app.post('/api/animals/:id/submit', requireAuth, async (req: AuthedRequest, res)
           id: makeId('n'),
           recipientRole: 'staff',
           recipientSpecialization: 'inspector',
-          recipientUserId: regionalInspector?.id,
           title: `Field visit assigned: ${farm.name}`,
           message: `${animal.name} (${animal.earTag}) · ${farm.county} County (${tempRef})`,
           entityType: 'verification',
@@ -3661,9 +3947,18 @@ app.post(
           id: makeId('n'),
           recipientRole: 'staff',
           recipientSpecialization: 'inspector',
-          recipientUserId: inspector.id,
           title: `Inspection visit assigned: ${farm?.name ?? 'Farm'}`,
-          message: `${animal?.name ?? 'Animal'} · Scheduled ${vr.visitDate} · Assigned by ${user.name}`,
+          message: `${animal?.name ?? 'Animal'} · Scheduled ${vr.visitDate} · Assigned to ${inspector.name} by ${user.name}`,
+          entityType: 'verification',
+          entityId: vr.id,
+          readBy: [],
+          createdAt: nowIso,
+        });
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'ceo',
+          title: `Inspection visit assigned: ${farm?.name ?? 'Farm'}`,
+          message: `${animal?.name ?? 'Animal'} · Scheduled ${vr.visitDate} · Assigned to ${inspector.name} by ${user.name}`,
           entityType: 'verification',
           entityId: vr.id,
           readBy: [],
@@ -3907,44 +4202,14 @@ app.post(
         if (!animal.currentOwnerAddress) animal.currentOwnerAddress = initialAddress;
 
         // Issue registration certificate (staff can view/print immediately without unpaid mark)
-        draft.numberCounters.regCertSeq += 1;
-        const certNumber = formatCertificateNumber('registration', draft.numberCounters.regCertSeq);
-        const dam = animal.damId ? draft.animals.find((a) => a.id === animal.damId) : null;
-        const sire = animal.sireId ? draft.animals.find((a) => a.id === animal.sireId) : null;
-        const appBaseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
-        const certificate: Certificate = {
-          id: makeId('cert'),
-          certNumber,
-          type: 'registration',
-          animalId: animal.id,
-          farmId: farm.id,
-          version: 1,
-          status: 'active',
+        const appBaseUrl = resolveAppBaseUrl(req);
+        const { certificate } = createRegistrationCertificateForAnimal(draft, animal, user, appBaseUrl, {
+          note: `Issued on ${vr.route} verification`,
           issuedAt: nowIso,
-          issuedBy: user.id,
-          snapshotClass: animal.animalClass,
-          snapshotKNumber: kNumber,
-          snapshotRegNumber: regNumber ?? 'Pending format',
-          snapshotBreedName: breed.name,
-          snapshotAnimalName: animal.name,
-          snapshotEarTag: animal.earTag,
-          snapshotFarmName: farm.name,
-          snapshotHerdNumber: farm.herdNumber ?? null,
-          snapshotOwnerName: animal.currentOwnerName || farmer.fullName,
-          snapshotOwnerAddress: animal.currentOwnerAddress || initialAddress,
-          snapshotBreederName: animal.breederName || farmer.fullName,
-          snapshotBreederAddress: animal.breederAddress || initialAddress,
-          snapshotSex: animal.sex,
-          snapshotBirthDate: animal.birthDate,
-          snapshotDamKNumber: dam?.kNumber ?? null,
-          snapshotDamName: dam?.name ?? null,
-          snapshotSireKNumber: sire?.kNumber ?? null,
-          snapshotSireName: sire?.name ?? null,
-          qrPayload: buildPublicVerifyUrl(appBaseUrl, certNumber, 1),
-          pdfFile: `${certNumber}-v1.pdf`,
-        };
-        draft.certificates.unshift(certificate);
-        logCertificateAccess(draft, certificate, 'issue', user, `Issued on ${vr.route} verification`);
+          kNumber,
+          regNumber,
+        });
+        const certNumber = certificate.certNumber;
 
         // Automatically generate Accounts invoice priced by active price table
         const feeItem = resolveActiveFee(draft.feeSchedule, {
@@ -4082,11 +4347,18 @@ app.post(
       }).catch(() => undefined);
 
       res.json({
-        animal: out.animal,
+        animal: sanitizeAnimalForUser(out.animal, user),
         farm: out.farm,
         verificationRequest: out.verificationRequest,
         certificate: out.certificate,
-        invoice: out.invoice,
+        invoice:
+          user.role === 'staff'
+            ? {
+                id: out.invoice.id,
+                invoiceNumber: out.invoice.invoiceNumber,
+                status: out.invoice.status,
+              }
+            : out.invoice,
       });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Verification failed.' });
@@ -4130,7 +4402,16 @@ app.post(
           id: makeId('n'),
           recipientRole: 'staff',
           recipientSpecialization: 'inspector',
-          recipientUserId: targetInspector?.id,
+          title: 'Animal sent to field inspection',
+          message: `${animal?.name || 'Animal'} (${farm?.name ?? ''}): ${item.escalationReason}`,
+          entityType: 'verification',
+          entityId: item.id,
+          readBy: [],
+          createdAt: new Date().toISOString(),
+        });
+        draft.notifications.unshift({
+          id: makeId('n'),
+          recipientRole: 'ceo',
           title: 'Animal sent to field inspection',
           message: `${animal?.name || 'Animal'} (${farm?.name ?? ''}): ${item.escalationReason}`,
           entityType: 'verification',
@@ -4612,8 +4893,259 @@ app.delete(
 // CERTIFICATES, DETAILS SHEET & TRANSFERS (SERVER-SIDE PAYMENT LOCK FOR FARMERS)
 // -----------------------------------------------------------------------------
 
+function resolveDefaultAppBaseUrl(): string {
+  const configured = (process.env.APP_URL || '').trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return configured.replace(/\/+$/, '');
+      }
+    } catch {
+      // Ignore malformed APP_URL and fall back to local origin
+    }
+  }
+  return `http://localhost:${PORT}`;
+}
+
+function resolveAppBaseUrl(req: express.Request): string {
+  const configured = (process.env.APP_URL || '').trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return configured.replace(/\/+$/, '');
+      }
+    } catch {
+      // Fall back to request headers below
+    }
+  }
+  const forwardedProtoRaw = String(req.headers['x-forwarded-proto'] || '').split(',')[0]?.trim().toLowerCase();
+  const proto =
+    forwardedProtoRaw === 'https' || forwardedProtoRaw === 'http'
+      ? forwardedProtoRaw
+      : req.protocol === 'https'
+        ? 'https'
+        : 'http';
+  const forwardedHostRaw = String(req.headers['x-forwarded-host'] || '').split(',')[0]?.trim();
+  const fallbackHost = String(req.get('host') || '').trim();
+  const hostPattern = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+  const host = hostPattern.test(forwardedHostRaw)
+    ? forwardedHostRaw
+    : hostPattern.test(fallbackHost)
+      ? fallbackHost
+      : `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
 function getRequestBaseUrl(req: express.Request): string {
-  return (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  return resolveAppBaseUrl(req);
+}
+
+function buildCertPedigreeTree(
+  animals: ReadonlyArray<Animal>,
+  root?: Animal | null
+) {
+  if (!root) return undefined;
+  const byId = new Map(animals.map((a) => [a.id, a]));
+  const toRef = (a?: Animal | null) =>
+    a
+      ? {
+          name: a.name,
+          kNumber: a.kNumber || a.tempRef || null,
+          regNumber: a.regNumber || null,
+          grade: a.animalClass || null,
+        }
+      : null;
+
+  const pick = (id: string | null | undefined, seen: Set<string>): Animal | null => {
+    if (!id || seen.has(id)) return null;
+    const found = byId.get(id);
+    return found ?? null;
+  };
+
+  const s0 = new Set([root.id]);
+  const sire = pick(root.sireId, s0);
+  const dam = pick(root.damId, s0);
+
+  const sSire = sire ? new Set([...s0, sire.id]) : s0;
+  const ss = sire ? pick(sire.sireId, sSire) : null;
+  const sd = sire ? pick(sire.damId, sSire) : null;
+
+  const sDam = dam ? new Set([...s0, dam.id]) : s0;
+  const ds = dam ? pick(dam.sireId, sDam) : null;
+  const dd = dam ? pick(dam.damId, sDam) : null;
+
+  const g3 = (parent: Animal | null, branch: Set<string>, field: 'sireId' | 'damId') => {
+    if (!parent) return null;
+    const next = new Set([...branch, parent.id]);
+    return toRef(pick(parent[field], next));
+  };
+
+  return {
+    sire: toRef(sire),
+    dam: toRef(dam),
+    ss: toRef(ss),
+    sd: toRef(sd),
+    ds: toRef(ds),
+    dd: toRef(dd),
+    sss: g3(ss, sSire, 'sireId'),
+    ssd: g3(ss, sSire, 'damId'),
+    sds: g3(sd, sSire, 'sireId'),
+    sdd: g3(sd, sSire, 'damId'),
+    dss: g3(ds, sDam, 'sireId'),
+    dsd: g3(ds, sDam, 'damId'),
+    dds: g3(dd, sDam, 'sireId'),
+    ddd: g3(dd, sDam, 'damId'),
+  };
+}
+
+function daysBetweenIso(startIso?: string | null, endIso?: string | null): number | null {
+  if (!startIso || !endIso) return null;
+  const s = new Date(startIso);
+  const e = new Date(endIso);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return null;
+  const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+  return diff >= 0 ? diff : null;
+}
+
+function buildCertLactationDetails(
+  db: ReturnType<typeof readDb>,
+  cert: Certificate
+): CertLactationDetails | undefined {
+  if (cert.type !== 'lactation') return undefined;
+  const animal = db.animals.find((a) => a.id === cert.animalId);
+  const allLacts = (db.lactations || [])
+    .filter((l) => l.animalId === cert.animalId)
+    .sort((a, b) => a.lactationNumber - b.lactationNumber);
+
+  const currentLact =
+    (cert.lactationId ? allLacts.find((l) => l.id === cert.lactationId) : undefined) ??
+    allLacts.find((l) => l.lactationNumber === (cert.lactationNumber ?? 1));
+
+  const prevLact = currentLact
+    ? [...allLacts]
+        .reverse()
+        .find((l) => l.lactationNumber < currentLact.lactationNumber)
+    : undefined;
+
+  const calvingDate = currentLact?.calvingDate || cert.calvingDate || cert.issuedAt.slice(0, 10);
+  const ageDays = daysBetweenIso(animal?.birthDate, calvingDate);
+  const ageAtCalvingMonths = ageDays != null ? Math.round((ageDays / 30.4375) * 10) / 10 : null;
+  const calvingIntervalDays = prevLact ? daysBetweenIso(prevLact.calvingDate, calvingDate) : null;
+
+  const rawEntries = (db.milkEntries || [])
+    .filter(
+      (m) =>
+        m.animalId === cert.animalId &&
+        m.verified &&
+        !m.flagged &&
+        (currentLact ? m.lactationId === currentLact.id : true)
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const tim = computeLactationMetrics({
+    calvingDate,
+    endDate: currentLact?.endDate || null,
+    referenceDate: cert.issuedAt,
+    status: currentLact?.status || 'active',
+    entries: rawEntries,
+  });
+
+  // Keep up to 10 crisp rows on A4 landscape; prioritize official/lab test days when truncating
+  const MAX_ROWS = 10;
+  let selectedDaily = tim.dailyTests;
+  let testRowsTruncated = false;
+  if (tim.dailyTests.length > MAX_ROWS) {
+    testRowsTruncated = true;
+    const withLab = tim.dailyTests.filter((d) => d.fatPct != null || d.proteinPct != null || d.hasOfficialLab);
+    const withoutLab = tim.dailyTests.filter((d) => !(d.fatPct != null || d.proteinPct != null || d.hasOfficialLab));
+    const picked = new Set<string>();
+    for (const d of withLab.slice(-MAX_ROWS)) picked.add(d.date);
+    if (picked.size < MAX_ROWS) {
+      const rem = MAX_ROWS - picked.size;
+      const step = Math.max(1, withoutLab.length / rem);
+      for (let i = 0; i < rem; i++) {
+        const idx = Math.min(withoutLab.length - 1, Math.floor(i * step));
+        picked.add(withoutLab[idx].date);
+      }
+    }
+    selectedDaily = tim.dailyTests.filter((d) => picked.has(d.date)).slice(0, MAX_ROWS);
+  }
+
+  const testRows: LactationTestRow[] = selectedDaily.map((d) => ({
+    date: d.date,
+    dim: d.dim,
+    intervalDays: d.intervalDays,
+    typeLabel: d.typeLabel,
+    amKg: d.amKg,
+    pmKg: d.pmKg,
+    totalKg: d.totalKg,
+    fatPct: d.fatPct,
+    proteinPct: d.proteinPct,
+    lactosePct: d.lactosePct,
+    cellCountK: d.cellCountK,
+    sampleRef: d.sampleRef,
+  }));
+
+  // Lifetime / Previous Lactations History (up to 4 most recent cycles) using real TIM calculation
+  const historyRows: LactationHistoryRow[] = [...allLacts]
+    .sort((a, b) => b.lactationNumber - a.lactationNumber)
+    .slice(0, 4)
+    .map((lact) => {
+      const ents = (db.milkEntries || []).filter(
+        (m) => m.animalId === cert.animalId && m.lactationId === lact.id && m.verified && !m.flagged
+      );
+      const isCurrent = Boolean(
+        currentLact ? lact.id === currentLact.id : lact.lactationNumber === (cert.lactationNumber ?? 1)
+      );
+      const lTim = computeLactationMetrics({
+        calvingDate: lact.calvingDate,
+        endDate: lact.endDate || null,
+        referenceDate: cert.issuedAt,
+        status: lact.status,
+        entries: ents,
+      });
+      return {
+        lactationNumber: lact.lactationNumber,
+        calvingDate: lact.calvingDate,
+        endDate: lact.endDate || null,
+        status: lact.status,
+        dim: lTim.effectiveDimFor305 || (isCurrent ? cert.daysInMilk ?? 0 : 0),
+        totalYieldKg: lTim.std305YieldKg > 0 ? lTim.std305YieldKg : isCurrent ? Number(cert.totalYield ?? 0) : 0,
+        avgDailyKg: lTim.weightedAvgDailyKg > 0 ? lTim.weightedAvgDailyKg : isCurrent ? Number(cert.avgDailyYield ?? 0) : 0,
+        avgFatPct: lTim.weightedFatPct,
+        avgProteinPct: lTim.weightedProteinPct,
+        verifiedCount: lTim.verifiedTestCount,
+        isCurrent,
+      };
+    });
+
+  return {
+    endDate: currentLact?.endDate || null,
+    startCode: currentLact?.startCode || null,
+    terminationCode: currentLact?.terminationCode || null,
+    recordingScheme: tim.recordingScheme,
+    recordingSchemeLabel: tim.recordingSchemeLabel,
+    calculationMethod: tim.calculationMethod,
+    std305YieldKg: tim.std305YieldKg,
+    isStandard305Complete: tim.isStandard305Complete,
+    colostrumExcludedCount: tim.colostrumExcludedCount,
+    labSamplesCount: tim.labSamplesCount,
+    irregularIntervalsCount: tim.irregularIntervalsCount,
+    complianceNote: tim.complianceNote,
+    ageAtCalvingMonths,
+    calvingIntervalDays,
+    peakDailyYield: tim.peakDailyYieldKg,
+    totalFatKg: tim.totalFatKg,
+    totalProteinKg: tim.totalProteinKg,
+    avgLactosePercent: tim.avgLactosePct,
+    avgCellCountK: tim.avgCellCountK,
+    totalVerifiedRecords: tim.verifiedTestCount || cert.verifiedRecordsCount || 0,
+    testRowsTruncated,
+    testRows,
+    historyRows,
+  };
 }
 
 async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certificate, baseUrl: string): Promise<string> {
@@ -4623,6 +5155,8 @@ async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certific
   const dam = animal?.damId ? db.animals.find((a) => a.id === animal.damId) : undefined;
   const sire = animal?.sireId ? db.animals.find((a) => a.id === animal.sireId) : undefined;
   const qrPayload = buildPublicVerifyUrl(baseUrl, cert.certNumber, cert.version);
+  const pedigree = buildCertPedigreeTree(db.animals, animal);
+  const lactationDetails = buildCertLactationDetails(db, cert);
 
   if (cert.type === 'lactation') {
     const saved = await saveLactationCertPdf({
@@ -4636,7 +5170,13 @@ async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certific
       breed: cert.snapshotBreedName,
       regNumber: cert.snapshotRegNumber,
       grade: cert.snapshotClass,
+      birthDate: cert.snapshotBirthDate || animal?.birthDate || '',
       ownerName: cert.snapshotOwnerName || animal?.currentOwnerName || farmer?.fullName || '—',
+      sireName: cert.snapshotSireName || sire?.name || undefined,
+      sireKNumber: cert.snapshotSireKNumber || sire?.kNumber || undefined,
+      damName: cert.snapshotDamName || dam?.name || undefined,
+      damKNumber: cert.snapshotDamKNumber || dam?.kNumber || undefined,
+      pedigree,
       lactationNumber: cert.lactationNumber ?? 1,
       calvingDate: cert.calvingDate ?? cert.issuedAt.slice(0, 10),
       daysInMilk: cert.daysInMilk ?? 0,
@@ -4645,6 +5185,7 @@ async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certific
       avgFatPercent: cert.avgFatPercent ?? null,
       avgProteinPercent: cert.avgProteinPercent ?? null,
       verifiedRecordsCount: cert.verifiedRecordsCount ?? 0,
+      lactationDetails,
       issuedAt: cert.issuedAt,
       qrPayload,
     });
@@ -4664,10 +5205,13 @@ async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certific
     regNumber: cert.snapshotRegNumber,
     grade: cert.snapshotClass,
     birthDate: cert.snapshotBirthDate,
+    birthWeightKg: animal?.birthWeightKg ?? null,
+    colourMarkings: animal?.colourMarkings || '',
     sireName: cert.snapshotSireName || sire?.name || 'Not recorded',
     sireKNumber: cert.snapshotSireKNumber || sire?.kNumber || '',
     damName: cert.snapshotDamName || dam?.name || 'Not recorded',
     damKNumber: cert.snapshotDamKNumber || dam?.kNumber || '',
+    pedigree,
     breederName: cert.snapshotBreederName || animal?.breederName || farmer?.fullName || '—',
     breederAddress:
       cert.snapshotBreederAddress || animal?.breederAddress || formatFarmerAddress(farmer, farm),
@@ -4680,9 +5224,21 @@ async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certific
   return saved.fullPath;
 }
 
-app.get('/api/certificates', requireAuth, (req: AuthedRequest, res) => {
+app.get('/api/certificates', requireAuth, async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
-  const db = readDb();
+  const liveBaseUrl = resolveAppBaseUrl(req);
+  let db = readDb();
+  const hasVerifiedMissingReg = db.animals.some(
+    (a) =>
+      a.status === 'verified' &&
+      !db.certificates.some((c) => c.animalId === a.id && c.type === 'registration' && c.status === 'active')
+  );
+  if (hasVerifiedMissingReg) {
+    await withDbLock((draft) => {
+      ensureVerifiedAnimalsHaveCertificates(draft, liveBaseUrl);
+    });
+    db = readDb();
+  }
   const q = String(req.query.q ?? '').trim().toLowerCase();
   const typeFilter = String(req.query.type ?? 'all').toLowerCase();
   const purposeFilter = String(req.query.purpose ?? 'all').toLowerCase();
@@ -4706,11 +5262,16 @@ app.get('/api/certificates', requireAuth, (req: AuthedRequest, res) => {
 
       return {
         ...cert,
+        qrPayload: buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version),
         farmerUnlocked,
         breedPurpose,
         farmName: farm?.name || '',
         county: farm?.county || '',
         animalStatus: animal?.status || 'verified',
+        birthWeightKg: animal?.birthWeightKg ?? null,
+        colourMarkings: animal?.colourMarkings || '',
+        pedigree: buildCertPedigreeTree(db.animals, animal),
+        lactationDetails: buildCertLactationDetails(db, cert),
       };
     });
 
@@ -4778,7 +5339,18 @@ app.get('/api/certificates/:id', requireAuth, (req: AuthedRequest, res) => {
       return;
     }
   }
-  res.json({ certificate: cert });
+  const animal = db.animals.find((a) => a.id === cert.animalId);
+  const liveBaseUrl = resolveAppBaseUrl(req);
+  res.json({
+    certificate: {
+      ...cert,
+      qrPayload: buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version),
+      birthWeightKg: animal?.birthWeightKg ?? null,
+      colourMarkings: animal?.colourMarkings || '',
+      pedigree: buildCertPedigreeTree(db.animals, animal),
+      lactationDetails: buildCertLactationDetails(db, cert),
+    },
+  });
 });
 
 app.get('/api/certificates/:id/pdf', requireAuth, async (req: AuthedRequest, res) => {
@@ -4995,109 +5567,268 @@ app.get('/api/animals/:id/details-sheet/pdf', requireAuth, async (req: AuthedReq
 // OWNERSHIP TRANSFERS & TRANSFER CERTIFICATE LETTER PDF
 // -----------------------------------------------------------------------------
 
-app.get('/api/transfers', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), (req, res) => {
-  const db = readDb();
-  const transfers = db.transfers ?? [];
-  const animals = db.animals
-    .filter((a) => a.status === 'verified')
-    .map((a) => {
-      const farm = db.farms.find((f) => f.id === a.farmId);
-      const breed = db.breeds.find((b) => b.id === a.breedId);
-      const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
-      return {
-        id: a.id,
-        name: a.name,
-        kNumber: a.kNumber,
-        earTag: a.earTag,
-        regNumber: a.regNumber,
-        sex: a.sex,
-        animalClass: a.animalClass,
-        breedName: breed?.name || 'Unknown',
-        farmId: a.farmId,
-        farmName: farm?.name || '—',
-        herdNumber: farm?.herdNumber || '—',
-        breederName: a.breederName || farmer?.fullName || '—',
-        breederAddress: a.breederAddress || formatFarmerAddress(farmer, farm),
-        currentOwnerName: a.currentOwnerName || farmer?.fullName || '—',
-        currentOwnerAddress: a.currentOwnerAddress || formatFarmerAddress(farmer, farm),
-      };
-    });
-  const farmers = db.farmers.map((fm) => ({
-    id: fm.id,
-    fullName: fm.fullName,
-    email: fm.email,
-    phone: fm.phone,
-    address: formatFarmerAddress(fm, db.farms.find((f) => f.farmerId === fm.id)),
-  }));
-  const farms = db.farms.map((f) => ({
-    id: f.id,
-    farmerId: f.farmerId,
-    name: f.name,
-    herdNumber: f.herdNumber,
-    county: f.county,
-  }));
-  const activeTransferFee = resolveActiveFee(db.feeSchedule, { category: 'transfer' });
-  res.json({
-    transfers,
-    animals,
-    farmers,
-    farms,
-    transferFeeKes: activeTransferFee?.amountKes ?? 0,
-  });
-});
+function sanitizeTransferForUser<T extends { transferFeeKes?: number | null }>(
+  transfer: T,
+  role: string
+): T {
+  if (role !== 'staff') return transfer;
+  return {
+    ...transfer,
+    transferFeeKes: null,
+  };
+}
 
-app.post('/api/transfers', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
-  const user = req.currentUser!;
-  try {
-    const { transfer, invoice } = await withDbLock((draft) =>
-      transferAnimals(draft, req.body ?? {}, user)
-    );
-    await saveTransferLetterPdf({
-      letterNumber: transfer.letterNumber,
-      transferDateFormatted: formatLetterDate(transfer.transferDate),
-      newOwnerName: transfer.newOwnerName,
-      newOwnerAddressLines: formatFarmerAddressLines(transfer.newOwnerAddress),
-      breederName: transfer.breederName,
-      breederAddress: transfer.breederAddress,
-      animals: transfer.animals,
+app.get(
+  '/api/transfers',
+  requireAuth,
+  requireRoles('farmer', 'staff', 'ceo', 'it_admin', 'accountant'),
+  (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const db = readDb();
+    ensureAccountsConfig(db);
+    const isFarmer = user.role === 'farmer';
+    const isStaff = user.role === 'staff';
+    const ownedFarmIds = isFarmer ? getFarmerOwnedFarmIds(user.id) : [];
+    const myFarmer = isFarmer ? db.farmers.find((fm) => fm.userId === user.id) : undefined;
+
+    const allTransfers = (db.transfers ?? []).map((t) => ({
+      ...t,
+      status: t.status ?? 'verified',
+      paymentStatus:
+        t.paymentStatus ?? ((t.transferFeeKes ?? 0) > 0 ? 'paid' : 'waived'),
+    }));
+
+    const transfers = isFarmer
+      ? allTransfers.filter(
+          (t) =>
+            (myFarmer &&
+              (t.previousOwnerFarmerId === myFarmer.id ||
+                t.newOwnerFarmerId === myFarmer.id)) ||
+            t.requestedBy === user.id
+        )
+      : allTransfers;
+
+    const animals = db.animals
+      .filter((a) => a.status === 'verified' && (!isFarmer || ownedFarmIds.includes(a.farmId)))
+      .map((a) => {
+        const farm = db.farms.find((f) => f.id === a.farmId);
+        const breed = db.breeds.find((b) => b.id === a.breedId);
+        const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+        return {
+          id: a.id,
+          name: a.name,
+          kNumber: a.kNumber,
+          earTag: a.earTag,
+          regNumber: a.regNumber,
+          sex: a.sex,
+          animalClass: a.animalClass,
+          breedName: breed?.name || 'Unknown',
+          farmId: a.farmId,
+          farmName: farm?.name || '—',
+          herdNumber: farm?.herdNumber || '—',
+          breederName: a.breederName || farmer?.fullName || '—',
+          breederAddress: a.breederAddress || formatFarmerAddress(farmer, farm),
+          currentOwnerName: a.currentOwnerName || farmer?.fullName || '—',
+          currentOwnerAddress: a.currentOwnerAddress || formatFarmerAddress(farmer, farm),
+        };
+      });
+
+    const activeTransferFee = resolveActiveFee(db.feeSchedule, { category: 'transfer' });
+    res.json({
+      transfers: transfers.map((t) => sanitizeTransferForUser(t, user.role)),
+      animals,
+      // Do not preload directory of other farmers/farms/herd numbers in transfer view
+      farmers: [],
+      farms: [],
+      transferFeeKes: isStaff ? null : (activeTransferFee?.amountKes ?? 0),
+      feeRedactedForRole: isStaff,
     });
-    if (invoice) {
+  }
+);
+
+app.get(
+  '/api/transfers/search-recipients',
+  requireAuth,
+  requireRoles('farmer', 'staff', 'ceo', 'it_admin'),
+  (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const db = readDb();
+    const query = String(req.query.q || '').trim();
+    if (!query) {
+      res.json({ recipients: [] });
+      return;
+    }
+
+    const excludeFarmerIds: string[] = [];
+    const excludeFarmIds: string[] = [];
+
+    if (user.role === 'farmer') {
+      const myFarmer = db.farmers.find((fm) => fm.userId === user.id);
+      if (myFarmer) excludeFarmerIds.push(myFarmer.id);
+      excludeFarmIds.push(...getFarmerOwnedFarmIds(user.id));
+    }
+
+    const sourceAnimalIdsRaw = String(req.query.sourceAnimalIds || '').trim();
+    if (sourceAnimalIdsRaw) {
+      const ids = sourceAnimalIdsRaw.split(',').map((s) => s.trim()).filter(Boolean);
+      for (const aid of ids) {
+        const animal = db.animals.find((a) => a.id === aid);
+        if (animal) {
+          excludeFarmIds.push(animal.farmId);
+          const farm = db.farms.find((f) => f.id === animal.farmId);
+          if (farm) excludeFarmerIds.push(farm.farmerId);
+        }
+      }
+    }
+
+    const recipients = searchTransferRecipientFarms(
+      db,
+      query,
+      excludeFarmerIds,
+      excludeFarmIds
+    );
+    res.json({ recipients });
+  }
+);
+
+app.post(
+  '/api/transfers',
+  requireAuth,
+  requireRoles('farmer', 'staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    try {
+      const { transfer, invoice } = await withDbLock((draft) =>
+        requestOwnershipTransfer(draft, req.body ?? {}, user)
+      );
+      if (invoice) {
+        const dbRef = readDb();
+        const invFarm = dbRef.farms.find((f) => f.id === invoice.farmId);
+        await saveInvoicePdf({
+          invoiceNumber: invoice.invoiceNumber,
+          status: invoice.status,
+          issuedAt: invoice.issuedAt,
+          dueDate: invoice.dueDate,
+          farmerName: transfer.previousOwnerName,
+          farmerEmail: invoice.emailedTo || 'info@klba.or.ke',
+          postalAddress: transfer.previousOwnerAddress,
+          farmName: invFarm?.name || transfer.previousOwnerName,
+          herdNumber: invFarm?.herdNumber ?? null,
+          county: invFarm?.county || '',
+          lines: invoice.lines,
+          totalKes: invoice.totalKes,
+          paidKes: invoice.paidKes,
+          creditedKes: invoice.creditedKes,
+        });
+      }
+      res.status(201).json({
+        transfer: sanitizeTransferForUser(transfer, user.role),
+        invoice: user.role === 'staff' ? null : invoice,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Transfer request failed.' });
+    }
+  }
+);
+
+app.post(
+  '/api/transfers/:id/pay',
+  requireAuth,
+  requireRoles('farmer', 'staff', 'ceo', 'accountant'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const rawMethod = req.body?.method;
+    const method: 'mpesa' | 'card' | 'bank' =
+      rawMethod === 'card' || rawMethod === 'bank' ? rawMethod : 'mpesa';
+
+    let bankSlipData: { buffer: Buffer; ext: string; mimeType: string; originalName: string } | null = null;
+    if (method === 'bank' && req.body?.bankSlipDataUrl) {
+      const validated = validateBankSlipDataUrl(
+        String(req.body.bankSlipDataUrl),
+        String(req.body.bankSlipName || 'bank-slip.pdf')
+      );
+      if (!validated.ok) {
+        res.status(400).json({ error: validated.error });
+        return;
+      }
+      bankSlipData = {
+        buffer: validated.buffer,
+        ext: validated.meta.ext,
+        mimeType: validated.meta.mimeType,
+        originalName: validated.safeOriginalName,
+      };
+    }
+
+    let storedSlipFile: string | undefined;
+    if (bankSlipData) {
+      if (!fs.existsSync(UPLOADS_DIR)) {
+        fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      }
+      storedSlipFile = `slip-trf-${String(req.params.id)}-${Date.now()}${bankSlipData.ext}`;
+      fs.writeFileSync(path.join(UPLOADS_DIR, storedSlipFile), bankSlipData.buffer);
+    }
+
+    try {
+      const out = await withDbLock((draft) =>
+        payOwnershipTransferFee(
+          draft,
+          String(req.params.id),
+          {
+            method,
+            reference: req.body?.reference ? String(req.body.reference) : undefined,
+            bankSlipFile: storedSlipFile,
+            bankSlipOriginalName: bankSlipData?.originalName,
+            bankSlipMimeType: bankSlipData?.mimeType,
+          },
+          user
+        )
+      );
+
       const dbRef = readDb();
-      const invFarm = dbRef.farms.find((f) => f.id === invoice.farmId);
+      const invFarm = dbRef.farms.find((f) => f.id === out.invoice.farmId);
       await saveInvoicePdf({
-        invoiceNumber: invoice.invoiceNumber,
-        status: invoice.status,
-        issuedAt: invoice.issuedAt,
-        dueDate: invoice.dueDate,
-        farmerName: transfer.newOwnerName,
-        farmerEmail: invoice.emailedTo || 'info@klba.or.ke',
-        postalAddress: transfer.newOwnerAddress,
-        farmName: invFarm?.name || transfer.newOwnerName,
+        invoiceNumber: out.invoice.invoiceNumber,
+        status: out.invoice.status,
+        issuedAt: out.invoice.issuedAt,
+        dueDate: out.invoice.dueDate,
+        farmerName: out.transfer.previousOwnerName,
+        farmerEmail: out.invoice.emailedTo || 'info@klba.or.ke',
+        postalAddress: out.transfer.previousOwnerAddress,
+        farmName: invFarm?.name || out.transfer.previousOwnerName,
         herdNumber: invFarm?.herdNumber ?? null,
         county: invFarm?.county || '',
-        lines: invoice.lines,
-        totalKes: invoice.totalKes,
-        paidKes: invoice.paidKes,
-        creditedKes: invoice.creditedKes,
+        lines: out.invoice.lines,
+        totalKes: out.invoice.totalKes,
+        paidKes: out.invoice.paidKes,
+        creditedKes: out.invoice.creditedKes,
+        paidAt: out.invoice.paidAt,
+        paidMethod: out.invoice.paidMethod,
+        paidReference: out.invoice.paidReference,
+        receiptNumber: out.invoice.receiptNumber,
       });
-    }
-    res.status(201).json({ transfer, invoice });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Transfer failed.' });
-  }
-});
 
-app.get('/api/transfers/:id/pdf', requireAuth, requireRoles('staff', 'ceo', 'it_admin'), async (req, res) => {
-  const db = readDb();
-  const transfer = (db.transfers ?? []).find((t) => t.id === req.params.id);
-  if (!transfer) {
-    res.status(404).json({ error: 'Transfer letter not found.' });
-    return;
+      res.json({
+        transfer: sanitizeTransferForUser(out.transfer, user.role),
+        invoice: user.role === 'staff' ? null : out.invoice,
+        receipt: user.role === 'staff' ? null : out.receipt,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Transfer payment failed.' });
+    }
   }
-  try {
-    let fullPath = getCertificateFilePath(transfer.pdfFile || `${transfer.letterNumber}.pdf`);
-    if (!fs.existsSync(fullPath)) {
-      const saved = await saveTransferLetterPdf({
+);
+
+app.post(
+  '/api/transfers/:id/verify',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    try {
+      const { transfer, emailedRecipients } = await withDbLock((draft) =>
+        verifyOwnershipTransfer(draft, String(req.params.id), user)
+      );
+      await saveTransferLetterPdf({
         letterNumber: transfer.letterNumber,
         transferDateFormatted: formatLetterDate(transfer.transferDate),
         newOwnerName: transfer.newOwnerName,
@@ -5106,16 +5837,84 @@ app.get('/api/transfers/:id/pdf', requireAuth, requireRoles('staff', 'ceo', 'it_
         breederAddress: transfer.breederAddress,
         animals: transfer.animals,
       });
-      fullPath = saved.fullPath;
+      res.json({
+        transfer: sanitizeTransferForUser(transfer, user.role),
+        emailedRecipients,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Transfer verification failed.' });
     }
-    const safeName = `${transfer.letterNumber}.pdf`.replace(/[^a-zA-Z0-9_.-]/g, '_');
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
-    res.sendFile(fullPath);
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Could not serve transfer letter PDF.' });
   }
-});
+);
+
+app.post(
+  '/api/transfers/:id/reject',
+  requireAuth,
+  requireRoles('staff', 'ceo'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    try {
+      const transfer = await withDbLock((draft) =>
+        rejectOwnershipTransfer(draft, String(req.params.id), String(req.body?.reason || ''), user)
+      );
+      res.json({ transfer: sanitizeTransferForUser(transfer, user.role) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Could not reject ownership transfer.' });
+    }
+  }
+);
+
+app.get(
+  '/api/transfers/:id/pdf',
+  requireAuth,
+  requireRoles('farmer', 'staff', 'ceo', 'it_admin'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const db = readDb();
+    const transfer = (db.transfers ?? []).find((t) => t.id === req.params.id);
+    if (!transfer) {
+      res.status(404).json({ error: 'Transfer letter not found.' });
+      return;
+    }
+    if (user.role === 'farmer') {
+      const myFarmer = db.farmers.find((fm) => fm.userId === user.id);
+      const isParty =
+        (myFarmer &&
+          (transfer.previousOwnerFarmerId === myFarmer.id ||
+            transfer.newOwnerFarmerId === myFarmer.id)) ||
+        transfer.requestedBy === user.id;
+      if (!isParty) {
+        res.status(403).json({ error: 'You do not have access to this transfer letter.' });
+        return;
+      }
+    }
+    if (transfer.status && transfer.status !== 'verified') {
+      res.status(400).json({ error: 'Transfer Certificate Letter PDF is available only after verification.' });
+      return;
+    }
+    try {
+      let fullPath = getCertificateFilePath(transfer.pdfFile || `${transfer.letterNumber}.pdf`);
+      if (!fs.existsSync(fullPath)) {
+        const saved = await saveTransferLetterPdf({
+          letterNumber: transfer.letterNumber,
+          transferDateFormatted: formatLetterDate(transfer.transferDate),
+          newOwnerName: transfer.newOwnerName,
+          newOwnerAddressLines: formatFarmerAddressLines(transfer.newOwnerAddress),
+          breederName: transfer.breederName,
+          breederAddress: transfer.breederAddress,
+          animals: transfer.animals,
+        });
+        fullPath = saved.fullPath;
+      }
+      const safeName = `${transfer.letterNumber}.pdf`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.sendFile(fullPath);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Could not serve transfer letter PDF.' });
+    }
+  }
+);
 
 // -----------------------------------------------------------------------------
 // MILK RECORDING, LACTATIONS & LAB TEST DAYS (STRICT SERVER-SIDE ELIGIBILITY)
@@ -6359,7 +7158,11 @@ app.put('/api/admin/settings', requireAuth, requireRoles('it_admin', 'ceo'), asy
   const user = req.currentUser!;
   const { minLactationVerifiedRecords, syncIntervalSeconds, dataSaverDefault } = req.body ?? {};
   const out = await withDbLock((draft) => {
-    const oldVal = { ...draft.settings };
+    const oldVal = {
+      minLactationVerifiedRecords: draft.settings.minLactationVerifiedRecords,
+      syncIntervalSeconds: draft.settings.syncIntervalSeconds,
+      dataSaverDefault: Boolean(draft.settings.dataSaverDefault),
+    };
     if (Number.isFinite(Number(minLactationVerifiedRecords)) && Number(minLactationVerifiedRecords) >= 1) {
       draft.settings.minLactationVerifiedRecords = Math.round(Number(minLactationVerifiedRecords));
     }
@@ -6371,19 +7174,25 @@ app.put('/api/admin/settings', requireAuth, requireRoles('it_admin', 'ceo'), asy
     }
     draft.settings.updatedAt = new Date().toISOString();
     draft.settings.updatedBy = user.id;
+    const newVal = {
+      minLactationVerifiedRecords: draft.settings.minLactationVerifiedRecords,
+      syncIntervalSeconds: draft.settings.syncIntervalSeconds,
+      dataSaverDefault: Boolean(draft.settings.dataSaverDefault),
+    };
     draft.changeReviews.unshift({
       id: makeId('rev'),
       entityType: 'setting',
       entityId: 'system_settings',
-      summary: `Updated system settings (min lactation records: ${oldVal.minLactationVerifiedRecords} → ${draft.settings.minLactationVerifiedRecords})`,
+      summary: `Updated system settings (min lactation: ${oldVal.minLactationVerifiedRecords} → ${newVal.minLactationVerifiedRecords}, sync: ${oldVal.syncIntervalSeconds}s → ${newVal.syncIntervalSeconds}s)`,
       madeBy: user.id,
       madeByName: user.name,
       madeAt: draft.settings.updatedAt,
-      oldValue: { minLactationVerifiedRecords: oldVal.minLactationVerifiedRecords, syncIntervalSeconds: oldVal.syncIntervalSeconds },
-      newValue: { minLactationVerifiedRecords: draft.settings.minLactationVerifiedRecords, syncIntervalSeconds: draft.settings.syncIntervalSeconds },
+      oldValue: oldVal,
+      newValue: newVal,
+      riskLevel: newVal.minLactationVerifiedRecords < oldVal.minLactationVerifiedRecords ? 'high' : 'normal',
       status: user.role === 'ceo' ? 'approved' : 'pending',
     });
-    appendAudit(draft, user, 'SETTINGS_UPDATED', 'settings', 'system_settings', oldVal, { ...draft.settings });
+    appendAudit(draft, user, 'SETTINGS_UPDATED', 'settings', 'system_settings', oldVal, newVal);
     return draft.settings;
   });
   res.json({ settings: out });
@@ -6774,6 +7583,7 @@ app.put('/api/admin/users/:id', requireAuth, requireRoles('it_admin'), async (re
       if (typeof name === 'string' && name.trim()) target.name = name.trim();
       if (typeof phone === 'string' && phone.trim()) target.phone = phone.trim();
       if (typeof region === 'string' && region.trim()) target.region = region.trim();
+      syncUserProfileReferences(draft, target, oldValue.name);
 
       if (role !== undefined) {
         if (!validRoles.includes(role)) {
@@ -7243,7 +8053,7 @@ app.get('/api/notifications', requireAuth, (req: AuthedRequest, res) => {
     .filter((n) => canUserSeeNotification(n, user))
     .slice(0, 30)
     .map((n) => ({
-      ...n,
+      ...sanitizeNotificationForUser(n, user),
       read: n.readBy.includes(user.id),
     }));
 
@@ -7885,6 +8695,361 @@ app.post('/api/birth-notifications', requireAuth, requireRoles('farmer', 'staff'
   }
 });
 
+function parseBirthNotificationIds(
+  raw: unknown
+): { ok: true; ids: string[] } | { ok: false; error: string } {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+    ? raw.split(',')
+    : null;
+  if (!list) {
+    return { ok: false, error: 'Please provide a valid list of birth notification IDs.' };
+  }
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const entry of list) {
+    if (typeof entry !== 'string') continue;
+    const trimmed = entry.trim();
+    if (!trimmed || trimmed.length > 120) continue;
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      ids.push(trimmed);
+    }
+  }
+  if (ids.length === 0) {
+    return { ok: false, error: 'Select at least one Boran birth notification.' };
+  }
+  if (ids.length > 100) {
+    return { ok: false, error: 'A combined confirmation letter can include at most 100 notifications at once.' };
+  }
+  return { ok: true, ids };
+}
+
+function resolveCombinedLetterMeta(
+  sortedItems: ReturnType<typeof readDb>['birthNotifications'],
+  allDbNotifications: ReturnType<typeof readDb>['birthNotifications'],
+  registeredDate: string
+): {
+  letterNumber: string;
+  issuedAt: string;
+  isExactIssuedBatch: boolean;
+  storedFileName?: string;
+} {
+  const first = sortedItems[0];
+  const uniqueLetters = Array.from(
+    new Set(sortedItems.map((bn) => bn.letterNumber).filter((v): v is string => Boolean(v)))
+  );
+  if (uniqueLetters.length === 1) {
+    const issuedLetterNo = uniqueLetters[0];
+    const fullBatchCount = allDbNotifications.filter(
+      (bn) => bn.status === 'approved' && bn.letterNumber === issuedLetterNo
+    ).length;
+    if (fullBatchCount === sortedItems.length) {
+      return {
+        letterNumber: issuedLetterNo,
+        issuedAt: first.letterIssuedAt || first.reviewedAt || first.updatedAt,
+        isExactIssuedBatch: true,
+        storedFileName: first.letterFileName || `${issuedLetterNo}.pdf`,
+      };
+    }
+  }
+  const compactDate = registeredDate.replace(/-/g, '');
+  const refSuffix = first.referenceNumber.replace(/[^a-zA-Z0-9]/g, '').slice(-5);
+  return {
+    letterNumber: `BNL-GRP-${compactDate}-${refSuffix}-${sortedItems.length}`,
+    issuedAt: new Date().toISOString(),
+    isExactIssuedBatch: false,
+  };
+}
+
+app.post('/api/birth-notifications/batch-approve', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const parsed = parseBirthNotificationIds(req.body?.ids);
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const reviewNotes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim().slice(0, 1000) : '';
+
+  try {
+    const result = await withDbLock((draft) => {
+      ensureBirthNotificationsConfig(draft);
+      const idSet = new Set(parsed.ids);
+      const matched = draft.birthNotifications.filter((bn) => idSet.has(bn.id));
+      if (matched.length !== parsed.ids.length) {
+        throw Object.assign(new Error('One or more selected birth notifications could not be found.'), { status: 404 });
+      }
+      const nonPending = matched.filter((bn) => bn.status !== 'pending_review');
+      if (nonPending.length > 0) {
+        throw Object.assign(
+          new Error(
+            `Only pending notifications can be approved together (${nonPending
+              .map((bn) => bn.referenceNumber)
+              .join(', ')} is not pending).`
+          ),
+          { status: 409 }
+        );
+      }
+
+      const batchCheck = validateSameDayBatch(matched);
+      if (!batchCheck.ok) {
+        throw Object.assign(new Error(batchCheck.error), { status: 400 });
+      }
+
+      const sorted = [...matched].sort((a, b) => a.referenceNumber.localeCompare(b.referenceNumber));
+      const nowIso = new Date().toISOString();
+      const nextLetterSeq = (draft.numberCounters.birthLetterSeq ?? 0) + 1;
+      draft.numberCounters.birthLetterSeq = nextLetterSeq;
+      const letterNumber = formatBirthLetterNumber(nextLetterSeq);
+      const letterFileName = `${letterNumber}.pdf`;
+
+      for (const item of sorted) {
+        item.status = 'approved';
+        item.letterNumber = letterNumber;
+        item.letterFileName = letterFileName;
+        item.reviewedBy = user.id;
+        item.reviewedByName = user.name;
+        item.reviewedAt = nowIso;
+        item.letterIssuedAt = nowIso;
+        item.reviewNotes = reviewNotes || undefined;
+        item.rejectionReason = undefined;
+        item.updatedAt = nowIso;
+        item.batchLetterCount = sorted.length;
+        item.batchRegisteredDate = batchCheck.registeredDate;
+      }
+
+      const first = sorted[0];
+      const farmerRec = draft.farmers.find((fm) => fm.id === first.farmerId);
+      const farmerUserId = farmerRec?.userId;
+      const isMulti = sorted.length > 1;
+      const refsList = sorted.map((bn) => bn.referenceNumber).join(', ');
+      const calfSummaryLines = sorted
+        .map(
+          (bn, idx) =>
+            `${idx + 1}. ${bn.referenceNumber} — "${bn.calfName}" (Ear Tag: ${bn.earTag}, Sex: ${bn.sex}, Born: ${bn.birthDate || 'Not recorded'}, Dam: ${bn.damName}, Sire: ${bn.sireName})`
+        )
+        .join('\n');
+
+      draft.notifications.unshift({
+        id: makeId('notif'),
+        recipientRole: 'farmer',
+        recipientUserId: farmerUserId,
+        title: isMulti
+          ? `Combined Confirmation Letter Issued (${letterNumber} · ${sorted.length} calves)`
+          : `Confirmation Letter Issued (${letterNumber})`,
+        message: isMulti
+          ? `${sorted.length} Boran birth notifications registered on ${batchCheck.registeredDate} (${refsList}) have been approved together. Your combined official KLBA confirmation letter is ready to view and download.`
+          : `Your Boran birth notification ${first.referenceNumber} for "${first.calfName}" (${first.earTag}) has been approved. Your official KLBA confirmation letter is ready to view and download.`,
+        entityType: 'birth_notification',
+        entityId: first.id,
+        readBy: [],
+        createdAt: nowIso,
+      });
+
+      draft.outboundMessages.unshift({
+        id: makeId('msg'),
+        channel: 'email',
+        to: first.farmerEmail,
+        subject: isMulti
+          ? `KLBA Combined Confirmation Letter ${letterNumber} — ${sorted.length} Boran Birth Notifications (${batchCheck.registeredDate})`
+          : `KLBA Confirmation Letter ${letterNumber} — Boran Birth Notification (${first.referenceNumber})`,
+        body: isMulti
+          ? `Dear ${first.farmerName},\n\nThe Kenya Livestock Breeders Association (KLBA) — Kenya Stud Book confirms that the following ${sorted.length} Boran calf birth notifications registered on ${batchCheck.registeredDate} at ${first.farmName} (${first.herdNumber}) have been approved together by ${user.name}:\n\n${calfSummaryLines}\n\nOfficial Combined Confirmation Letter Number: ${letterNumber}.\nYou may view, print, or download the signed combined PDF letter from the Birth Notifications section of your portal.\n\nKenya Stud Book, Nakuru`
+          : `Dear ${first.farmerName},\n\nThe Kenya Livestock Breeders Association (KLBA) — Kenya Stud Book confirms that your Boran calf birth notification ${first.referenceNumber} for "${first.calfName}" (Ear Tag: ${first.earTag}, Born: ${first.birthDate}) at ${first.farmName} (${first.herdNumber}) has been approved by ${user.name}.\n\nOfficial Confirmation Letter Number: ${letterNumber}.\nYou may view, print, or download the signed PDF letter from the Birth Notifications section of your portal.\n\nKenya Stud Book, Nakuru`,
+        status: 'sent',
+        createdAt: nowIso,
+        sentAt: nowIso,
+      });
+
+      appendAudit(
+        draft,
+        user,
+        isMulti ? 'BORAN_BIRTH_NOTIFICATIONS_BATCH_APPROVED' : 'BORAN_BIRTH_NOTIFICATION_APPROVED',
+        'birth_notifications',
+        first.id,
+        { statuses: sorted.map((bn) => ({ id: bn.id, status: 'pending_review' })) },
+        {
+          status: 'approved',
+          letterNumber,
+          count: sorted.length,
+          registeredDate: batchCheck.registeredDate,
+          referenceNumbers: sorted.map((bn) => bn.referenceNumber),
+          farmName: first.farmName,
+        }
+      );
+
+      return {
+        approvedRecords: sorted.map((bn) => ({ ...bn })),
+        registeredDate: batchCheck.registeredDate,
+        letterNumber,
+        letterFileName,
+      };
+    });
+
+    let fileName = result.letterFileName;
+    if (result.approvedRecords.length > 1) {
+      const batchPayload = buildBatchBirthNotificationLetterPayload(result.approvedRecords);
+      const saved = await saveBatchBirthLetterPdf(batchPayload);
+      fileName = saved.fileName;
+      if (fileName !== result.letterFileName) {
+        await withDbLock((draft) => {
+          for (const rec of result.approvedRecords) {
+            const target = draft.birthNotifications.find((bn) => bn.id === rec.id);
+            if (target) target.letterFileName = fileName;
+          }
+        });
+        for (const rec of result.approvedRecords) {
+          rec.letterFileName = fileName;
+        }
+      }
+      res.json({ notifications: result.approvedRecords, letter: batchPayload });
+      return;
+    }
+
+    const singleRecord = result.approvedRecords[0];
+    const singlePayload = buildBirthNotificationLetterPayload(singleRecord);
+    const saved = await saveBirthLetterPdf(singlePayload);
+    if (saved.fileName !== singleRecord.letterFileName) {
+      await withDbLock((draft) => {
+        const target = draft.birthNotifications.find((bn) => bn.id === singleRecord.id);
+        if (target) target.letterFileName = saved.fileName;
+      });
+      singleRecord.letterFileName = saved.fileName;
+    }
+    const batchPayload = buildBatchBirthNotificationLetterPayload(result.approvedRecords);
+    res.json({ notifications: result.approvedRecords, letter: batchPayload });
+  } catch (err) {
+    const status = (err as { status?: number })?.status || 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Failed to approve birth notifications.' });
+  }
+});
+
+app.post('/api/birth-notifications/combined-letter', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const parsed = parseBirthNotificationIds(req.body?.ids);
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+
+  const db = readDb();
+  ensureBirthNotificationsConfig(db);
+  const idSet = new Set(parsed.ids);
+  const matched = db.birthNotifications.filter((bn) => idSet.has(bn.id));
+  if (matched.length !== parsed.ids.length) {
+    res.status(404).json({ error: 'One or more selected birth notifications could not be found.' });
+    return;
+  }
+
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+  for (const item of matched) {
+    if (!isBirthNotificationAccessibleByUser(user.role, ownedFarmIds, item)) {
+      res.status(403).json({ error: 'Access denied for one or more selected birth notifications.' });
+      return;
+    }
+  }
+
+  const notApproved = matched.filter((bn) => bn.status !== 'approved' || !bn.letterNumber);
+  if (notApproved.length > 0) {
+    res.status(409).json({
+      error: 'A combined confirmation letter can only include approved Boran birth notifications.',
+    });
+    return;
+  }
+
+  const batchCheck = validateSameDayBatch(matched);
+  if (!batchCheck.ok) {
+    res.status(400).json({ error: batchCheck.error });
+    return;
+  }
+
+  const sorted = [...matched].sort((a, b) => a.referenceNumber.localeCompare(b.referenceNumber));
+  const meta = resolveCombinedLetterMeta(sorted, db.birthNotifications, batchCheck.registeredDate);
+  const payload = buildBatchBirthNotificationLetterPayload(sorted, {
+    letterNumber: meta.letterNumber,
+    issuedAt: meta.issuedAt,
+  });
+
+  res.json({ notifications: sorted, letter: payload });
+});
+
+app.get('/api/birth-notifications/combined-letter/pdf', requireAuth, async (req: AuthedRequest, res) => {
+  const user = req.currentUser!;
+  const parsed = parseBirthNotificationIds(req.query.ids);
+  if (!parsed.ok) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+
+  const db = readDb();
+  ensureBirthNotificationsConfig(db);
+  const idSet = new Set(parsed.ids);
+  const matched = db.birthNotifications.filter((bn) => idSet.has(bn.id));
+  if (matched.length !== parsed.ids.length) {
+    res.status(404).json({ error: 'One or more selected birth notifications could not be found.' });
+    return;
+  }
+
+  const ownedFarmIds = user.role === 'farmer' ? getFarmerOwnedFarmIds(user.id) : [];
+  for (const item of matched) {
+    if (!isBirthNotificationAccessibleByUser(user.role, ownedFarmIds, item)) {
+      res.status(403).json({ error: 'Access denied for one or more selected birth notifications.' });
+      return;
+    }
+  }
+
+  const notApproved = matched.filter((bn) => bn.status !== 'approved' || !bn.letterNumber);
+  if (notApproved.length > 0) {
+    res.status(409).json({
+      error: 'A combined confirmation letter PDF is only available for approved Boran birth notifications.',
+    });
+    return;
+  }
+
+  const batchCheck = validateSameDayBatch(matched);
+  if (!batchCheck.ok) {
+    res.status(400).json({ error: batchCheck.error });
+    return;
+  }
+
+  try {
+    const sorted = [...matched].sort((a, b) => a.referenceNumber.localeCompare(b.referenceNumber));
+    const meta = resolveCombinedLetterMeta(sorted, db.birthNotifications, batchCheck.registeredDate);
+    const payload = buildBatchBirthNotificationLetterPayload(sorted, {
+      letterNumber: meta.letterNumber,
+      issuedAt: meta.issuedAt,
+    });
+    const safeLabel = meta.letterNumber.replace(/[^a-zA-Z0-9_.-]/g, '_');
+
+    let pdfBuffer: Buffer;
+    if (meta.isExactIssuedBatch && meta.storedFileName) {
+      const safeFileName = meta.storedFileName.replace(/[^a-zA-Z0-9_.-]/g, '_');
+      const storedPath = getBirthLetterPdfPath(safeFileName);
+      if (fs.existsSync(storedPath)) {
+        pdfBuffer = fs.readFileSync(storedPath);
+      } else {
+        pdfBuffer = await generateBatchBirthLetterPdfBuffer(payload);
+        await saveBatchBirthLetterPdf(payload);
+      }
+    } else {
+      pdfBuffer = await generateBatchBirthLetterPdfBuffer(payload);
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="KLBA-Boran-Combined-Confirmation-${safeLabel}.pdf"`
+    );
+    res.send(pdfBuffer);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to generate combined confirmation letter PDF.',
+    });
+  }
+});
+
 app.post('/api/birth-notifications/:id/approve', requireAuth, requireRoles('staff', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;
   const bnId = String(req.params.id);
@@ -8076,6 +9241,20 @@ app.get('/api/birth-notifications/:id/letter', requireAuth, (req: AuthedRequest,
     return;
   }
 
+  const peers = db.birthNotifications
+    .filter((bn) => bn.status === 'approved' && bn.letterNumber === item.letterNumber)
+    .sort((a, b) => a.referenceNumber.localeCompare(b.referenceNumber));
+
+  if (peers.length > 1) {
+    res.json({
+      notification: item,
+      notifications: peers,
+      letter: buildBirthNotificationLetterPayload(item),
+      batchLetter: buildBatchBirthNotificationLetterPayload(peers),
+    });
+    return;
+  }
+
   res.json({
     notification: item,
     letter: buildBirthNotificationLetterPayload(item),
@@ -8103,17 +9282,26 @@ app.get('/api/birth-notifications/:id/letter/pdf', requireAuth, async (req: Auth
     return;
   }
 
+  const peers = db.birthNotifications
+    .filter((bn) => bn.status === 'approved' && bn.letterNumber === item.letterNumber)
+    .sort((a, b) => a.referenceNumber.localeCompare(b.referenceNumber));
+
   try {
     const safeFileName = (item.letterFileName || `${item.letterNumber}.pdf`).replace(/[^a-zA-Z0-9_.-]/g, '_');
     let pdfBuffer: Buffer;
     const storedPath = getBirthLetterPdfPath(safeFileName);
     if (fs.existsSync(storedPath)) {
       pdfBuffer = fs.readFileSync(storedPath);
+    } else if (peers.length > 1) {
+      const batchPayload = buildBatchBirthNotificationLetterPayload(peers);
+      pdfBuffer = await generateBatchBirthLetterPdfBuffer(batchPayload);
+      await saveBatchBirthLetterPdf(batchPayload);
     } else {
       const payload = buildBirthNotificationLetterPayload(item);
       pdfBuffer = await generateBirthLetterPdfBuffer(payload);
       await saveBirthLetterPdf(payload);
     }
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="KLBA-Boran-Confirmation-${safeFileName}"`);
     res.send(pdfBuffer);
@@ -8169,6 +9357,19 @@ async function startServer() {
   runDeletionSweep();
   const deletionTimer = setInterval(runDeletionSweep, 60_000);
   if (typeof deletionTimer.unref === 'function') deletionTimer.unref();
+
+  // Ensure every verified registered animal has an active certificate & live QR verification URL
+  const defaultBaseUrl = resolveDefaultAppBaseUrl();
+  await withDbLock((draft) => {
+    const syncResult = ensureVerifiedAnimalsHaveCertificates(draft, defaultBaseUrl);
+    if (syncResult.issuedCertificates.length > 0 || syncResult.normalizedQrCount > 0) {
+      console.log(
+        `Synced certificates: issued ${syncResult.issuedCertificates.length} missing cert(s), updated ${syncResult.normalizedQrCount} QR URL(s).`
+      );
+    }
+  }).catch((err) => {
+    console.error('Certificate QR sync error:', err);
+  });
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`KLBA Registry office server running on http://localhost:${PORT}`);

@@ -889,10 +889,10 @@ export function UserManagementPage({
                       return (
                         <label
                           key={spec}
-                          className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 cursor-pointer min-h-[44px] text-[14px] ${
+                          className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 cursor-pointer min-h-[44px] text-[14px] transition-colors ${
                             checked
-                              ? 'border-[var(--green-700)] bg-[var(--green-50)] font-bold'
-                              : 'border-[var(--line)]'
+                              ? 'border-[var(--green-700)] bg-[var(--status-verified-bg)] font-semibold text-[var(--status-verified-fg)]'
+                              : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-zebra)]'
                           }`}
                         >
                           <input
@@ -901,7 +901,7 @@ export function UserManagementPage({
                             onChange={() => toggleSpec(spec)}
                             className="accent-[#3E7D1F] h-4 w-4"
                           />
-                          <span className="text-[var(--text-primary)] dark:text-[#111111]">
+                          <span>
                             {formatSpecLabel(spec)}
                           </span>
                         </label>

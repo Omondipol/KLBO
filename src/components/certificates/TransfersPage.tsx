@@ -1,18 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, Download, Search, CheckSquare, Square, FileText } from 'lucide-react';
-import type { OwnershipTransfer, User } from '../../domain/types';
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  CheckSquare,
+  Clock,
+  CreditCard,
+  Download,
+  FileText,
+  Mail,
+  Search,
+  ShieldCheck,
+  Square,
+  X,
+  XCircle,
+} from 'lucide-react';
+import type { OwnershipTransfer, OwnershipTransferStatus, User } from '../../domain/types';
 import {
   foundationApi,
   type TransferAnimalOption,
-  type TransferFarmerOption,
-  type TransferFarmOption,
+  type TransferRecipientOption,
 } from '../../lib/foundationApi';
 import {
   Button,
   Card,
   EmptyState,
   KNumberTag,
-  SelectField,
   SkeletonTable,
   TextField,
 } from '../ds/Primitives';
@@ -23,24 +35,68 @@ interface TransfersPageProps {
   onOpenAnimal?: (animalId: string) => void;
 }
 
+const STATUS_BADGE: Record<OwnershipTransferStatus, { label: string; cls: string }> = {
+  pending_payment: {
+    label: 'Pending Transfer Fee',
+    cls: 'bg-amber-50 text-amber-800 border border-amber-200',
+  },
+  pending_verification: {
+    label: 'Awaiting Verification',
+    cls: 'bg-sky-50 text-sky-800 border border-sky-200',
+  },
+  verified: {
+    label: 'Verified · Letter Issued',
+    cls: 'bg-[#EEF6E8] text-[#24520E] border border-[#C6E5AC]',
+  },
+  rejected: {
+    label: 'Rejected',
+    cls: 'bg-red-50 text-red-700 border border-red-200',
+  },
+};
+
 export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersPageProps) {
-  const canEdit = currentUser.role === 'staff' || currentUser.role === 'ceo';
+  const isStaff = currentUser.role === 'staff';
+  const canVerify = currentUser.role === 'staff' || currentUser.role === 'ceo';
+  const canInitiate =
+    currentUser.role === 'farmer' || currentUser.role === 'staff' || currentUser.role === 'ceo';
+  const canPay =
+    currentUser.role === 'farmer' ||
+    currentUser.role === 'staff' ||
+    currentUser.role === 'ceo' ||
+    currentUser.role === 'accountant';
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [transfers, setTransfers] = useState<OwnershipTransfer[]>([]);
   const [animals, setAnimals] = useState<TransferAnimalOption[]>([]);
-  const [farmers, setFarmers] = useState<TransferFarmerOption[]>([]);
-  const [farms, setFarms] = useState<TransferFarmOption[]>([]);
-  const [transferFeeKes, setTransferFeeKes] = useState(0);
+  const [transferFeeKes, setTransferFeeKes] = useState<number | null>(null);
+  const [feeRedactedForRole, setFeeRedactedForRole] = useState(isStaff);
 
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [ownerMode, setOwnerMode] = useState<'registered' | 'manual'>('registered');
-  const [selectedFarmerId, setSelectedFarmerId] = useState('');
-  const [selectedFarmId, setSelectedFarmId] = useState('');
-  const [manualName, setManualName] = useState('');
-  const [manualAddress, setManualAddress] = useState('');
   const [transferDate, setTransferDate] = useState(() => new Date().toISOString().slice(0, 10));
+
+  // Search-to-reveal recipient state (shows zero other farms until user types)
+  const [recipientQuery, setRecipientQuery] = useState('');
+  const [searchingRecipients, setSearchingRecipients] = useState(false);
+  const [recipientResults, setRecipientResults] = useState<TransferRecipientOption[]>([]);
+  const [selectedRecipient, setSelectedRecipient] = useState<TransferRecipientOption | null>(null);
+
+  // Payment modal/panel state for fee-first settlement
+  const [payingTransfer, setPayingTransfer] = useState<OwnershipTransfer | null>(null);
+  const [payMethod, setPayMethod] = useState<'mpesa' | 'card' | 'bank'>('mpesa');
+  const [payReference, setPayReference] = useState('');
+  const [bankSlipDataUrl, setBankSlipDataUrl] = useState<string | undefined>();
+  const [bankSlipName, setBankSlipName] = useState<string | undefined>();
+  const [paying, setPaying] = useState(false);
+
+  // Verification / Rejection state
+  const [actingTransferId, setActingTransferId] = useState<string | null>(null);
+  const [rejectingTransfer, setRejectingTransfer] = useState<OwnershipTransfer | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending_payment' | 'pending_verification' | 'verified'
+  >('all');
 
   async function loadData() {
     setLoading(true);
@@ -48,9 +104,8 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
       const res = await foundationApi.listTransfers();
       setTransfers(res.transfers);
       setAnimals(res.animals);
-      setFarmers(res.farmers);
-      setFarms(res.farms);
-      setTransferFeeKes(res.transferFeeKes);
+      setTransferFeeKes(res.transferFeeKes ?? null);
+      setFeeRedactedForRole(Boolean(res.feeRedactedForRole || isStaff));
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to load transfers.', 'error');
     } finally {
@@ -63,21 +118,63 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Only search other farms after the user starts typing a farmer, farm, or business name
+  const selectedIdsKey = selectedIds.join(',');
+  useEffect(() => {
+    const q = recipientQuery.trim();
+    if (!q || selectedRecipient) {
+      setRecipientResults([]);
+      setSearchingRecipients(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingRecipients(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await foundationApi.searchTransferRecipients(
+          q,
+          selectedIds.length > 0 ? selectedIds : undefined
+        );
+        if (!cancelled) {
+          setRecipientResults(res.recipients);
+        }
+      } catch {
+        if (!cancelled) setRecipientResults([]);
+      } finally {
+        if (!cancelled) setSearchingRecipients(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [recipientQuery, selectedIdsKey, selectedRecipient, selectedIds]);
+
   const filteredAnimals = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return animals;
     return animals.filter((a) =>
-      [a.name, a.kNumber || '', a.earTag, a.currentOwnerName, a.herdNumber, a.breedName]
+      [a.name, a.kNumber || '', a.earTag, a.currentOwnerName, a.farmName, a.breedName]
         .join(' ')
         .toLowerCase()
         .includes(q)
     );
   }, [animals, search]);
 
-  const availableFarms = useMemo(
-    () => (selectedFarmerId ? farms.filter((f) => f.farmerId === selectedFarmerId) : []),
-    [farms, selectedFarmerId]
-  );
+  const filteredTransfers = useMemo(() => {
+    if (statusFilter === 'all') return transfers;
+    return transfers.filter((t) => (t.status ?? 'verified') === statusFilter);
+  }, [transfers, statusFilter]);
+
+  const counts = useMemo(() => {
+    return {
+      all: transfers.length,
+      pending_payment: transfers.filter((t) => t.status === 'pending_payment').length,
+      pending_verification: transfers.filter((t) => t.status === 'pending_verification').length,
+      verified: transfers.filter((t) => (t.status ?? 'verified') === 'verified').length,
+    };
+  }, [transfers]);
 
   function toggleAnimal(id: string) {
     setSelectedIds((prev) =>
@@ -96,52 +193,128 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmitRequest(e: React.FormEvent) {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canInitiate) return;
     if (selectedIds.length === 0) {
-      onToast('Select at least one animal to transfer.', 'error');
+      onToast('Select at least one verified animal to transfer.', 'error');
       return;
     }
-    if (ownerMode === 'registered' && !selectedFarmerId) {
-      onToast('Select a registered farmer as the new owner.', 'error');
-      return;
-    }
-    if (ownerMode === 'manual' && (!manualName.trim() || !manualAddress.trim())) {
-      onToast('Enter both the new owner name and full postal address.', 'error');
+    if (!selectedRecipient) {
+      onToast(
+        'Type a recipient farmer, farm, or business name and select another registered farm.',
+        'error'
+      );
       return;
     }
 
     setSubmitting(true);
     try {
-      const payload =
-        ownerMode === 'registered'
-          ? {
-              animalIds: selectedIds,
-              transferDate,
-              newOwnerFarmerId: selectedFarmerId,
-              newOwnerFarmId: selectedFarmId || undefined,
-            }
-          : {
-              animalIds: selectedIds,
-              transferDate,
-              newOwnerName: manualName.trim(),
-              newOwnerAddress: manualAddress.trim(),
-            };
-      const res = await foundationApi.createTransfer(payload);
-      onToast(
-        `Transfer letter ${res.transfer.letterNumber} created for ${res.transfer.animals.length} animal(s).` +
-          (res.invoice ? ` Invoice ${res.invoice.invoiceNumber} generated.` : ''),
-        'success'
-      );
+      const res = await foundationApi.createTransfer({
+        animalIds: selectedIds,
+        transferDate,
+        newOwnerFarmId: selectedRecipient.farmId,
+      });
+
       setSelectedIds([]);
-      setManualName('');
-      setManualAddress('');
+      setSelectedRecipient(null);
+      setRecipientQuery('');
+      setRecipientResults([]);
       await loadData();
+
+      if (res.transfer.status === 'pending_payment') {
+        onToast(
+          `Transfer request ${res.transfer.letterNumber} created. Complete transfer fee payment next so KLBA can verify and issue the transfer letter.`,
+          'info'
+        );
+        if (canPay) {
+          setPayingTransfer(res.transfer);
+          setPayMethod('mpesa');
+          setPayReference('');
+          setBankSlipDataUrl(undefined);
+          setBankSlipName(undefined);
+        }
+      } else {
+        onToast(
+          `Transfer request ${res.transfer.letterNumber} submitted for KLBA verification.`,
+          'success'
+        );
+      }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Transfer failed.', 'error');
+      onToast(err instanceof Error ? err.message : 'Transfer request failed.', 'error');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePayFeeSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payingTransfer) return;
+    if (payMethod === 'bank' && !payReference.trim() && !bankSlipDataUrl) {
+      onToast('Enter a bank reference or upload a bank slip.', 'error');
+      return;
+    }
+    setPaying(true);
+    try {
+      const res = await foundationApi.payTransferFee(payingTransfer.id, {
+        method: payMethod,
+        reference: payReference.trim() || undefined,
+        bankSlipDataUrl,
+        bankSlipName,
+      });
+      onToast(
+        isStaff
+          ? `Transfer fee marked Paid for ${res.transfer.letterNumber}. Request is now ready for verification.`
+          : `Transfer fee paid (${res.receipt?.receiptNumber || 'confirmed'}). Request ${res.transfer.letterNumber} is now awaiting verification.`,
+        'success'
+      );
+      setPayingTransfer(null);
+      setPayReference('');
+      setBankSlipDataUrl(undefined);
+      setBankSlipName(undefined);
+      await loadData();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Payment failed.', 'error');
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  async function handleVerify(trf: OwnershipTransfer) {
+    if (!canVerify) return;
+    setActingTransferId(trf.id);
+    try {
+      const res = await foundationApi.verifyTransfer(trf.id);
+      const emailCount = res.emailedRecipients?.length ?? 0;
+      onToast(
+        `Verified ${res.transfer.letterNumber} and sent the Transfer Certificate Letter to ${emailCount} farmer email(s).`,
+        'success'
+      );
+      await loadData();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Verification failed.', 'error');
+    } finally {
+      setActingTransferId(null);
+    }
+  }
+
+  async function handleRejectSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rejectingTransfer || !rejectReason.trim()) {
+      onToast('Enter a reason for rejection.', 'error');
+      return;
+    }
+    setActingTransferId(rejectingTransfer.id);
+    try {
+      await foundationApi.rejectTransfer(rejectingTransfer.id, rejectReason.trim());
+      onToast(`Transfer ${rejectingTransfer.letterNumber} rejected.`, 'info');
+      setRejectingTransfer(null);
+      setRejectReason('');
+      await loadData();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Rejection failed.', 'error');
+    } finally {
+      setActingTransferId(null);
     }
   }
 
@@ -157,7 +330,26 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
     }
   }
 
-  const estimatedTotalKes = transferFeeKes * selectedIds.length;
+  function handleBankSlipFileChange(file: File | null) {
+    if (!file) {
+      setBankSlipDataUrl(undefined);
+      setBankSlipName(undefined);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setBankSlipDataUrl(reader.result);
+        setBankSlipName(file.name);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  const estimatedTotalKes =
+    !feeRedactedForRole && transferFeeKes !== null && transferFeeKes > 0
+      ? transferFeeKes * selectedIds.length
+      : null;
 
   return (
     <div className="space-y-6">
@@ -165,23 +357,24 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
         <div>
           <h1 className="text-2xl font-bold text-[#111111]">Ownership Transfers</h1>
           <p className="text-sm text-[#585858] mt-1">
-            Transfer one or many verified animals to a new owner. Original Breeder / 1st Owner
-            remains unchanged on every certificate and letter.
+            Transfer verified animals to another registered farm. Transfer fee must be paid first
+            before KLBA verification and issuance of the official transfer letter to both farmers&apos;
+            emails.
           </p>
         </div>
-        {transferFeeKes > 0 && (
+        {!feeRedactedForRole && transferFeeKes !== null && transferFeeKes > 0 && (
           <div className="text-sm text-[#3E7D1F] font-semibold bg-[#F1FAE9] border border-[#C6E5AC] px-3 py-1.5 rounded-lg">
-            Active Transfer Fee: KES {transferFeeKes.toLocaleString()} / animal
+            Transfer Fee: KES {transferFeeKes.toLocaleString()} / animal
           </div>
         )}
       </div>
 
-      {canEdit && (
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {canInitiate && (
+        <form onSubmit={handleSubmitRequest} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-bold text-[#111111]">
-                1. Select Animals ({selectedIds.length} selected)
+                1. Select Verified Animals ({selectedIds.length} selected)
               </h2>
               <div className="flex items-center gap-2">
                 <div className="relative">
@@ -190,7 +383,7 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search K no., ear tag, owner…"
+                    placeholder="Search K no., ear tag, animal…"
                     className="pl-9 pr-3 py-1.5 text-sm border border-[#D4DACF] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#3E7D1F]"
                   />
                 </div>
@@ -204,9 +397,13 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
               <SkeletonTable rows={5} />
             ) : filteredAnimals.length === 0 ? (
               <EmptyState
-                message="No verified animals match your search."
-                actionLabel="Clear search"
-                onAction={() => setSearch('')}
+                message={
+                  currentUser.role === 'farmer'
+                    ? 'No verified animals on your farm match this search.'
+                    : 'No verified animals match your search.'
+                }
+                actionLabel={search ? 'Clear search' : 'Refresh'}
+                onAction={search ? () => setSearch('') : loadData}
               />
             ) : (
               <div className="overflow-x-auto max-h-80 border border-[#E1E7DC] rounded-lg">
@@ -217,7 +414,7 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
                       <th className="p-2.5">K No.</th>
                       <th className="p-2.5">Animal / Tag</th>
                       <th className="p-2.5">Grade</th>
-                      <th className="p-2.5">Current Owner</th>
+                      <th className="p-2.5">Current Farm / Owner</th>
                       <th className="p-2.5">Breeder / 1st Owner</th>
                     </tr>
                   </thead>
@@ -249,7 +446,10 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
                             </div>
                           </td>
                           <td className="p-2.5 text-xs font-medium">{a.animalClass}</td>
-                          <td className="p-2.5 text-xs text-[#333333]">{a.currentOwnerName}</td>
+                          <td className="p-2.5 text-xs text-[#333333]">
+                            <div className="font-medium">{a.farmName}</div>
+                            <div className="text-[#666666]">{a.currentOwnerName}</div>
+                          </td>
                           <td className="p-2.5 text-xs text-[#585858]">{a.breederName}</td>
                         </tr>
                       );
@@ -261,7 +461,7 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
           </Card>
 
           <Card className="p-5 space-y-4">
-            <h2 className="text-base font-bold text-[#111111]">2. New Owner & Letter Details</h2>
+            <h2 className="text-base font-bold text-[#111111]">2. Recipient Farm & Fee</h2>
 
             <TextField
               id="transfer-date"
@@ -272,81 +472,104 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
               required
             />
 
-            <SelectField
-              id="owner-mode"
-              label="Destination Owner"
-              value={ownerMode}
-              onChange={(e) => setOwnerMode(e.target.value as 'registered' | 'manual')}
-            >
-              <option value="registered">Registered KLBA Farmer</option>
-              <option value="manual">New Person (enter name & address)</option>
-            </SelectField>
-
-            {ownerMode === 'registered' ? (
-              <>
-                <SelectField
-                  id="new-owner-farmer"
-                  label="Select Farmer"
-                  value={selectedFarmerId}
-                  onChange={(e) => {
-                    setSelectedFarmerId(e.target.value);
-                    setSelectedFarmId('');
-                  }}
-                >
-                  <option value="">Choose registered farmer…</option>
-                  {farmers.map((fm) => (
-                    <option key={fm.id} value={fm.id}>
-                      {fm.fullName} ({fm.phone})
-                    </option>
-                  ))}
-                </SelectField>
-                {availableFarms.length > 0 && (
-                  <SelectField
-                    id="new-owner-farm"
-                    label="Destination Herd / Farm"
-                    value={selectedFarmId}
-                    onChange={(e) => setSelectedFarmId(e.target.value)}
+            <div className="space-y-2">
+              <label
+                htmlFor="recipient-farm-search"
+                className="block text-sm font-medium text-[#17211C]"
+              >
+                Find Recipient Farm *
+              </label>
+              {selectedRecipient ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[#C6E5AC] bg-[#F1FAE9] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#17211C] truncate">
+                      {selectedRecipient.farmName}
+                    </p>
+                    <p className="text-xs text-[#4C6640] truncate">
+                      {selectedRecipient.ownerName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRecipient(null);
+                      setRecipientQuery('');
+                      setRecipientResults([]);
+                    }}
+                    aria-label="Clear selected recipient farm"
+                    className="p-1 rounded-md text-[#4C6640] hover:bg-[#DCEFCC]"
                   >
-                    <option value="">Default farmer farm</option>
-                    {availableFarms.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name} ({f.herdNumber || f.county})
-                      </option>
-                    ))}
-                  </SelectField>
-                )}
-              </>
-            ) : (
-              <>
-                <TextField
-                  id="manual-owner-name"
-                  label="New Owner Full Name"
-                  value={manualName}
-                  onChange={(e) => setManualName(e.target.value)}
-                  placeholder="e.g. Jane Wanjiku Kamau"
-                  required
-                />
-                <TextField
-                  id="manual-owner-address"
-                  label="Full Postal Address (comma separated lines)"
-                  value={manualAddress}
-                  onChange={(e) => setManualAddress(e.target.value)}
-                  placeholder="P.O. Box 120, Nakuru - 20100, KENYA"
-                  required
-                />
-              </>
-            )}
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#777777] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="recipient-farm-search"
+                      type="text"
+                      value={recipientQuery}
+                      onChange={(e) => setRecipientQuery(e.target.value)}
+                      placeholder="Type farmer, farm, or business name…"
+                      autoComplete="off"
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-[#D4DACF] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#3E7D1F]"
+                    />
+                  </div>
+                  <p className="text-xs text-[#666666]">
+                    Start typing another farmer, farm, or business name to search. Only farm and
+                    owner names are shown — you cannot transfer to your own farm.
+                  </p>
 
-            {transferFeeKes > 0 && selectedIds.length > 0 && (
+                  {recipientQuery.trim().length > 0 && (
+                    <div
+                      data-testid="recipient-search-results"
+                      className="border border-[#E1E7DC] rounded-lg bg-white max-h-48 overflow-y-auto divide-y divide-[#EEF2EA]"
+                    >
+                      {searchingRecipients ? (
+                        <p className="p-3 text-xs text-[#666666]">Searching registered farms…</p>
+                      ) : recipientResults.length === 0 ? (
+                        <p className="p-3 text-xs text-[#666666]">
+                          No eligible recipient farm matches &ldquo;{recipientQuery.trim()}&rdquo;.
+                        </p>
+                      ) : (
+                        recipientResults.map((rec) => (
+                          <button
+                            key={rec.farmId}
+                            type="button"
+                            onClick={() => {
+                              setSelectedRecipient(rec);
+                              setRecipientResults([]);
+                            }}
+                            className="w-full text-left px-3 py-2.5 hover:bg-[#F4F9F0] transition-colors"
+                          >
+                            <div className="text-sm font-semibold text-[#111111]">
+                              {rec.farmName}
+                            </div>
+                            <div className="text-xs text-[#585858]">{rec.ownerName}</div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {selectedIds.length > 0 && (
               <div className="p-3 rounded-lg bg-[#F4F9F0] border border-[#D9DED5] text-sm">
                 <div className="flex justify-between">
-                  <span className="text-[#585858]">Transfer invoice total</span>
+                  <span className="text-[#585858]">Transfer fee</span>
                   <span className="font-bold text-[#111111]">
-                    KES {estimatedTotalKes.toLocaleString()}
+                    {feeRedactedForRole
+                      ? 'Fee required before verification'
+                      : estimatedTotalKes !== null
+                      ? `KES ${estimatedTotalKes.toLocaleString()}`
+                      : 'No fee'}
                   </span>
                 </div>
                 <div className="text-xs text-[#666666] mt-0.5">
-                  Automatically invoiced on submission.
+                  Payment is processed first before KLBA verifies ownership and emails both farmers.
                 </div>
               </div>
             )}
@@ -354,30 +577,168 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
             <Button
               type="submit"
               className="w-full"
-              disabled={submitting || selectedIds.length === 0}
+              disabled={submitting || selectedIds.length === 0 || !selectedRecipient}
             >
               <ArrowRightLeft className="w-4 h-4 mr-1.5" />
               {submitting
-                ? 'Creating Transfer Letter…'
-                : `Transfer ${selectedIds.length || ''} Animal${selectedIds.length === 1 ? '' : 's'}`}
+                ? 'Submitting Request…'
+                : `Request Transfer (${selectedIds.length || 0} Animal${selectedIds.length === 1 ? '' : 's'})`}
             </Button>
           </Card>
         </form>
       )}
 
+      {payingTransfer && (
+        <Card className="p-5 border-2 border-[#3E7D1F] bg-[#FAFDF7] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#111111] flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#3E7D1F]" />
+                Process Transfer Fee — {payingTransfer.letterNumber}
+              </h2>
+              <p className="text-xs text-[#585858] mt-0.5">
+                {payingTransfer.previousOwnerName} &rarr;{' '}
+                {payingTransfer.newOwnerFarmName || payingTransfer.newOwnerName} (
+                {payingTransfer.animals.length} animal(s))
+                {!feeRedactedForRole &&
+                payingTransfer.transferFeeKes !== null &&
+                payingTransfer.transferFeeKes !== undefined
+                  ? ` · Amount due: KES ${Number(payingTransfer.transferFeeKes).toLocaleString()}`
+                  : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPayingTransfer(null)}
+              className="text-xs font-medium text-[#585858] hover:text-[#111111]"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <form onSubmit={handlePayFeeSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div>
+              <label htmlFor="transfer-pay-method" className="block text-xs font-medium text-[#17211C] mb-1">
+                Payment Method
+              </label>
+              <select
+                id="transfer-pay-method"
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value as 'mpesa' | 'card' | 'bank')}
+                className="w-full rounded-lg border border-[#D4DACF] bg-white px-3 py-2 text-sm"
+              >
+                <option value="mpesa">M-Pesa STK Push</option>
+                <option value="card">Debit / Credit Card</option>
+                <option value="bank">Bank Deposit / EFT Slip</option>
+              </select>
+            </div>
+
+            <TextField
+              id="transfer-pay-ref"
+              label={payMethod === 'bank' ? 'Bank Reference / Slip No.' : 'Transaction Reference (optional)'}
+              value={payReference}
+              onChange={(e) => setPayReference(e.target.value)}
+              placeholder={payMethod === 'mpesa' ? 'Auto-generated if blank' : 'e.g. BNK-402911'}
+            />
+
+            <div className="flex items-center gap-2">
+              {payMethod === 'bank' && (
+                <label className="text-xs text-[#3E7D1F] font-medium cursor-pointer underline">
+                  <input
+                    type="file"
+                    accept="application/pdf,image/*"
+                    className="sr-only"
+                    onChange={(e) => handleBankSlipFileChange(e.target.files?.[0] || null)}
+                  />
+                  {bankSlipName ? bankSlipName : 'Attach slip'}
+                </label>
+              )}
+              <Button type="submit" disabled={paying} className="w-full">
+                {paying ? 'Processing Payment…' : 'Pay Transfer Fee Now'}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {rejectingTransfer && (
+        <Card className="p-5 border-2 border-red-300 bg-red-50/40 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-red-900">
+              Reject Ownership Transfer — {rejectingTransfer.letterNumber}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setRejectingTransfer(null);
+                setRejectReason('');
+              }}
+              className="text-xs text-[#585858]"
+            >
+              Cancel
+            </button>
+          </div>
+          <form onSubmit={handleRejectSubmit} className="flex flex-wrap gap-3 items-end">
+            <div className="flex-1 min-w-[260px]">
+              <TextField
+                id="transfer-reject-reason"
+                label="Rejection Reason"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Explain why this ownership transfer cannot be verified…"
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={actingTransferId === rejectingTransfer.id}
+            >
+              Confirm Rejection
+            </Button>
+          </form>
+        </Card>
+      )}
+
       <Card className="p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <FileText className="w-5 h-5 text-[#3E7D1F]" />
-          <h2 className="text-base font-bold text-[#111111]">
-            Transfer Certificate Letters ({transfers.length})
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-[#3E7D1F]" />
+            <h2 className="text-base font-bold text-[#111111]">
+              Ownership Transfer Queue &amp; Certificate Letters ({transfers.length})
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ['all', `All (${counts.all})`],
+                ['pending_payment', `Pending Fee (${counts.pending_payment})`],
+                ['pending_verification', `Awaiting Verification (${counts.pending_verification})`],
+                ['verified', `Verified Letters (${counts.verified})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStatusFilter(key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  statusFilter === key
+                    ? 'bg-[#3E7D1F] text-white'
+                    : 'bg-[#F4F9F0] text-[#355E20] hover:bg-[#E4F1D9]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {loading ? (
           <SkeletonTable rows={3} />
-        ) : transfers.length === 0 ? (
+        ) : filteredTransfers.length === 0 ? (
           <EmptyState
-            message="No ownership transfers recorded yet."
+            message="No ownership transfers in this view yet."
             actionLabel="Refresh list"
             onAction={loadData}
           />
@@ -386,65 +747,176 @@ export function TransfersPage({ currentUser, onToast, onOpenAnimal }: TransfersP
             <table className="w-full text-sm text-left">
               <thead className="bg-[#F4F9F0] text-xs uppercase text-[#585858]">
                 <tr>
-                  <th className="p-3">Letter No.</th>
-                  <th className="p-3">Date</th>
-                  <th className="p-3">New Owner</th>
+                  <th className="p-3">Ref / Date</th>
+                  <th className="p-3">From &rarr; To</th>
                   <th className="p-3">Animals</th>
-                  <th className="p-3">Invoice</th>
-                  <th className="p-3 text-right">PDF Letter</th>
+                  <th className="p-3">Fee Status</th>
+                  <th className="p-3">Verification</th>
+                  <th className="p-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EEF2EA]">
-                {transfers.map((trf) => (
-                  <tr key={trf.id} className="hover:bg-[#FAFBF8]">
-                    <td className="p-3 font-mono font-semibold text-[#111111]">
-                      {trf.letterNumber}
-                    </td>
-                    <td className="p-3 text-[#444444]">
-                      {new Date(trf.transferDate).toLocaleDateString('en-GB', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                    </td>
-                    <td className="p-3">
-                      <div className="font-semibold text-[#111111]">{trf.newOwnerName}</div>
-                      <div className="text-xs text-[#666666]">{trf.newOwnerAddress}</div>
-                    </td>
-                    <td className="p-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        {trf.animals.map((a) => (
-                          <button
-                            key={a.animalId}
-                            type="button"
-                            onClick={() => onOpenAnimal?.(a.animalId)}
-                            className="text-xs font-mono px-2 py-0.5 rounded bg-[#EEF6E8] text-[#24520E] hover:bg-[#DCF0CD]"
-                          >
-                            {a.kNumber || a.earTag} · {a.name}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="p-3 text-xs text-[#585858]">
-                      {trf.invoiceNumber ? (
-                        <span className="font-mono font-semibold text-[#111111]">
-                          {trf.invoiceNumber}
+                {filteredTransfers.map((trf) => {
+                  const status = trf.status ?? 'verified';
+                  const badge = STATUS_BADGE[status] ?? STATUS_BADGE.verified;
+                  const feePaid = trf.paymentStatus === 'paid' || trf.paymentStatus === 'waived';
+                  return (
+                    <tr key={trf.id} className="hover:bg-[#FAFBF8] align-top">
+                      <td className="p-3">
+                        <div className="font-mono font-semibold text-[#111111]">
+                          {trf.letterNumber}
+                        </div>
+                        <div className="text-xs text-[#666666]">
+                          {new Date(trf.transferDate).toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </div>
+                      </td>
+
+                      <td className="p-3">
+                        <div className="text-xs text-[#585858]">
+                          From: <span className="font-medium text-[#111111]">{trf.previousOwnerName}</span>
+                        </div>
+                        <div className="text-xs text-[#585858] mt-0.5">
+                          To:{' '}
+                          <span className="font-semibold text-[#111111]">
+                            {trf.newOwnerFarmName || trf.newOwnerName}
+                          </span>
+                          {trf.newOwnerFarmName && trf.newOwnerName !== trf.newOwnerFarmName
+                            ? ` (${trf.newOwnerName})`
+                            : ''}
+                        </div>
+                      </td>
+
+                      <td className="p-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {trf.animals.map((a) => (
+                            <button
+                              key={a.animalId}
+                              type="button"
+                              onClick={() => onOpenAnimal?.(a.animalId)}
+                              className="text-xs font-mono px-2 py-0.5 rounded bg-[#EEF6E8] text-[#24520E] hover:bg-[#DCF0CD]"
+                            >
+                              {a.kNumber || a.earTag} · {a.name}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+
+                      <td className="p-3 text-xs">
+                        {feePaid ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#24520E] bg-[#EEF6E8] px-2 py-0.5 rounded-md">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Paid
+                            </span>
+                            {!feeRedactedForRole &&
+                              trf.transferFeeKes !== null &&
+                              trf.transferFeeKes !== undefined &&
+                              trf.transferFeeKes > 0 && (
+                                <div className="text-[#444444] font-medium">
+                                  KES {Number(trf.transferFeeKes).toLocaleString()}
+                                </div>
+                              )}
+                            {!feeRedactedForRole && trf.receiptNumber && (
+                              <div className="font-mono text-[#666666]">{trf.receiptNumber}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
+                              <Clock className="w-3 h-3" />
+                              Unpaid
+                            </span>
+                            {!feeRedactedForRole &&
+                              trf.transferFeeKes !== null &&
+                              trf.transferFeeKes !== undefined &&
+                              trf.transferFeeKes > 0 && (
+                                <div className="text-[#444444] font-medium">
+                                  KES {Number(trf.transferFeeKes).toLocaleString()}
+                                </div>
+                              )}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="p-3 text-xs space-y-1">
+                        <span className={`inline-block font-semibold px-2 py-0.5 rounded-md ${badge.cls}`}>
+                          {badge.label}
                         </span>
-                      ) : (
-                        'No fee'
-                      )}
-                    </td>
-                    <td className="p-3 text-right">
-                      <Button
-                        variant="secondary"
-                        onClick={() => handleDownloadLetter(trf)}
-                      >
-                        <Download className="w-3.5 h-3.5 mr-1" />
-                        Letter PDF
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                        {status === 'verified' && trf.emailedRecipients && trf.emailedRecipients.length > 0 && (
+                          <div className="text-[11px] text-[#355E20] flex items-center gap-1">
+                            <Mail className="w-3 h-3 shrink-0" />
+                            Sent to {trf.emailedRecipients.length} farmer email(s)
+                          </div>
+                        )}
+                        {status === 'rejected' && trf.rejectionReason && (
+                          <div className="text-[11px] text-red-700">{trf.rejectionReason}</div>
+                        )}
+                      </td>
+
+                      <td className="p-3 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-2">
+                          {status === 'pending_payment' && canPay && (
+                            <Button
+                              type="button"
+                              onClick={() => {
+                                setPayingTransfer(trf);
+                                setPayMethod('mpesa');
+                                setPayReference('');
+                                setBankSlipDataUrl(undefined);
+                                setBankSlipName(undefined);
+                              }}
+                            >
+                              <CreditCard className="w-3.5 h-3.5 mr-1" />
+                              Pay Transfer Fee
+                            </Button>
+                          )}
+
+                          {status === 'pending_verification' && canVerify && (
+                            <>
+                              <Button
+                                type="button"
+                                disabled={actingTransferId === trf.id}
+                                onClick={() => handleVerify(trf)}
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+                                {actingTransferId === trf.id
+                                  ? 'Verifying…'
+                                  : 'Verify & Issue Letter'}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                disabled={actingTransferId === trf.id}
+                                onClick={() => {
+                                  setRejectingTransfer(trf);
+                                  setRejectReason('');
+                                }}
+                              >
+                                <XCircle className="w-3.5 h-3.5 mr-1" />
+                                Reject
+                              </Button>
+                            </>
+                          )}
+
+                          {status === 'verified' && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => handleDownloadLetter(trf)}
+                            >
+                              <Download className="w-3.5 h-3.5 mr-1" />
+                              Letter PDF
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

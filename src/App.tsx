@@ -329,10 +329,7 @@ const NAV_ITEMS: NavEntry[] = [
     section: 'Verification',
     mobileLabel: 'Visits',
     icon: MapPin,
-    visible: (u) =>
-      u.role === 'ceo' ||
-      u.role === 'it_admin' ||
-      (u.role === 'staff' && (u.specializations?.includes('inspector') ?? u.specialization === 'inspector')),
+    visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
   },
   {
     id: 'milk',
@@ -365,7 +362,12 @@ const NAV_ITEMS: NavEntry[] = [
     section: 'Operations',
     mobileLabel: 'Transfers',
     icon: ArrowRightLeft,
-    visible: (u) => u.role === 'staff' || u.role === 'ceo' || u.role === 'it_admin',
+    visible: (u) =>
+      u.role === 'farmer' ||
+      u.role === 'staff' ||
+      u.role === 'ceo' ||
+      u.role === 'it_admin' ||
+      u.role === 'accountant',
   },
   {
     id: 'accounts',
@@ -939,12 +941,13 @@ export default function App() {
                                       : { page: 'farm-detail', farmId: item.entityId };
                                   navigate(targetRoute);
                                 } else if (item.entityType === 'verification' && item.entityId) {
-                                  const isInspector =
-                                    currentUser.role === 'staff' &&
-                                    (currentUser.specializations?.includes('inspector') ?? false) &&
-                                    !(currentUser.specializations?.includes('recording_officer') ?? false);
+                                  const isFieldVisitNotice =
+                                    /field visit|inspection|field inspection/i.test(item.title) ||
+                                    (currentUser.role === 'staff' &&
+                                      (currentUser.specializations?.includes('inspector') ?? false) &&
+                                      !(currentUser.specializations?.includes('recording_officer') ?? false));
                                   navigate(
-                                    isInspector
+                                    isFieldVisitNotice
                                       ? { page: 'inspector-visit-detail', vrId: item.entityId }
                                       : { page: 'animal-verifications' }
                                   );
@@ -954,6 +957,8 @@ export default function App() {
                                   navigate({ page: 'numbering-settings' });
                                 } else if (item.entityType === 'birth_notification') {
                                   navigate({ page: 'birth-notifications' });
+                                } else if (item.entityType === 'transfer') {
+                                  navigate({ page: 'transfers' });
                                 }
                               }}
                               className="w-full text-left rounded-lg p-1.5 -m-1.5 hover:bg-[var(--bg-hover)] transition-colors"
@@ -997,7 +1002,7 @@ export default function App() {
       <div className="flex-1 flex min-w-0">
         {/* Desktop Grouped Sticky Sidebar */}
         <aside
-          className="no-print hidden lg:flex w-[256px] shrink-0 flex-col bg-[var(--bg-sidebar)] border-r border-[var(--line)] p-3 sticky top-[62px] h-[calc(100vh-62px)] overflow-y-auto"
+          className="no-print hidden lg:flex w-[256px] shrink-0 flex-col bg-[var(--bg-sidebar)] border-r border-[var(--line)] p-3 sticky top-[68px] h-[calc(100vh-68px)] overflow-y-auto"
           aria-label="Primary navigation"
         >
           <nav className="space-y-5 pt-1">
@@ -1017,12 +1022,12 @@ export default function App() {
                       aria-current={active ? 'page' : undefined}
                       className={`w-full flex items-center gap-2.5 px-3 min-h-[38px] rounded-lg text-[13.5px] transition-all duration-150 text-left ${
                         active
-                          ? 'bg-[#B0E888] text-[#141914] font-semibold shadow-[var(--shadow-xs)]'
+                          ? 'bg-[#B0E888] text-[#141914] font-semibold shadow-[var(--shadow-xs)] dark:bg-[#233821] dark:text-[#C8F0A8] dark:ring-1 dark:ring-[#4A7E30]/60'
                           : 'text-[var(--text-primary)]/85 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] font-medium'
                       }`}
                     >
                       <Icon
-                        className={`w-4 h-4 shrink-0 ${active ? 'text-[#7B1113]' : 'text-[var(--text-muted)]'}`}
+                        className={`w-4 h-4 shrink-0 ${active ? 'text-[#7B1113] dark:text-[#B0E888]' : 'text-[var(--text-muted)]'}`}
                         aria-hidden="true"
                       />
                       <span className="truncate">{item.label}</span>
@@ -1172,6 +1177,7 @@ export default function App() {
 
           {route.page === 'farm-new' && (
             <NewFarmPage
+              currentUser={currentUser}
               onNavigateHome={() => navigate({ page: 'dashboard' })}
               onBackToFarms={() => navigate({ page: 'farms' })}
               onCreated={(farmId) => navigate({ page: 'farm-detail', farmId })}
@@ -1306,6 +1312,10 @@ export default function App() {
               initialTab={route.initialTab}
               onNavigateHome={() => navigate({ page: 'dashboard' })}
               onOpenBreedsRules={() => navigate({ page: 'breeds-rules' })}
+              onOpenUserManagement={() => navigate({ page: 'users' })}
+              onOpenAuditLog={() => navigate({ page: 'audit-log' })}
+              onOpenNumbering={() => navigate({ page: 'numbering-settings' })}
+              onOpenLetterhead={() => navigate({ page: 'letterhead' })}
               onShowToast={showToast}
             />
           )}
@@ -1415,7 +1425,7 @@ export default function App() {
               aria-current={active ? 'page' : undefined}
               className={`flex flex-col items-center justify-center min-h-[56px] px-1 text-[11px] leading-tight transition-colors ${
                 active
-                  ? 'bg-[#B0E888]/65 text-[#7B1113] font-bold'
+                  ? 'bg-[#B0E888]/65 text-[#7B1113] font-bold dark:bg-[#233821] dark:text-[#C8F0A8]'
                   : 'text-[var(--text-muted)] font-medium'
               }`}
             >
@@ -1432,7 +1442,7 @@ export default function App() {
           aria-label="More navigation items"
           className={`flex flex-col items-center justify-center min-h-[56px] px-1 text-[11px] leading-tight transition-colors ${
             moreIsActive
-              ? 'bg-[#B0E888]/65 text-[#7B1113] font-bold'
+              ? 'bg-[#B0E888]/65 text-[#7B1113] font-bold dark:bg-[#233821] dark:text-[#C8F0A8]'
               : 'text-[var(--text-muted)] font-medium'
           }`}
         >
@@ -1487,7 +1497,7 @@ export default function App() {
                     aria-current={active ? 'page' : undefined}
                     className={`w-full flex items-center gap-3 px-3.5 min-h-[44px] rounded-lg text-[14.5px] text-left transition-colors ${
                       active
-                        ? 'bg-[#B0E888] text-[#141914] font-semibold'
+                        ? 'bg-[#B0E888] text-[#141914] font-semibold dark:bg-[#233821] dark:text-[#C8F0A8] dark:ring-1 dark:ring-[#4A7E30]/60'
                         : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >

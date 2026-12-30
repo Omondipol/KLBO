@@ -10,9 +10,10 @@ import {
 } from '../ds/Primitives';
 import { FarmMapPicker } from './FarmMapPicker';
 import { ApiError, foundationApi, type OnboardingConfig } from '../../lib/foundationApi';
-import type { BreedPurpose } from '../../domain/types';
+import type { BreedPurpose, Farmer, User } from '../../domain/types';
 
 interface NewFarmPageProps {
+  currentUser: User;
   onNavigateHome: () => void;
   onBackToFarms: () => void;
   onCreated: (farmId: string) => void;
@@ -32,12 +33,15 @@ const DEFAULT_COUNTIES = [
 ];
 
 export function NewFarmPage({
+  currentUser,
   onNavigateHome,
   onBackToFarms,
   onCreated,
   onShowToast,
 }: NewFarmPageProps) {
   const [config, setConfig] = useState<OnboardingConfig | null>(null);
+  const [farmers, setFarmers] = useState<Farmer[]>([]);
+  const [farmerId, setFarmerId] = useState('');
   const [name, setName] = useState('');
   const [county, setCounty] = useState('Nakuru');
   const [subCounty, setSubCounty] = useState('');
@@ -51,16 +55,30 @@ export function NewFarmPage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isFarmer = currentUser.role === 'farmer';
+  const hideFeeFigures = currentUser.role === 'staff';
+
   useEffect(() => {
     foundationApi
       .getOnboardingConfig()
       .then((c) => setConfig(c))
       .catch(() => undefined);
-  }, []);
+    if (!isFarmer) {
+      foundationApi
+        .listFarmers()
+        .then((res) => {
+          setFarmers(res.farmers);
+          if (res.farmers[0]) {
+            setFarmerId((prev) => prev || res.farmers[0].id);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, [isFarmer]);
 
   const counties = config?.counties ?? DEFAULT_COUNTIES;
   const speciesOptions = config?.speciesOptions ?? DEFAULT_SPECIES;
-  const feeKes = config?.farmRegistrationFeeKes;
+  const feeKes = hideFeeFigures ? undefined : config?.farmRegistrationFeeKes;
 
   const toggleSpecies = (val: string) => {
     setSpeciesKept((prev) =>
@@ -108,9 +126,15 @@ export function NewFarmPage({
       return;
     }
 
+    if (!isFarmer && !farmerId) {
+      setError('Select the farmer / breeder account for this farm.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await foundationApi.createFarm({
+        ...(isFarmer ? {} : { farmerId }),
         name: name.trim(),
         county,
         subCounty: subCounty.trim(),
@@ -123,7 +147,9 @@ export function NewFarmPage({
       });
       onShowToast(
         'success',
-        `Farm saved. Complete the KES ${res.registrationFeeKes.toLocaleString()} registration fee to submit for verification.`
+        hideFeeFigures
+          ? 'Farm saved and registered. Payment can be completed to proceed to verification.'
+          : `Farm saved. Complete the KES ${res.registrationFeeKes.toLocaleString()} registration fee to submit for verification.`
       );
       onCreated(res.farm.id);
     } catch (err) {
@@ -169,6 +195,22 @@ export function NewFarmPage({
 
         <form onSubmit={handleSubmit} className="space-y-6" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {!isFarmer && (
+              <SelectField
+                id="new-farm-farmer"
+                label="Farmer / Breeder Account"
+                required
+                value={farmerId}
+                onChange={(e) => setFarmerId(e.target.value)}
+              >
+                <option value="">Choose farmer…</option>
+                {farmers.map((fm) => (
+                  <option key={fm.id} value={fm.id}>
+                    {fm.fullName} ({fm.county})
+                  </option>
+                ))}
+              </SelectField>
+            )}
             <TextField
               id="new-farm-name"
               label="Farm name"
@@ -300,7 +342,11 @@ export function NewFarmPage({
 
           <div className="flex flex-wrap gap-3 pt-2">
             <Button type="submit" variant="primary" disabled={submitting}>
-              {submitting ? 'Saving farm...' : 'Save farm & continue to payment'}
+              {submitting
+                ? 'Saving farm...'
+                : hideFeeFigures
+                ? 'Save farm'
+                : 'Save farm & continue to payment'}
             </Button>
             <Button variant="secondary" onClick={onBackToFarms} disabled={submitting}>
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />

@@ -57,9 +57,7 @@ export function InspectorVisitsPage({
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [dataSaver, setDataSaver] = useState(() => getDataSaverEnabled());
-  const [scope, setScope] = useState<'today' | 'all'>('today');
-
-  const isPrivileged = currentUser.role === 'ceo' || currentUser.role === 'it_admin';
+  const [scope, setScope] = useState<'today' | 'all'>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -69,7 +67,7 @@ export function InspectorVisitsPage({
         foundationApi.listVerifications({
           route: 'inspector',
           status: 'pending',
-          mine: !isPrivileged,
+          mine: false,
         }),
       ]);
       setQueued(queueData);
@@ -81,7 +79,7 @@ export function InspectorVisitsPage({
     } finally {
       setLoading(false);
     }
-  }, [isPrivileged, onShowToast]);
+  }, [onShowToast]);
 
   const flushQueue = useCallback(
     async (forceEvenOnCellular = false) => {

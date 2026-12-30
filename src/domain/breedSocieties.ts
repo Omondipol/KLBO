@@ -1,13 +1,5 @@
 export type SocietyCategory = 'dairy' | 'beef' | 'dual' | 'lactation' | 'other';
 
-export type CertificateBorderStyle =
-  | 'ornate_filigree'
-  | 'heritage_double'
-  | 'diamond_ranch'
-  | 'laurel_gold'
-  | 'wave_dairy'
-  | 'modern_imperial';
-
 export interface BreedSocietyTheme {
   id: string;
   breedCode: string;
@@ -16,50 +8,57 @@ export interface BreedSocietyTheme {
   shortName: string;
   category: SocietyCategory;
   speciesLabel: string;
+  /** Verified affiliation / division under KLBA */
   registrySubtitle: string;
-  tagline: string;
-  /** Primary deep ink / border color */
+  /** Verified official contact email (sourced from klba.or.ke / official societies) */
+  contactEmail: string;
+  /** Official website if the society operates an independent domain */
+  website?: string;
+  /** Optional founding year where verified */
+  established?: string;
+  /** Primary deep heritage print ink (single restrained offset-press color) */
   primary: string;
-  /** Secondary structural / accent band color */
-  secondary: string;
-  /** Metallic / highlight accent color */
+  /** Subtle secondary hairline / accent rule color */
   accent: string;
-  /** Very soft archival tint background for header/pedigree panels */
-  tintBg: string;
-  /** Soft paper border hairline */
-  borderTint: string;
-  borderStyle: CertificateBorderStyle;
-  /** Optional generated crest emblem served from /public/assets/societies/ */
-  crestImage?: string;
-  /** Initials used for vector seal fallback & PDF seal badges */
+  /** Very pale hairline border color for internal ledger rules */
+  rule: string;
+  /** Subtle tint only for table column headers inside print forms */
+  headerTint: string;
+  /** Real verified official logo path ONLY (never synthetic clip-art) */
+  officialLogoUrl?: string;
+  /** Display hint for how the right-side header mark should render */
+  logoAspect?: 'wide' | 'square';
+  /** Short honest note on logo verification */
+  logoVerifiedNote: string;
+  /** Typographic registry mark code */
   emblemInitials: string;
-  watermarkText: string;
-  /** Sample animal/stats used only in the Templates Showcase gallery */
+  /** Sample animal/stats used only in the Templates preview gallery */
   sampleAnimalName: string;
   sampleKNumber: string;
   sampleRegNumber: string;
   sampleEarTag: string;
 }
 
+const KLBA_CONTACT = 'info@klba.or.ke';
+const KLBA_WEB = 'klba.or.ke';
+
 export const LACTATION_CERT_THEME: BreedSocietyTheme = {
   id: 'drsk-lactation',
   breedCode: 'DRSK',
   breedName: 'Lactation Record',
   societyName: 'Dairy Recording Service of Kenya (DRSK)',
-  shortName: 'DRSK · Official Milk Recording',
+  shortName: 'DRSK · Milk Recording',
   category: 'lactation',
-  speciesLabel: 'Official Dairy Performance',
-  registrySubtitle: 'Kenya Livestock Breeders Association · Official Milk Recording Division',
-  tagline: 'Verified Lactation Yield, Butterfat & Protein Performance Record',
-  primary: '#0F3A68',
-  secondary: '#1B6B50',
-  accent: '#C49A3A',
-  tintBg: '#F0F6FA',
-  borderTint: '#B7CFE0',
-  borderStyle: 'wave_dairy',
-  crestImage: '/assets/societies/drsk.jpg',
+  speciesLabel: 'Official Milk Recording Division',
+  registrySubtitle: 'Kenya Livestock Breeders Association · Showground Road, Nakuru',
+  contactEmail: KLBA_CONTACT,
+  website: KLBA_WEB,
+  primary: '#16364D',
+  accent: '#5B6E7D',
+  rule: '#C9D3DB',
+  headerTint: '#F4F7F9',
+  logoVerifiedNote: 'Operates directly under KLBA (klba.or.ke) — uses official KLBA crest.',
   emblemInitials: 'DRSK',
-  watermarkText: 'DRSK RECORDED',
   sampleAnimalName: 'KILIFI BELLE 402',
   sampleKNumber: 'K-2026-00412',
   sampleRegNumber: 'HF/PED/2026/0184',
@@ -76,17 +75,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Holstein Friesian Society',
     category: 'dairy',
     speciesLabel: 'Dairy Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Excellence in High-Yield Kenyan Dairy Genetics',
-    primary: '#0E2A5C',
-    secondary: '#1E4D8C',
-    accent: '#B8922E',
-    tintBg: '#F1F5FB',
-    borderTint: '#BDCAE2',
-    borderStyle: 'ornate_filigree',
-    crestImage: '/assets/societies/friesian.jpg',
+    registrySubtitle: 'Affiliated to Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: 'khfcsoc@gmail.com',
+    website: KLBA_WEB,
+    primary: '#13294B',
+    accent: '#6E7F96',
+    rule: '#C7CFD9',
+    headerTint: '#F4F6F9',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'KHF',
-    watermarkText: 'HOLSTEIN FRIESIAN',
     sampleAnimalName: 'HIGHLAND DUCHESS 88',
     sampleKNumber: 'K-2026-00188',
     sampleRegNumber: 'HF/PED/2026/0088',
@@ -100,17 +97,16 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Ayrshire Society of Kenya',
     category: 'dairy',
     speciesLabel: 'Dairy Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Hardy Highland Grazing & Balanced Butterfat',
-    primary: '#7D1924',
-    secondary: '#A62B3A',
-    accent: '#C49A3A',
-    tintBg: '#FCF3F4',
-    borderTint: '#E1C0C5',
-    borderStyle: 'heritage_double',
-    crestImage: '/assets/societies/ayrshire.jpg',
+    registrySubtitle: 'Affiliated to Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: 'muchemikariuki8@gmail.com',
+    website: KLBA_WEB,
+    established: '1920',
+    primary: '#5C1D24',
+    accent: '#8B6266',
+    rule: '#D8C7C9',
+    headerTint: '#F9F4F5',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'ACBS',
-    watermarkText: 'AYRSHIRE KENYA',
     sampleAnimalName: 'KINANGOP RUBY 14',
     sampleKNumber: 'K-2026-00214',
     sampleRegNumber: 'AY/PED/2026/0042',
@@ -124,17 +120,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Jersey Society of Kenya',
     category: 'dairy',
     speciesLabel: 'Dairy Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Golden Milk Quality, Superior Butterfat & Efficiency',
-    primary: '#5C3A16',
-    secondary: '#8F5B20',
-    accent: '#D49E32',
-    tintBg: '#FCF7EC',
-    borderTint: '#E4CFA2',
-    borderStyle: 'laurel_gold',
-    crestImage: '/assets/societies/jersey.jpg',
+    registrySubtitle: 'Affiliated to Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: 'khfcsoc@gmail.com',
+    website: KLBA_WEB,
+    primary: '#4A341C',
+    accent: '#8B7355',
+    rule: '#D7CEBF',
+    headerTint: '#F8F6F2',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'JCBS',
-    watermarkText: 'JERSEY KENYA',
     sampleAnimalName: 'LIMURU GOLDSTAR 07',
     sampleKNumber: 'K-2026-00307',
     sampleRegNumber: 'JR/PED/2026/0077',
@@ -148,16 +142,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Guernsey Society of Kenya',
     category: 'dairy',
     speciesLabel: 'Dairy Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Rich Golden Beta-Carotene Milk & Gentle Disposition',
-    primary: '#8A520B',
-    secondary: '#B67218',
-    accent: '#2D6A4F',
-    tintBg: '#FDF6EA',
-    borderTint: '#E5CFA8',
-    borderStyle: 'laurel_gold',
+    registrySubtitle: 'Affiliated to Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#5C3D18',
+    accent: '#8C7454',
+    rule: '#D8CEBF',
+    headerTint: '#F9F6F1',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'GCBS',
-    watermarkText: 'GUERNSEY KENYA',
     sampleAnimalName: 'MAU MEADOW AMBER 3',
     sampleKNumber: 'K-2026-00319',
     sampleRegNumber: 'GU/PUR/2026/0019',
@@ -167,20 +160,19 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     id: 'gy',
     breedCode: 'GY',
     breedName: 'Gyrolando',
-    societyName: 'Gyrolando Breeders Group — Kenya',
-    shortName: 'Gyrolando Breeders Kenya',
+    societyName: 'Gyrolando Breeders Registry — Kenya',
+    shortName: 'Gyrolando Kenya',
     category: 'dairy',
     speciesLabel: 'Tropical Dairy Composite',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'High Dairy Output Engineered for Warm Tropical Climates',
-    primary: '#164E63',
-    secondary: '#0E7490',
-    accent: '#C48B2B',
-    tintBg: '#EFF8FA',
-    borderTint: '#B4D5DF',
-    borderStyle: 'modern_imperial',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#183C4A',
+    accent: '#5E7A85',
+    rule: '#C5D1D6',
+    headerTint: '#F3F7F8',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'GYK',
-    watermarkText: 'GYROLANDO KENYA',
     sampleAnimalName: 'TANA BREEZE 29',
     sampleKNumber: 'K-2026-00329',
     sampleRegNumber: 'GY/PUR/2026/0029',
@@ -192,21 +184,21 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     id: 'bn',
     breedCode: 'BN',
     breedName: 'Boran',
-    societyName: "Boran Cattle Breeders' Society (BCBS)",
-    shortName: 'Boran Cattle Breeders',
+    societyName: "Boran Cattle Breeders' Society",
+    shortName: 'Boran Cattle Breeders (BCBS)',
     category: 'beef',
     speciesLabel: 'Indigenous Beef Cattle · Bos indicus',
-    registrySubtitle: 'Kenya Stud Book · Premier East African Beef Registry',
-    tagline: 'Resilience of the Savannah, Excellence in Beef Carcass',
-    primary: '#5E2E14',
-    secondary: '#9C5123',
-    accent: '#C69232',
-    tintBg: '#FBF4EE',
-    borderTint: '#DFC3AE',
-    borderStyle: 'diamond_ranch',
-    crestImage: '/assets/societies/boran.jpg',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · East African Beef Registry',
+    contactEmail: 'secretariat@borankenya.org',
+    website: 'borankenya.org',
+    primary: '#4E2614',
+    accent: '#8A4E2F',
+    rule: '#D8C8BF',
+    headerTint: '#F8F5F2',
+    officialLogoUrl: '/assets/societies/bcbs-official.png',
+    logoAspect: 'wide',
+    logoVerifiedNote: 'Verified official BCBS logo sourced directly from borankenya.org.',
     emblemInitials: 'BCBS',
-    watermarkText: 'BORAN KENYA',
     sampleAnimalName: 'LAIKIPIA SULTAN 512',
     sampleKNumber: 'K-2026-00512',
     sampleRegNumber: 'BN/PED/2026/0512',
@@ -220,17 +212,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Aberdeen Angus Kenya',
     category: 'beef',
     speciesLabel: 'Beef Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Superior Marbling, Maternal Strength & Prime Beef Quality',
-    primary: '#1C1F24',
-    secondary: '#374151',
-    accent: '#C59A2B',
-    tintBg: '#F5F5F4',
-    borderTint: '#CBCAC6',
-    borderStyle: 'diamond_ranch',
-    crestImage: '/assets/societies/angus.jpg',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#1C2024',
+    accent: '#5C636B',
+    rule: '#C9CDD1',
+    headerTint: '#F4F5F6',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'AAK',
-    watermarkText: 'ABERDEEN ANGUS',
     sampleAnimalName: 'TIMAU BLACKSTONE 09',
     sampleKNumber: 'K-2026-00549',
     sampleRegNumber: 'AA/PED/2026/0049',
@@ -244,16 +234,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Charolais Society Kenya',
     category: 'beef',
     speciesLabel: 'Beef Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Heavy-Framed Growth & Continental Carcass Performance',
-    primary: '#3B4252',
-    secondary: '#5B6478',
-    accent: '#B5944E',
-    tintBg: '#F6F6F3',
-    borderTint: '#CFD2C9',
-    borderStyle: 'heritage_double',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#2F3640',
+    accent: '#68707C',
+    rule: '#CCD0D6',
+    headerTint: '#F5F6F7',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'CHK',
-    watermarkText: 'CHAROLAIS KENYA',
     sampleAnimalName: 'NAIVASHA TITAN 71',
     sampleKNumber: 'K-2026-00571',
     sampleRegNumber: 'CH/PED/2026/0071',
@@ -267,16 +256,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Hereford Society Kenya',
     category: 'beef',
     speciesLabel: 'Beef Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Hardy Grazing Efficiency, Docility & Traditional Quality',
-    primary: '#7A2018',
-    secondary: '#A13125',
-    accent: '#C49A3A',
-    tintBg: '#FBF3F1',
-    borderTint: '#DEC0B8',
-    borderStyle: 'heritage_double',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#632018',
+    accent: '#8E625B',
+    rule: '#D8C8C5',
+    headerTint: '#F9F5F4',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'HEK',
-    watermarkText: 'HEREFORD KENYA',
     sampleAnimalName: 'RIFT VALLEY DUKE 22',
     sampleKNumber: 'K-2026-00582',
     sampleRegNumber: 'HE/PUR/2026/0022',
@@ -290,16 +278,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Limousin Society Kenya',
     category: 'beef',
     speciesLabel: 'Beef Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Heavy Muscling & Superior Lean Dressing Yield',
-    primary: '#7F3F12',
-    secondary: '#B25E1D',
-    accent: '#D1A040',
-    tintBg: '#FCF5EC',
-    borderTint: '#E2C8AE',
-    borderStyle: 'diamond_ranch',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#5E3416',
+    accent: '#8A6B52',
+    rule: '#D6CBC2',
+    headerTint: '#F8F5F2',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'LMK',
-    watermarkText: 'LIMOUSIN KENYA',
     sampleAnimalName: 'ELDORET IRON 15',
     sampleKNumber: 'K-2026-00595',
     sampleRegNumber: 'LM/PUR/2026/0015',
@@ -313,16 +300,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Brahman Society Kenya',
     category: 'beef',
     speciesLabel: 'Beef Cattle · Bos indicus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Heat Resilience, Parasite Resistance & Ranch Vitality',
-    primary: '#3F4F46',
-    secondary: '#5C7266',
-    accent: '#B88A38',
-    tintBg: '#F2F6F3',
-    borderTint: '#C2CFC7',
-    borderStyle: 'modern_imperial',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#2F3E37',
+    accent: '#63756C',
+    rule: '#C7CFCB',
+    headerTint: '#F4F7F5',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'BMK',
-    watermarkText: 'BRAHMAN KENYA',
     sampleAnimalName: 'TSAVO GENERAL 41',
     sampleKNumber: 'K-2026-00604',
     sampleRegNumber: 'BM/PED/2026/0041',
@@ -336,16 +322,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Santa Gertrudis Kenya',
     category: 'beef',
     speciesLabel: 'Composite Beef Cattle',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Efficient Beef Performance for Warm Arid Rangelands',
-    primary: '#6E1E1A',
-    secondary: '#943028',
-    accent: '#C99838',
-    tintBg: '#FBF3F1',
-    borderTint: '#DEC0BB',
-    borderStyle: 'diamond_ranch',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#591F1C',
+    accent: '#875D5A',
+    rule: '#D6C6C5',
+    headerTint: '#F9F4F4',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'SGK',
-    watermarkText: 'SANTA GERTRUDIS',
     sampleAnimalName: 'SAMBURU RED 18',
     sampleKNumber: 'K-2026-00618',
     sampleRegNumber: 'SG/PUR/2026/0018',
@@ -359,16 +344,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Piemontese Kenya',
     category: 'beef',
     speciesLabel: 'Beef Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Lean Tenderness & High-Efficiency Carcass Merit',
-    primary: '#2F3640',
-    secondary: '#525C6B',
-    accent: '#9E824C',
-    tintBg: '#F5F6F7',
-    borderTint: '#C8CDD3',
-    borderStyle: 'modern_imperial',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#2A3038',
+    accent: '#636A74',
+    rule: '#CBD0D5',
+    headerTint: '#F5F6F7',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'PMK',
-    watermarkText: 'PIEMONTESE',
     sampleAnimalName: 'NANYUKI APEX 04',
     sampleKNumber: 'K-2026-00624',
     sampleRegNumber: 'PM/PUR/2026/0004',
@@ -382,16 +366,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Brangus Society Kenya',
     category: 'beef',
     speciesLabel: 'Composite Beef Cattle',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Tropical Hardiness Meets Premium Beef Marbling',
-    primary: '#222629',
-    secondary: '#5A3A28',
-    accent: '#C4953A',
-    tintBg: '#F6F4F2',
-    borderTint: '#CDC6C0',
-    borderStyle: 'diamond_ranch',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#242426',
+    accent: '#665C55',
+    rule: '#CCC9C6',
+    headerTint: '#F5F4F3',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'BGK',
-    watermarkText: 'BRANGUS KENYA',
     sampleAnimalName: 'MACHAKOS NOBLE 33',
     sampleKNumber: 'K-2026-00633',
     sampleRegNumber: 'BG/PUR/2026/0033',
@@ -403,21 +386,19 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     id: 'sw',
     breedCode: 'SW',
     breedName: 'Sahiwal',
-    societyName: "Sahiwal Cattle Breeders' Society of Kenya",
-    shortName: 'Sahiwal Society of Kenya',
+    societyName: "Sahiwal Cattle Breeders' Society",
+    shortName: 'Sahiwal Society Kenya',
     category: 'dual',
     speciesLabel: 'Dual-Purpose Cattle · Bos indicus',
-    registrySubtitle: 'Kenya Stud Book · Naivasha Heritage Stud Line',
-    tagline: 'Dual-Purpose Dairy & Beef Strength for Semi-Arid Kenya',
-    primary: '#6D2E1A',
-    secondary: '#9D4625',
-    accent: '#D1A037',
-    tintBg: '#FCF4EF',
-    borderTint: '#E2C3B2',
-    borderStyle: 'laurel_gold',
-    crestImage: '/assets/societies/sahiwal.jpg',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Naivasha Heritage Stud Line',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#5B2B1C',
+    accent: '#8C6253',
+    rule: '#D7C7C1',
+    headerTint: '#F9F5F3',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'SCBS',
-    watermarkText: 'SAHIWAL KENYA',
     sampleAnimalName: 'NAIVASHA AMBER 77',
     sampleKNumber: 'K-2026-00777',
     sampleRegNumber: 'SW/PED/2026/0177',
@@ -431,16 +412,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Simmental Society Kenya',
     category: 'dual',
     speciesLabel: 'Dual-Purpose Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Balanced Milk Production & Robust Beef Growth',
-    primary: '#8A4B14',
-    secondary: '#B56B24',
-    accent: '#2D6230',
-    tintBg: '#FCF6EE',
-    borderTint: '#E1CBAF',
-    borderStyle: 'ornate_filigree',
+    registrySubtitle: 'Affiliated to Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#5A3A1A',
+    accent: '#8A6F52',
+    rule: '#D6CCBF',
+    headerTint: '#F8F6F2',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'SSK',
-    watermarkText: 'SIMMENTAL KENYA',
     sampleAnimalName: 'KITALE SUMMIT 64',
     sampleKNumber: 'K-2026-00784',
     sampleRegNumber: 'SM/PED/2026/0064',
@@ -450,20 +430,19 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     id: 'fl',
     breedCode: 'FL',
     breedName: 'Fleckvieh',
-    societyName: 'Fleckvieh Genetics Society — Kenya',
+    societyName: 'Fleckvieh Breeders Registry — Kenya',
     shortName: 'Fleckvieh Kenya',
     category: 'dual',
     speciesLabel: 'Dual-Purpose Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Sustained Dairy Yields with Sound Muscular Conformation',
-    primary: '#7D3B16',
-    secondary: '#26532B',
-    accent: '#CA9A34',
-    tintBg: '#F9F6EE',
-    borderTint: '#D8CEB6',
-    borderStyle: 'heritage_double',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#23422A',
+    accent: '#687A65',
+    rule: '#C7D1C6',
+    headerTint: '#F4F7F4',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'FLK',
-    watermarkText: 'FLECKVIEH KENYA',
     sampleAnimalName: 'MOLO ALPINE 53',
     sampleKNumber: 'K-2026-00793',
     sampleRegNumber: 'FL/PED/2026/0053',
@@ -477,16 +456,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Brown Swiss Kenya',
     category: 'dual',
     speciesLabel: 'Dual-Purpose Cattle · Bos taurus',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Longevity, Protein-Rich Milk & Hardy Alpine Constitution',
-    primary: '#4E3B31',
-    secondary: '#765A4A',
-    accent: '#C29A45',
-    tintBg: '#F7F4F1',
-    borderTint: '#D4C9BF',
-    borderStyle: 'laurel_gold',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#3F312A',
+    accent: '#75675E',
+    rule: '#CFC9C5',
+    headerTint: '#F6F4F3',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'BSK',
-    watermarkText: 'BROWN SWISS',
     sampleAnimalName: 'NYERI CREST 12',
     sampleKNumber: 'K-2026-00812',
     sampleRegNumber: 'BS/PUR/2026/0012',
@@ -500,16 +478,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Montbéliarde Kenya',
     category: 'dual',
     speciesLabel: 'Dual-Purpose Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Cheese-Quality Milk Protein & Exceptional Fertility',
-    primary: '#6E2228',
-    secondary: '#963940',
-    accent: '#234C7A',
-    tintBg: '#FAF3F4',
-    borderTint: '#DCC3C5',
-    borderStyle: 'ornate_filigree',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#522229',
+    accent: '#805E64',
+    rule: '#D4C7C9',
+    headerTint: '#F8F5F5',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'MBK',
-    watermarkText: 'MONTBELIARDE',
     sampleAnimalName: 'KERICHO CLOVER 28',
     sampleKNumber: 'K-2026-00828',
     sampleRegNumber: 'MB/PUR/2026/0028',
@@ -523,16 +500,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Red Poll Kenya',
     category: 'dual',
     speciesLabel: 'Dual-Purpose Cattle · Bos taurus',
-    registrySubtitle: 'Registered under Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Naturally Polled Balance of Milk & Efficient Beef',
-    primary: '#7D221D',
-    secondary: '#A53B33',
-    accent: '#C49A3A',
-    tintBg: '#FBF3F2',
-    borderTint: '#E0C2BE',
-    borderStyle: 'heritage_double',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#5E2420',
+    accent: '#8C625F',
+    rule: '#D7C8C7',
+    headerTint: '#F9F5F5',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'RPK',
-    watermarkText: 'RED POLL KENYA',
     sampleAnimalName: 'SOTIK GARNET 05',
     sampleKNumber: 'K-2026-00835',
     sampleRegNumber: 'RP/PUR/2026/0005',
@@ -546,16 +522,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Ankole Heritage Kenya',
     category: 'dual',
     speciesLabel: 'Heritage Sanga Cattle',
-    registrySubtitle: 'East African Heritage Division · Kenya Stud Book',
-    tagline: 'Preserving Iconic Long-Horned Indigenous Genetics',
-    primary: '#4F2414',
-    secondary: '#7B3E22',
-    accent: '#D49E32',
-    tintBg: '#F9F3EE',
-    borderTint: '#D8C2B0',
-    borderStyle: 'diamond_ranch',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Heritage Division',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#422519',
+    accent: '#7A5E52',
+    rule: '#D3C9C4',
+    headerTint: '#F7F4F2',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'AHK',
-    watermarkText: 'ANKOLE HERITAGE',
     sampleAnimalName: 'MARA CROWN 11',
     sampleKNumber: 'K-2026-00841',
     sampleRegNumber: 'AK/FND/2026/0011',
@@ -566,19 +541,18 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     breedCode: 'MG',
     breedName: 'MAGIC',
     societyName: 'MAGIC 50 Kenyan Composite Registry',
-    shortName: 'MAGIC 50 Consortium',
+    shortName: 'MAGIC 50 Registry',
     category: 'dual',
     speciesLabel: 'Kenyan Dual-Purpose Composite',
-    registrySubtitle: 'KSB / KAGRC Recognized Tropical Breeding Program',
-    tagline: 'Kenyan-Engineered Fertility, Milk & Beef Performance',
-    primary: '#1E4631',
-    secondary: '#3E7D1F',
-    accent: '#C49A3A',
-    tintBg: '#F1F7F1',
-    borderTint: '#BDD2BD',
-    borderStyle: 'modern_imperial',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · KAGRC Recognized Program',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#1E3F2B',
+    accent: '#5A7665',
+    rule: '#C5CFC9',
+    headerTint: '#F3F6F4',
+    logoVerifiedNote: 'Registered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'M50',
-    watermarkText: 'MAGIC 50 KENYA',
     sampleAnimalName: 'KILIFI STAR 50',
     sampleKNumber: 'K-2026-00850',
     sampleRegNumber: 'MG/FND/2026/0050',
@@ -594,17 +568,16 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'DGAK · Goats Registry',
     category: 'other',
     speciesLabel: 'Registered Caprine Stock (Dairy & Meat)',
-    registrySubtitle: 'In partnership with Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Empowering Kenyan Smallholder Dairy & Meat Goat Breeding',
-    primary: '#14533D',
-    secondary: '#1F7A5A',
-    accent: '#C69630',
-    tintBg: '#EFF7F3',
-    borderTint: '#B4D6C6',
-    borderStyle: 'laurel_gold',
-    crestImage: '/assets/societies/dgak.jpg',
+    registrySubtitle: 'Wambugu ATC, Nyeri · Partner to Kenya Stud Book (KLBA)',
+    contactEmail: KLBA_CONTACT,
+    website: 'dgak.or.ke',
+    established: '1994',
+    primary: '#1B4332',
+    accent: '#59786A',
+    rule: '#C3D1CB',
+    headerTint: '#F3F7F5',
+    logoVerifiedNote: 'dgak.or.ke did not expose a direct PNG logo; uses official KLBA emblem & registry mark.',
     emblemInitials: 'DGAK',
-    watermarkText: 'DGAK KENYA',
     sampleAnimalName: 'NYERI ALPINE LUNA',
     sampleKNumber: 'K-2026-00904',
     sampleRegNumber: 'GT/PED/2026/0094',
@@ -614,21 +587,19 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     id: 'sh',
     breedCode: 'SH',
     breedName: 'Sheep',
-    societyName: "Dorper & Heritage Sheep Breeders' Society of Kenya",
-    shortName: 'Sheep Breeders Kenya',
+    societyName: "Dorper Sheep Breeders' Society of Kenya",
+    shortName: 'Dorper & Sheep Society',
     category: 'other',
     speciesLabel: 'Registered Ovine Stock (Meat & Wool)',
-    registrySubtitle: 'Affiliated to Kenya Stud Book (KSB / KLBA)',
-    tagline: 'Premier Dorper, Merino & Red Maasai Flock Standards',
-    primary: '#3F4B2C',
-    secondary: '#627345',
-    accent: '#8D8A7B',
-    tintBg: '#F4F6F0',
-    borderTint: '#C8CEBC',
-    borderStyle: 'heritage_double',
-    crestImage: '/assets/societies/dorper.jpg',
+    registrySubtitle: 'Affiliated to Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: 'dorperkenya.org',
+    primary: '#333C29',
+    accent: '#6B7460',
+    rule: '#CBD0C5',
+    headerTint: '#F5F6F3',
+    logoVerifiedNote: 'dorperkenya.org blocked automated logo access; uses official KLBA emblem & registry mark.',
     emblemInitials: 'DSBS',
-    watermarkText: 'SHEEP KENYA',
     sampleAnimalName: 'RUMURUTI DORPER 21',
     sampleKNumber: 'K-2026-00921',
     sampleRegNumber: 'SH/PED/2026/0021',
@@ -642,16 +613,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Pig Breeders Kenya',
     category: 'other',
     speciesLabel: 'Registered Porcine Stock',
-    registrySubtitle: 'Kenya Stud Book (KSB / KLBA) Livestock Division',
-    tagline: 'Verified Large White, Landrace & Duroc Stud Lines',
-    primary: '#5C3042',
-    secondary: '#82465E',
-    accent: '#B98C47',
-    tintBg: '#F9F3F5',
-    borderTint: '#DAC2CB',
-    borderStyle: 'modern_imperial',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · Nakuru, Kenya',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#4A2B36',
+    accent: '#7A6069',
+    rule: '#D2C7CB',
+    headerTint: '#F7F4F5',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'KPBR',
-    watermarkText: 'PIG BREEDERS',
     sampleAnimalName: 'KIAMBU DUROC 16',
     sampleKNumber: 'K-2026-00936',
     sampleRegNumber: 'PG/PUR/2026/0016',
@@ -665,16 +635,15 @@ export const BREED_SOCIETY_THEMES: BreedSocietyTheme[] = [
     shortName: 'Poultry Breeders Kenya',
     category: 'other',
     speciesLabel: 'Registered Avian Stock',
-    registrySubtitle: 'Kenya Stud Book (KSB / KLBA) · KALRO KC Series',
-    tagline: 'Certified Indigenous & Improved Dual-Purpose Poultry Lines',
-    primary: '#6B4817',
-    secondary: '#976621',
-    accent: '#3E7D1F',
-    tintBg: '#FBF6EC',
-    borderTint: '#DFCFAF',
-    borderStyle: 'laurel_gold',
+    registrySubtitle: 'Kenya Stud Book (KLBA) · KALRO KC Series',
+    contactEmail: KLBA_CONTACT,
+    website: KLBA_WEB,
+    primary: '#4F3A1E',
+    accent: '#82715B',
+    rule: '#D4CDC2',
+    headerTint: '#F7F5F1',
+    logoVerifiedNote: 'Administered under KLBA; uses official KLBA emblem and KSB registry mark.',
     emblemInitials: 'KPBR',
-    watermarkText: 'POULTRY KENYA',
     sampleAnimalName: 'KALRO KC2 FLOCK 08',
     sampleKNumber: 'K-2026-00948',
     sampleRegNumber: 'CK/FND/2026/0008',
@@ -690,16 +659,15 @@ const DEFAULT_KLBA_THEME: BreedSocietyTheme = {
   shortName: 'Kenya Stud Book',
   category: 'dual',
   speciesLabel: 'Official Registered Livestock',
-  registrySubtitle: 'Kenya Livestock Breeders Association · Nakuru, Kenya',
-  tagline: 'Official National Pedigree & Livestock Registry of Kenya',
-  primary: '#26532B',
-  secondary: '#7B1113',
-  accent: '#C49A3A',
-  tintBg: '#F3F8EE',
-  borderTint: '#C2D4B8',
-  borderStyle: 'ornate_filigree',
+  registrySubtitle: 'Kenya Livestock Breeders Association · Showground Road, Nakuru',
+  contactEmail: KLBA_CONTACT,
+  website: KLBA_WEB,
+  primary: '#1E3F20',
+  accent: '#5F7560',
+  rule: '#C6D1C6',
+  headerTint: '#F4F7F4',
+  logoVerifiedNote: 'Official Kenya Stud Book (KLBA) registry certificate.',
   emblemInitials: 'KSB',
-  watermarkText: 'KENYA STUD BOOK',
   sampleAnimalName: 'KENYA PRIDE 001',
   sampleKNumber: 'K-2026-00001',
   sampleRegNumber: 'KSB/PED/2026/0001',
@@ -710,11 +678,6 @@ export function getLactationCertTheme(): BreedSocietyTheme {
   return LACTATION_CERT_THEME;
 }
 
-/**
- * Resolves the official Kenyan breed society template theme for a given
- * breed name, code, or alias (e.g. "Holstein Friesian" -> Friesian Society,
- * "Limousin" / "Limousine" -> Limousin Society, "Angus" -> Aberdeen Angus).
- */
 export function getBreedSocietyTheme(
   breedNameOrCode?: string | null,
   certType?: 'registration' | 'lactation' | string | null
@@ -725,7 +688,6 @@ export function getBreedSocietyTheme(
   const raw = String(breedNameOrCode || '').trim().toLowerCase();
   if (!raw) return DEFAULT_KLBA_THEME;
 
-  // Direct code or name match
   const exact = BREED_SOCIETY_THEMES.find(
     (t) =>
       t.breedCode.toLowerCase() === raw ||
@@ -734,7 +696,6 @@ export function getBreedSocietyTheme(
   );
   if (exact) return exact;
 
-  // Alias & substring matching (handles "Holstein Friesian", "Aberdeen-Angus", "Limousin", etc.)
   const aliasRules: Array<{ needles: string[]; id: string }> = [
     { needles: ['friesian', 'holstein'], id: 'hf' },
     { needles: ['ayrshire'], id: 'ay' },
@@ -791,4 +752,93 @@ export function getSocietyCategoryLabel(category: SocietyCategory): string {
     case 'other':
       return 'Other Livestock Society';
   }
+}
+
+export interface PedigreeNodeRef {
+  name: string;
+  kNumber?: string | null;
+  regNumber?: string | null;
+  grade?: string | null;
+}
+
+export interface CertPedigreeTree {
+  sire?: PedigreeNodeRef | null;
+  dam?: PedigreeNodeRef | null;
+  ss?: PedigreeNodeRef | null;
+  sd?: PedigreeNodeRef | null;
+  ds?: PedigreeNodeRef | null;
+  dd?: PedigreeNodeRef | null;
+  sss?: PedigreeNodeRef | null;
+  ssd?: PedigreeNodeRef | null;
+  sds?: PedigreeNodeRef | null;
+  sdd?: PedigreeNodeRef | null;
+  dss?: PedigreeNodeRef | null;
+  dsd?: PedigreeNodeRef | null;
+  dds?: PedigreeNodeRef | null;
+  ddd?: PedigreeNodeRef | null;
+}
+
+export function getHerdBookSectionCode(grade?: string | null): { code: string; label: string } {
+  const g = String(grade || '').trim().toLowerCase();
+  if (g.includes('pedigree')) return { code: 'SP', label: 'Stud Book Proper' };
+  if (g.includes('pure')) return { code: 'PUR', label: 'Purebred Section' };
+  if (g.includes('found')) return { code: 'FND', label: 'Foundation Section' };
+  if (g.includes('pool')) return { code: 'APP', label: 'Pool / Appendix' };
+  if (g.includes('inter')) return { code: 'INT', label: 'Intermediate' };
+  return { code: 'KSB', label: 'General Register' };
+}
+
+export interface LactationTestRow {
+  date: string;
+  dim: number | null;
+  intervalDays?: number | null;
+  typeLabel: string;
+  amKg: number | null;
+  pmKg: number | null;
+  totalKg: number;
+  fatPct: number | null;
+  proteinPct: number | null;
+  lactosePct: number | null;
+  cellCountK: number | null;
+  sampleRef: string;
+}
+
+export interface LactationHistoryRow {
+  lactationNumber: number;
+  calvingDate: string;
+  endDate: string | null;
+  status: 'active' | 'ended';
+  dim: number;
+  totalYieldKg: number;
+  avgDailyKg: number;
+  avgFatPct: number | null;
+  avgProteinPct: number | null;
+  verifiedCount: number;
+  isCurrent: boolean;
+}
+
+export interface CertLactationDetails {
+  endDate: string | null;
+  startCode: string | null;
+  terminationCode: string | null;
+  recordingScheme?: 'A4' | 'B4' | 'C';
+  recordingSchemeLabel?: string;
+  calculationMethod?: string;
+  std305YieldKg?: number | null;
+  isStandard305Complete?: boolean;
+  colostrumExcludedCount?: number;
+  labSamplesCount?: number;
+  irregularIntervalsCount?: number;
+  complianceNote?: string;
+  ageAtCalvingMonths: number | null;
+  calvingIntervalDays: number | null;
+  peakDailyYield: number | null;
+  totalFatKg: number | null;
+  totalProteinKg: number | null;
+  avgLactosePercent: number | null;
+  avgCellCountK: number | null;
+  totalVerifiedRecords: number;
+  testRowsTruncated: boolean;
+  testRows: LactationTestRow[];
+  historyRows: LactationHistoryRow[];
 }

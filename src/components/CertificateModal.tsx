@@ -18,6 +18,11 @@ export function CertificateModal({
 }: CertificateModalProps) {
   const isFarmerLocked = role === 'farmer' && !certificate.farmerUnlocked;
   const [publicCheck, setPublicCheck] = useState<string | null>(null);
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://klba.or.ke';
+  const verifyUrl = `${origin}/#/verify-cert/${encodeURIComponent(certificate.certNumber)}?v=${certificate.version}`;
 
   useEffect(() => {
     if (!isFarmerLocked) {
@@ -65,7 +70,7 @@ export function CertificateModal({
         ? `Avg Daily Yield: ${certificate.avgDailyYield} L (${certificate.verifiedRecordsCount} verified records)`
         : '',
       `Issued: ${new Date(certificate.issuedAt).toLocaleDateString('en-KE')}`,
-      `Verify QR: ${certificate.qrPayload}`,
+      `Verify QR: ${verifyUrl}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -80,13 +85,13 @@ export function CertificateModal({
 
   const handleVerifyQR = async () => {
     try {
-      const data = await apiRequest<{ valid: boolean; status: string; kNumber: string }>(
-        `/api/public/verify-cert/${encodeURIComponent(certificate.certNumber)}`
+      const data = await apiRequest<{ valid: boolean; status: string; kNumber: string; version: number; latestVersion: number }>(
+        `/api/public/verify-cert/${encodeURIComponent(certificate.certNumber)}?v=${encodeURIComponent(String(certificate.version))}`
       );
       setPublicCheck(
         data.valid
-          ? `Authentic active certificate verified for ${data.kNumber}.`
-          : `Certificate status: ${data.status}.`
+          ? `Authentic active certificate verified for ${data.kNumber} (v${data.version}).`
+          : `Certificate status: ${data.status} (latest v${data.latestVersion}).`
       );
     } catch (err) {
       setPublicCheck(err instanceof Error ? err.message : 'Verification failed.');
@@ -268,11 +273,11 @@ export function CertificateModal({
               <div className="mt-8 pt-6 border-t border-[#14231D]/20 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-6">
                 <div className="flex items-center gap-4">
                   <div className="p-2 border border-[#E2E5E0] bg-white rounded-md shrink-0">
-                    <QRCodeSVG value={certificate.qrPayload} size={76} level="M" />
+                    <QRCodeSVG value={verifyUrl} size={76} level="M" />
                   </div>
                   <div className="text-xs text-[#56635C]">
                     <p className="font-semibold text-[#17211C]">Scan to Verify Authenticity</p>
-                    <p className="mt-0.5 font-mono text-[11px] break-all sm:whitespace-nowrap">{certificate.qrPayload}</p>
+                    <p className="mt-0.5 font-mono text-[11px] break-all">{verifyUrl}</p>
                     <button
                       type="button"
                       onClick={handleVerifyQR}

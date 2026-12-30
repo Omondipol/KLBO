@@ -1,5 +1,7 @@
 import type {
   BirthNotification,
+  BirthNotificationBatchLetterItem,
+  BirthNotificationBatchLetterPayload,
   BirthNotificationLetterPayload,
   Breed,
   UserRole,
@@ -150,5 +152,122 @@ export function buildBirthNotificationLetterPayload(
     approvedByName: item.reviewedByName || 'Kenya Stud Book Officer',
     approvedAt: item.reviewedAt || issuedAt,
     reviewNotes: item.reviewNotes,
+  };
+}
+
+export function getNotificationRegistrationDay(isoString: string): string {
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return String(isoString || '').slice(0, 10);
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Validates that selected Boran birth notifications belong to the same farm/farmer
+ * and were all registered on the exact same calendar day (UTC).
+ */
+export function validateSameDayBatch(
+  items: ReadonlyArray<BirthNotification>
+):
+  | { ok: true; farmId: string; farmerId: string; registeredDate: string }
+  | { ok: false; error: string } {
+  if (!items || items.length === 0) {
+    return { ok: false, error: 'Select at least one Boran birth notification.' };
+  }
+  const first = items[0];
+  const registeredDate = getNotificationRegistrationDay(first.submittedAt);
+
+  for (const item of items) {
+    if (item.farmerId !== first.farmerId || item.farmId !== first.farmId) {
+      return {
+        ok: false,
+        error: 'Combined confirmation letters can only include notifications from the same farm and farmer.',
+      };
+    }
+    const itemDay = getNotificationRegistrationDay(item.submittedAt);
+    if (itemDay !== registeredDate) {
+      return {
+        ok: false,
+        error: `All selected notifications must be registered on the same day (found ${registeredDate} and ${itemDay}).`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    farmId: first.farmId,
+    farmerId: first.farmerId,
+    registeredDate,
+  };
+}
+
+export function buildBatchBirthNotificationLetterPayload(
+  items: ReadonlyArray<BirthNotification>,
+  opts?: {
+    letterNumber?: string;
+    issuedAt?: string;
+    approvedByName?: string;
+    reviewNotes?: string;
+  }
+): BirthNotificationBatchLetterPayload {
+  if (items.length === 0) {
+    throw new Error('At least one birth notification is required to build a confirmation letter.');
+  }
+  const sorted = [...items].sort((a, b) =>
+    a.referenceNumber.localeCompare(b.referenceNumber)
+  );
+  const first = sorted[0];
+  const issuedAt =
+    opts?.issuedAt || first.letterIssuedAt || first.reviewedAt || first.updatedAt;
+  const registeredDate = getNotificationRegistrationDay(first.submittedAt);
+  const letterNumber = opts?.letterNumber || first.letterNumber || 'PENDING';
+  const approvedByName =
+    opts?.approvedByName || first.reviewedByName || 'Kenya Stud Book Officer';
+  const reviewNotes =
+    opts?.reviewNotes !== undefined
+      ? opts.reviewNotes.trim() || undefined
+      : first.reviewNotes?.trim() || undefined;
+
+  const entries: BirthNotificationBatchLetterItem[] = sorted.map((item) => ({
+    id: item.id,
+    referenceNumber: item.referenceNumber,
+    calfName: item.calfName,
+    earTag: item.earTag,
+    sex: item.sex,
+    birthDate: item.birthDate,
+    birthWeightKg: item.birthWeightKg,
+    coatColour: item.coatColour,
+    markings: item.markings,
+    damDisplay: item.damKNumberOrReg
+      ? `${item.damName} (${item.damKNumberOrReg})`
+      : item.damName,
+    sireDisplay: item.sireKNumberOrReg
+      ? `${item.sireName} (${item.sireKNumberOrReg})`
+      : item.sireName,
+    submittedAt: item.submittedAt,
+    daysFromBirthAtSubmission: item.daysFromBirthAtSubmission,
+    within30Days: item.within30Days,
+  }));
+
+  return {
+    isBatch: true,
+    letterNumber,
+    issuedAt,
+    issuedDateFormatted: formatConfirmationLetterDate(issuedAt),
+    registeredDate,
+    registeredDateFormatted: formatConfirmationLetterDate(`${registeredDate}T00:00:00.000Z`),
+    recipientName: first.farmerName,
+    recipientEmail: first.farmerEmail,
+    recipientAddressLines: formatFarmerAddressLines(first.farmerAddress),
+    farmName: first.farmName,
+    herdNumber: first.herdNumber || 'Pending',
+    subject:
+      entries.length === 1
+        ? 'RE: OFFICIAL CONFIRMATION OF BORAN CALF BIRTH NOTIFICATION'
+        : `RE: OFFICIAL CONFIRMATION OF ${entries.length} BORAN CALF BIRTH NOTIFICATIONS`,
+    referenceNumbers: entries.map((e) => e.referenceNumber),
+    entries,
+    approvedByName,
+    approvedAt: first.reviewedAt || issuedAt,
+    reviewNotes,
   };
 }

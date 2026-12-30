@@ -1,35 +1,29 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Award,
+  BookOpen,
+  Building2,
   CheckCircle2,
   Download,
   FileBarChart2,
+  Hash,
   LayoutDashboard,
   Lock,
+  PawPrint,
+  Printer,
+  RefreshCw,
   RotateCcw,
-  Save,
+  ScrollText,
+  Search,
   Settings2,
   ShieldAlert,
   Unlock,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import {
   Breadcrumbs,
   Button,
@@ -52,28 +46,43 @@ import {
   type EnrichedWorkerMetric,
   type PrebuiltReportKey,
 } from '../../lib/foundationApi';
-import type {
-  AnimalClass,
-  AuditLogEntry,
-  BreedPurpose,
-  ChangeReview,
-  LearnPage,
-  NotificationRule,
-  User,
-} from '../../domain/types';
+import type { AuditLogEntry, ChangeReview, User } from '../../domain/types';
+import { ExecutiveCharts } from './ExecutiveCharts';
+import { AdminToolsSection } from './AdminToolsSection';
 
 export type AdminExecTab = 'dashboard' | 'reviews' | 'tools' | 'workers' | 'reports';
 
-const PIE_COLORS = ['#3E7D1F', '#B26A00', '#9CA3AF'];
-const REV_COLORS = ['#3E7D1F', '#7B1113'];
-
 const REPORT_OPTIONS: Array<{ key: PrebuiltReportKey; label: string; desc: string }> = [
-  { key: 'registrations', label: 'Registrations by Period', desc: 'All animals submitted and verified in date range' },
-  { key: 'revenue', label: 'Revenue by Period', desc: 'Completed payments collected in KES' },
-  { key: 'unpaid-invoices', label: 'Unpaid Invoices', desc: 'Open balances across issued and part-paid invoices' },
-  { key: 'milk-by-farm', label: 'Milk Records by Farm', desc: 'Total recorded and verified litres grouped by farm' },
-  { key: 'staff-performance', label: 'Staff Performance', desc: 'Volume, quality score, turnaround and backlog metrics' },
-  { key: 'audit-trail', label: 'Audit Trail', desc: 'Latest 500 immutable system actions' },
+  {
+    key: 'registrations',
+    label: 'Registrations by Period',
+    desc: 'All animals submitted and verified in date range',
+  },
+  {
+    key: 'revenue',
+    label: 'Revenue by Period',
+    desc: 'Completed payments collected in KES',
+  },
+  {
+    key: 'unpaid-invoices',
+    label: 'Unpaid Invoices',
+    desc: 'Open balances across issued and part-paid invoices',
+  },
+  {
+    key: 'milk-by-farm',
+    label: 'Milk Records by Farm',
+    desc: 'Total recorded and verified litres grouped by farm',
+  },
+  {
+    key: 'staff-performance',
+    label: 'Staff Performance',
+    desc: 'Volume, quality score, turnaround and backlog metrics',
+  },
+  {
+    key: 'audit-trail',
+    label: 'Audit Trail',
+    desc: 'Latest 500 immutable system actions',
+  },
 ];
 
 function mapReviewStatus(status: ChangeReview['status']): { kind: StatusKind; label: string } {
@@ -96,17 +105,26 @@ export function AdminExecutivePage({
   initialTab,
   onNavigateHome,
   onOpenBreedsRules,
+  onOpenUserManagement,
+  onOpenAuditLog,
+  onOpenNumbering,
+  onOpenLetterhead,
   onShowToast,
 }: {
   currentUser: User;
   initialTab?: AdminExecTab;
   onNavigateHome: () => void;
   onOpenBreedsRules: () => void;
+  onOpenUserManagement?: () => void;
+  onOpenAuditLog?: () => void;
+  onOpenNumbering?: () => void;
+  onOpenLetterhead?: () => void;
   onShowToast: (kind: ToastItem['kind'], message: string) => void;
 }) {
   const defaultTab: AdminExecTab =
     initialTab ?? (currentUser.role === 'ceo' ? 'dashboard' : 'tools');
   const [tab, setTab] = useState<AdminExecTab>(defaultTab);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (initialTab) setTab(initialTab);
@@ -131,10 +149,15 @@ export function AdminExecutivePage({
   // 2. CEO Review Feed
   const [revStatus, setRevStatus] = useState('all');
   const [revRisk, setRevRisk] = useState('all');
+  const [revSearch, setRevSearch] = useState('');
   const [revLoading, setRevLoading] = useState(false);
   const [reviews, setReviews] = useState<ChangeReview[]>([]);
+  const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
   const [revUsers, setRevUsers] = useState<User[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('all');
   const [revBusyId, setRevBusyId] = useState<string | null>(null);
+  const [blockBusyId, setBlockBusyId] = useState<string | null>(null);
   const [rollbackTarget, setRollbackTarget] = useState<ChangeReview | null>(null);
   const [rollbackReason, setRollbackReason] = useState('');
   const [rollbackError, setRollbackError] = useState<string | null>(null);
@@ -147,6 +170,7 @@ export function AdminExecutivePage({
         foundationApi.getAdminOverview(),
       ]);
       setReviews(revRes.reviews);
+      setPendingReviewsCount(revRes.pendingCount);
       setRevUsers(ovRes.users);
     } catch (err) {
       onShowToast('error', err instanceof Error ? err.message : 'Failed to load review feed.');
@@ -155,48 +179,16 @@ export function AdminExecutivePage({
     }
   }, [revStatus, revRisk, onShowToast]);
 
-  // 3. IT Admin Tools
+  // 3. IT Admin Tools Overview
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
-  const [minLact, setMinLact] = useState('5');
-  const [syncSecs, setSyncSecs] = useState('30');
-  const [dataSaver, setDataSaver] = useState(false);
-  const [kPrefix, setKPrefix] = useState('K');
-  const [hbVolume, setHbVolume] = useState('85');
-  const [hbTemplates, setHbTemplates] = useState<Record<AnimalClass, string>>({
-    Pedigree: '',
-    Purebred: '',
-    Foundation: '',
-    Pool: '',
-  });
-  const [notifRules, setNotifRules] = useState<NotificationRule[]>([]);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [savingTemplates, setSavingTemplates] = useState(false);
-  const [savingNotifs, setSavingNotifs] = useState(false);
-  const [editingLearn, setEditingLearn] = useState<LearnPage | null>(null);
-  const [learnBusy, setLearnBusy] = useState(false);
-  const [breedBusyId, setBreedBusyId] = useState<string | null>(null);
-  const [ruleBusyId, setRuleBusyId] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     setOverviewLoading(true);
     try {
       const res = await foundationApi.getAdminOverview();
       setOverview(res);
-      setMinLact(String(res.settings.minLactationVerifiedRecords ?? 5));
-      setSyncSecs(String(res.settings.syncIntervalSeconds ?? 30));
-      setDataSaver(Boolean(res.settings.dataSaverDefault));
-      setKPrefix(res.settings.kNumberPrefix || 'K');
-      setHbVolume(String(res.settings.herdBookVolume ?? 85));
-      setHbTemplates(
-        res.settings.herdBookTemplates ?? {
-          Pedigree: '',
-          Purebred: '',
-          Foundation: '',
-          Pool: '',
-        }
-      );
-      setNotifRules(res.settings.notificationRules ?? []);
+      setPendingReviewsCount(res.changeReviews.filter((r) => r.status === 'pending').length);
     } catch (err) {
       onShowToast('error', err instanceof Error ? err.message : 'Failed to load IT Admin settings.');
     } finally {
@@ -209,7 +201,9 @@ export function AdminExecutivePage({
   const [wkRegion, setWkRegion] = useState('all');
   const [wkFrom, setWkFrom] = useState('');
   const [wkTo, setWkTo] = useState('');
+  const [wkSearch, setWkSearch] = useState('');
   const [wkLoading, setWkLoading] = useState(false);
+  const [wkExporting, setWkExporting] = useState<'csv' | 'pdf' | null>(null);
   const [workers, setWorkers] = useState<EnrichedWorkerMetric[]>([]);
   const [wkRolesList, setWkRolesList] = useState<string[]>([]);
   const [wkRegionsList, setWkRegionsList] = useState<string[]>([]);
@@ -239,27 +233,33 @@ export function AdminExecutivePage({
     }
   }, [wkRole, wkRegion, wkFrom, wkTo, onShowToast]);
 
-  const openWorkerProfile = async (userId: string) => {
-    setSelectedWorkerId(userId);
-    setProfileLoading(true);
-    try {
-      const res = await foundationApi.getWorkerProfile(userId, {
-        dateFrom: wkFrom || undefined,
-        dateTo: wkTo || undefined,
-      });
-      setWorkerProfile(res);
-    } catch (err) {
-      onShowToast('error', err instanceof Error ? err.message : 'Failed to load worker profile.');
-      setSelectedWorkerId(null);
-    } finally {
-      setProfileLoading(false);
-    }
-  };
+  const openWorkerProfile = useCallback(
+    async (userId: string) => {
+      setTab('workers');
+      setSelectedWorkerId(userId);
+      setWorkerProfile(null);
+      setProfileLoading(true);
+      try {
+        const res = await foundationApi.getWorkerProfile(userId, {
+          dateFrom: wkFrom || undefined,
+          dateTo: wkTo || undefined,
+        });
+        setWorkerProfile(res);
+      } catch (err) {
+        onShowToast('error', err instanceof Error ? err.message : 'Failed to load worker profile.');
+        setSelectedWorkerId(null);
+      } finally {
+        setProfileLoading(false);
+      }
+    },
+    [wkFrom, wkTo, onShowToast]
+  );
 
   // 5. Reports
   const [reportKey, setReportKey] = useState<PrebuiltReportKey>('registrations');
   const [repFrom, setRepFrom] = useState('');
   const [repTo, setRepTo] = useState('');
+  const [repSearch, setRepSearch] = useState('');
   const [repLoading, setRepLoading] = useState(false);
   const [repData, setRepData] = useState<BuiltReportResponse | null>(null);
   const [repExporting, setRepExporting] = useState<string | null>(null);
@@ -287,9 +287,71 @@ export function AdminExecutivePage({
     if (tab === 'reports') void loadReport();
   }, [tab, loadDash, loadReviews, loadOverview, loadWorkers, loadReport]);
 
+  useEffect(() => {
+    if (!rollbackTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRollbackTarget(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rollbackTarget]);
+
+  const handleRefreshActiveTab = async () => {
+    setRefreshing(true);
+    try {
+      if (tab === 'dashboard') await loadDash();
+      else if (tab === 'reviews') await loadReviews();
+      else if (tab === 'tools') await loadOverview();
+      else if (tab === 'workers') {
+        await loadWorkers();
+        if (selectedWorkerId) await openWorkerProfile(selectedWorkerId);
+      } else if (tab === 'reports') await loadReport();
+      onShowToast('info', 'Suite data refreshed.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const filteredReviews = useMemo(() => {
+    const q = revSearch.trim().toLowerCase();
+    if (!q) return reviews;
+    return reviews.filter((r) =>
+      `${r.summary} ${r.entityType} ${r.madeByName} ${r.reviewNote || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [reviews, revSearch]);
+
+  const filteredRevUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return revUsers.filter((u) => {
+      if (userRoleFilter === 'farmer' && u.role !== 'farmer') return false;
+      if (userRoleFilter === 'employees' && u.role === 'farmer') return false;
+      if (!q) return true;
+      return `${u.name} ${u.email} ${u.region} ${u.role}`.toLowerCase().includes(q);
+    });
+  }, [revUsers, userSearch, userRoleFilter]);
+
+  const filteredWorkers = useMemo(() => {
+    const q = wkSearch.trim().toLowerCase();
+    if (!q) return workers;
+    return workers.filter((w) =>
+      `${w.name} ${w.email} ${w.region} ${formatRoleLabel(w.role)}`.toLowerCase().includes(q)
+    );
+  }, [workers, wkSearch]);
+
+  const filteredReportRows = useMemo(() => {
+    if (!repData) return [];
+    const q = repSearch.trim().toLowerCase();
+    if (!q) return repData.rows;
+    return repData.rows.filter((row) =>
+      row.some((cell) => String(cell ?? '').toLowerCase().includes(q))
+    );
+  }, [repData, repSearch]);
+
   if (currentUser.role !== 'ceo' && currentUser.role !== 'it_admin') {
     return (
-      <Card className="space-y-3 border-[var(--maroon)] bg-[var(--status-error-bg)]">
+      <Card className="space-y-3 border-[var(--status-error-border)] bg-[var(--status-error-bg)]">
         <h1 className="klba-page-title text-[var(--status-error-fg)]">Access restricted</h1>
         <p className="text-[14px] text-[var(--status-error-fg)]">
           Admin and Executive tools are restricted to the CEO and IT Admin.
@@ -300,55 +362,6 @@ export function AdminExecutivePage({
       </Card>
     );
   }
-
-  const handleSaveSettings = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingSettings(true);
-    try {
-      await foundationApi.updateAdminSettings({
-        minLactationVerifiedRecords: Number(minLact),
-        syncIntervalSeconds: Number(syncSecs),
-        dataSaverDefault: dataSaver,
-      });
-      onShowToast('success', 'System settings updated and logged for CEO review.');
-      await loadOverview();
-    } catch (err) {
-      onShowToast('error', err instanceof Error ? err.message : 'Failed to save settings.');
-    } finally {
-      setSavingSettings(false);
-    }
-  };
-
-  const handleSaveTemplates = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingTemplates(true);
-    try {
-      await foundationApi.updateNumberingSettings({
-        kNumberPrefix: kPrefix,
-        herdBookVolume: Number(hbVolume),
-        herdBookTemplates: hbTemplates,
-      });
-      onShowToast('success', 'Herd book number templates updated and logged.');
-      await loadOverview();
-    } catch (err) {
-      onShowToast('error', err instanceof Error ? err.message : 'Failed to save templates.');
-    } finally {
-      setSavingTemplates(false);
-    }
-  };
-
-  const handleSaveNotifRules = async () => {
-    setSavingNotifs(true);
-    try {
-      await foundationApi.updateNotificationRules(notifRules);
-      onShowToast('success', 'Notification rules saved and logged.');
-      await loadOverview();
-    } catch (err) {
-      onShowToast('error', err instanceof Error ? err.message : 'Failed to save notification rules.');
-    } finally {
-      setSavingNotifs(false);
-    }
-  };
 
   const handleConfirmRollback = async (e: FormEvent) => {
     e.preventDefault();
@@ -372,31 +385,94 @@ export function AdminExecutivePage({
     }
   };
 
+  const pendingBadgeCount = dash?.cards.pendingReviewsTotal ?? pendingReviewsCount;
+
   const tabs: Array<{ id: AdminExecTab; label: string; icon: typeof LayoutDashboard }> = [
     { id: 'dashboard', label: 'CEO Dashboard', icon: LayoutDashboard },
-    { id: 'reviews', label: 'CEO Review Feed', icon: ShieldAlert },
+    {
+      id: 'reviews',
+      label: pendingBadgeCount > 0 ? `CEO Review Feed (${pendingBadgeCount})` : 'CEO Review Feed',
+      icon: ShieldAlert,
+    },
     { id: 'tools', label: 'IT Admin Tools', icon: Settings2 },
     { id: 'workers', label: 'Worker Performance', icon: Users },
     { id: 'reports', label: 'Reports', icon: FileBarChart2 },
   ];
 
+  const suiteLinks = [
+    onOpenUserManagement && { label: 'User Management', icon: Users, onClick: onOpenUserManagement },
+    onOpenAuditLog && { label: 'Audit Log', icon: ScrollText, onClick: onOpenAuditLog },
+    onOpenNumbering && { label: 'Numbers & Formats', icon: Hash, onClick: onOpenNumbering },
+    { label: 'Breeds & Rules', icon: BookOpen, onClick: onOpenBreedsRules },
+    onOpenLetterhead && { label: 'Official Letterhead', icon: Printer, onClick: onOpenLetterhead },
+  ].filter(Boolean) as Array<{ label: string; icon: typeof Users; onClick: () => void }>;
+
   return (
     <div className="space-y-6">
-      <div className="space-y-1.5">
-        <Breadcrumbs
-          items={[
-            { label: 'Dashboard', onClick: onNavigateHome },
-            { label: 'Admin & Executive' },
-          ]}
-        />
-        <h1 className="klba-page-title">Admin &amp; Executive Suite</h1>
-        <p className="text-[15px] text-[var(--text-muted)]">
-          Governance controls, CEO review feed with rollback, operational KPIs, staff performance, and prebuilt reports.
-        </p>
+      {/* Executive Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <Breadcrumbs
+            items={[
+              { label: 'Dashboard', onClick: onNavigateHome },
+              { label: 'Admin & Executive Suite' },
+            ]}
+          />
+          <h1 className="klba-page-title">Admin &amp; Executive Suite</h1>
+          <p className="text-[14.5px] text-[var(--text-muted)] max-w-2xl">
+            Registry oversight, high-risk change approvals with rollback, system governance, worker quality metrics, and audit-ready reports.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button variant="secondary" onClick={handleRefreshActiveTab} disabled={refreshing}>
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </Button>
+          {currentUser.role === 'ceo' && pendingBadgeCount > 0 && tab !== 'reviews' && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setRevStatus('pending');
+                setTab('reviews');
+              }}
+            >
+              <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+              Review pending ({pendingBadgeCount})
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1 border-b border-[var(--line)] overflow-x-auto" role="tablist" aria-label="Admin and executive sections">
+      {/* Connected Administration Modules Bar */}
+      {suiteLinks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-[var(--shadow-xs)]">
+          <span className="text-[12.5px] font-semibold text-[var(--text-muted)] mr-1">
+            Administration modules:
+          </span>
+          {suiteLinks.map((lnk) => {
+            const Icon = lnk.icon;
+            return (
+              <button
+                key={lnk.label}
+                type="button"
+                onClick={lnk.onClick}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-transparent hover:border-[var(--line)] hover:bg-[var(--bg-surface-muted)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Icon className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                {lnk.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Segmented Navigation Tabs */}
+      <div
+        className="flex items-center gap-1 border-b border-[var(--line)] overflow-x-auto"
+        role="tablist"
+        aria-label="Admin and executive sections"
+      >
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -410,957 +486,887 @@ export function AdminExecutivePage({
                 setTab(t.id);
                 setSelectedWorkerId(null);
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-[13.5px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-[13.5px] font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'border-[#3E7D1F] text-[var(--text-primary)]'
+                  ? 'border-[var(--green-700)] text-[var(--text-primary)]'
                   : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--line-strong)]'
               }`}
             >
-              <Icon className={`w-4 h-4 ${active ? 'text-[#3E7D1F] dark:text-[#B0E888]' : ''}`} aria-hidden="true" />
+              <Icon
+                className={`w-4 h-4 ${active ? 'text-[#3E7D1F] dark:text-[#B0E888]' : ''}`}
+                aria-hidden="true"
+              />
               {t.label}
             </button>
           );
         })}
       </div>
 
-      {/* 1. CEO DASHBOARD */}
-      {tab === 'dashboard' && (
-        <div className="space-y-5">
-          {dashLoading || !dash ? (
-            <Card>
-              <SkeletonTable rows={5} />
-            </Card>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <Card className="space-y-1">
-                  <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                    Farms Registered
-                  </p>
-                  <p className="text-[28px] font-bold tabular-nums">{dash.cards.totalFarms}</p>
-                  <p className="text-[12px] text-[var(--status-verified-fg)] font-bold">
-                    {dash.cards.verifiedFarms} verified
-                  </p>
-                </Card>
-                <Card className="space-y-1">
-                  <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                    Animals Registered
-                  </p>
-                  <p className="text-[28px] font-bold tabular-nums">{dash.cards.totalAnimals}</p>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    <strong>{dash.cards.verifiedAnimals}</strong> verified ·{' '}
-                    <strong>{dash.cards.awaitingAnimals}</strong> waiting
-                  </p>
-                </Card>
-                <Card className="space-y-1">
-                  <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                    Revenue Collected
-                  </p>
-                  <p className="text-[26px] font-bold tabular-nums text-[var(--status-verified-fg)]">
-                    KES {dash.cards.revenueCollectedKes.toLocaleString()}
-                  </p>
-                  <p className="text-[12px] text-[var(--maroon)] font-bold">
-                    Outstanding: KES {dash.cards.outstandingKes.toLocaleString()}
-                  </p>
-                </Card>
-                <Card className="space-y-1">
-                  <p className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                    Certificates &amp; Alerts
-                  </p>
-                  <p className="text-[28px] font-bold tabular-nums">{dash.cards.certificatesIssued}</p>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    {dash.cards.pendingReviewsTotal} pending reviews
-                    {dash.cards.highRiskPendingReviews > 0 && (
-                      <span className="text-[var(--maroon)] font-bold">
-                        {' '}· {dash.cards.highRiskPendingReviews} high-risk
-                      </span>
-                    )}
-                  </p>
-                </Card>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <Card className="space-y-2">
-                  <h2 className="klba-section-heading">Verified vs Waiting Animals</h2>
-                  <div className="h-[260px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={dash.verificationSplit}
-                          dataKey="value"
-                          nameKey="name"
-                          outerRadius={88}
-                          label
-                        >
-                          {dash.verificationSplit.map((entry, idx) => (
-                            <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                        <Legend />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                </Card>
-
-                <Card className="space-y-2">
-                  <h2 className="klba-section-heading">Revenue Collected vs Outstanding (KES)</h2>
-                  <div className="h-[260px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dash.revenueSplit}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E0E0E0" />
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip />
-                        <Bar dataKey="value" name="KES" radius={[6, 6, 0, 0]}>
-                          {dash.revenueSplit.map((entry, idx) => (
-                            <Cell key={entry.name} fill={REV_COLORS[idx % REV_COLORS.length]} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </Card>
-
-                <Card className="space-y-2">
-                  <h2 className="klba-section-heading">Top Regions (Farms &amp; Animals)</h2>
-                  <div className="h-[280px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dash.topRegions} margin={{ bottom: 24 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E0E0E0" />
-                        <XAxis dataKey="region" angle={-20} textAnchor="end" interval={0} fontSize={11} />
-                        <YAxis allowDecimals={false} fontSize={11} />
-                        <Tooltip />
-                        <Legend />
-                        <Bar dataKey="farms" name="Farms" fill="#3E7D1F" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="animals" name="Animals" fill="#7B1113" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </Card>
-
-                <Card className="space-y-2">
-                  <h2 className="klba-section-heading">Monthly Registrations Trend</h2>
-                  <div className="h-[280px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={dash.monthlyTrend}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E0E0E0" />
-                        <XAxis dataKey="month" fontSize={11} />
-                        <YAxis allowDecimals={false} fontSize={11} />
-                        <Tooltip />
-                        <Legend />
-                        <Line type="monotone" dataKey="farms" name="Farms" stroke="#3E7D1F" strokeWidth={2.5} />
-                        <Line type="monotone" dataKey="animals" name="Animals" stroke="#7B1113" strokeWidth={2.5} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </Card>
-              </div>
-
-              <Card className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="klba-section-heading">Worker Activity Summary</h2>
-                  <Button variant="secondary" onClick={() => setTab('workers')}>
-                    Open full performance view
-                  </Button>
-                </div>
-                <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
-                  <table className="w-full text-left border-collapse text-[14px]">
-                    <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
-                      <tr>
-                        <th className="px-3 py-2 font-bold">Staff Member</th>
-                        <th className="px-3 py-2 font-bold">Role</th>
-                        <th className="px-3 py-2 font-bold">Region</th>
-                        <th className="px-3 py-2 font-bold text-right">Visits</th>
-                        <th className="px-3 py-2 font-bold text-right">Verified</th>
-                        <th className="px-3 py-2 font-bold text-right">Quality %</th>
-                        <th className="px-3 py-2 font-bold text-right">Actions Logged</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--line)]">
-                      {dash.workerActivity.map((w) => (
-                        <tr key={w.userId} className="hover:bg-[var(--bg-zebra)]">
-                          <td className="px-3 py-2 font-bold">{w.name}</td>
-                          <td className="px-3 py-2">{formatRoleLabel(w.role)}</td>
-                          <td className="px-3 py-2">{w.region}</td>
-                          <td className="px-3 py-2 text-right tabular-nums">{w.visitsCompleted}</td>
-                          <td className="px-3 py-2 text-right tabular-nums">{w.animalsVerified}</td>
-                          <td className="px-3 py-2 text-right tabular-nums font-bold">{w.qualityScorePct}%</td>
-                          <td className="px-3 py-2 text-right tabular-nums">{w.totalActionsLogged}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+      {/* Tab Content Panel */}
+      <div key={tab} className="klba-page-enter">
+        {/* 1. CEO DASHBOARD */}
+        {tab === 'dashboard' && (
+          <div className="space-y-5">
+            {dashLoading || !dash ? (
+              <Card>
+                <SkeletonTable rows={5} />
               </Card>
-            </>
-          )}
-        </div>
-      )}
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <Card className="flex flex-col justify-between gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--text-muted)]">
+                        Farms Registered
+                      </span>
+                      <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#E5F5D7] text-[#265E10] dark:bg-[#1F3B13] dark:text-[#B0E888]">
+                        <Building2 className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[28px] font-bold tracking-[-0.02em] tabular-nums leading-tight">
+                        {dash.cards.totalFarms}
+                      </p>
+                      <p className="text-[12.5px] text-[var(--status-verified-fg)] font-semibold mt-1 tabular-nums">
+                        {dash.cards.verifiedFarms} verified farms
+                      </p>
+                    </div>
+                  </Card>
 
-      {/* 2. CEO REVIEW FEED */}
-      {tab === 'reviews' && (
-        <div className="space-y-5">
-          <Card className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="klba-section-heading">Live IT Admin &amp; High-Risk Change Feed</h2>
-                <p className="text-[13px] text-[var(--text-muted)]">
-                  Newest first. Removing a change rolls back future settings without altering already-issued invoices, certificates, or verified animals.
-                </p>
+                  <Card className="flex flex-col justify-between gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--text-muted)]">
+                        Animals Registered
+                      </span>
+                      <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#E8EEF9] text-[#2E4B8A] dark:bg-[#1B2B4A] dark:text-[#9BB8F0]">
+                        <PawPrint className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[28px] font-bold tracking-[-0.02em] tabular-nums leading-tight">
+                        {dash.cards.totalAnimals}
+                      </p>
+                      <p className="text-[12.5px] text-[var(--text-muted)] mt-1 tabular-nums">
+                        <strong className="text-[var(--text-primary)]">{dash.cards.verifiedAnimals}</strong> verified ·{' '}
+                        <strong className="text-[var(--text-primary)]">{dash.cards.awaitingAnimals}</strong> waiting
+                      </p>
+                    </div>
+                  </Card>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportKey('revenue');
+                      setTab('reports');
+                    }}
+                    className="text-left rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-xs)] hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-sm)] transition-all duration-150 flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="text-[13px] font-semibold text-[var(--text-muted)]">
+                        Revenue Collected
+                      </span>
+                      <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#E5F5D7] text-[#265E10] dark:bg-[#1F3B13] dark:text-[#B0E888]">
+                        <Wallet className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[24px] font-bold tracking-[-0.02em] tabular-nums text-[var(--status-verified-fg)] leading-tight">
+                        KES {dash.cards.revenueCollectedKes.toLocaleString('en-KE')}
+                      </p>
+                      <p className="text-[12.5px] text-[var(--status-error-fg)] font-semibold mt-1 tabular-nums">
+                        Outstanding: KES {dash.cards.outstandingKes.toLocaleString('en-KE')}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRevStatus(dash.cards.pendingReviewsTotal > 0 ? 'pending' : 'all');
+                      setTab('reviews');
+                    }}
+                    className="text-left rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-xs)] hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-sm)] transition-all duration-150 flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="text-[13px] font-semibold text-[var(--text-muted)]">
+                        Certificates &amp; Alerts
+                      </span>
+                      <span className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#FEF3DB] text-[#945600] dark:bg-[#46320E] dark:text-[#FFD27D]">
+                        <Award className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[28px] font-bold tracking-[-0.02em] tabular-nums leading-tight">
+                        {dash.cards.certificatesIssued}
+                      </p>
+                      <p className="text-[12.5px] text-[var(--text-muted)] mt-1 tabular-nums">
+                        {dash.cards.pendingReviewsTotal} pending reviews
+                        {dash.cards.highRiskPendingReviews > 0 && (
+                          <span className="text-[var(--status-error-fg)] font-semibold">
+                            {' '}· {dash.cards.highRiskPendingReviews} high-risk
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                <ExecutiveCharts dash={dash} />
+
+                <Card className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="klba-section-heading">Worker Activity Summary</h2>
+                      <p className="text-[12.5px] text-[var(--text-muted)] mt-0.5">
+                        Top active registry staff — select any row to inspect their full audit timeline.
+                      </p>
+                    </div>
+                    <Button variant="secondary" size="sm" onClick={() => setTab('workers')}>
+                      Open full performance view
+                    </Button>
+                  </div>
+                  <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+                    <table className="w-full text-left border-collapse text-[14px]">
+                      <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
+                        <tr>
+                          <th className="px-3.5 py-2.5 font-semibold">Staff Member</th>
+                          <th className="px-3.5 py-2.5 font-semibold">Role</th>
+                          <th className="px-3.5 py-2.5 font-semibold">Region</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Visits</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Verified</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Quality %</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Actions Logged</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--line)]">
+                        {dash.workerActivity.map((w) => (
+                          <tr
+                            key={w.userId}
+                            onClick={() => openWorkerProfile(w.userId)}
+                            className="cursor-pointer hover:bg-[var(--bg-zebra)] transition-colors"
+                          >
+                            <td className="px-3.5 py-2.5 font-semibold text-[var(--text-link)]">
+                              {w.name}
+                            </td>
+                            <td className="px-3.5 py-2.5">{formatRoleLabel(w.role)}</td>
+                            <td className="px-3.5 py-2.5 text-[var(--text-muted)]">{w.region}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.visitsCompleted}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.animalsVerified}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums font-semibold">
+                              {w.qualityScorePct}%
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.totalActionsLogged}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 2. CEO REVIEW FEED */}
+        {tab === 'reviews' && (
+          <div className="space-y-5">
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="klba-section-heading">Live IT Admin &amp; High-Risk Change Feed</h2>
+                  <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                    Newest first. Rolling back reverts future configuration without altering already-issued invoices, certificates, or verified animals.
+                  </p>
+                </div>
+                {currentUser.role !== 'ceo' && (
+                  <StatusChip status="locked" label="CEO approval required for sign-off" />
+                )}
               </div>
-              <div className="flex flex-wrap gap-2">
+
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_190px_190px] gap-3 items-end">
+                <div className="space-y-1.5">
+                  <label htmlFor="rev-search" className="block text-[13.5px] font-semibold text-[var(--text-primary)]">
+                    Search changes
+                  </label>
+                  <div className="relative">
+                    <Search
+                      className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="rev-search"
+                      type="search"
+                      value={revSearch}
+                      onChange={(e) => setRevSearch(e.target.value)}
+                      placeholder="Filter by summary, actor, entity, or rollback note..."
+                      className="w-full min-h-[42px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-10 pr-3.5 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue)] focus:ring-2 focus:ring-[var(--focus-ring)]/20"
+                    />
+                  </div>
+                </div>
                 <SelectField id="rev-status" label="Status" value={revStatus} onChange={(e) => setRevStatus(e.target.value)}>
                   <option value="all">All statuses</option>
                   <option value="pending">Pending review</option>
                   <option value="approved">Approved</option>
                   <option value="rolled_back">Rolled back</option>
                 </SelectField>
-                <SelectField id="rev-risk" label="Risk" value={revRisk} onChange={(e) => setRevRisk(e.target.value)}>
+                <SelectField id="rev-risk" label="Risk level" value={revRisk} onChange={(e) => setRevRisk(e.target.value)}>
                   <option value="all">All levels</option>
                   <option value="high">High risk only</option>
                   <option value="normal">Normal</option>
                 </SelectField>
               </div>
-            </div>
 
-            {revLoading ? (
-              <SkeletonTable rows={5} />
-            ) : reviews.length === 0 ? (
-              <EmptyState
-                message="No changes match the current filters."
-                actionLabel="Show all changes"
-                onAction={() => {
-                  setRevStatus('all');
-                  setRevRisk('all');
-                }}
-              />
-            ) : (
-              <div className="space-y-3">
-                {reviews.map((r) => {
-                  const chip = mapReviewStatus(r.status);
-                  const isHigh = r.riskLevel === 'high';
-                  return (
-                    <div
-                      key={r.id}
-                      className={`rounded-xl border p-4 space-y-3 ${
-                        isHigh && r.status === 'pending'
-                          ? 'border-[var(--maroon)] bg-[#FFF7F7]'
-                          : 'border-[var(--line)] bg-[var(--bg-surface)]'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {isHigh && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--maroon)] px-2 py-0.5 text-[11px] font-bold text-white">
-                                <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                                HIGH RISK
+              {revLoading ? (
+                <SkeletonTable rows={5} />
+              ) : filteredReviews.length === 0 ? (
+                <EmptyState
+                  message="No changes match the current filters."
+                  actionLabel="Show all changes"
+                  onAction={() => {
+                    setRevStatus('all');
+                    setRevRisk('all');
+                    setRevSearch('');
+                  }}
+                />
+              ) : (
+                <div className="space-y-3">
+                  {filteredReviews.map((r) => {
+                    const chip = mapReviewStatus(r.status);
+                    const isHigh = r.riskLevel === 'high';
+                    const highlightPending = isHigh && r.status === 'pending';
+                    return (
+                      <div
+                        key={r.id}
+                        className={`rounded-xl border p-4 space-y-3 transition-colors ${
+                          highlightPending
+                            ? 'border-[var(--status-error-border)] bg-[var(--status-error-bg)]/45'
+                            : 'border-[var(--line)] bg-[var(--bg-surface)]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                              <StatusChip status={chip.kind} label={chip.label} />
+                              <span className="font-semibold text-[var(--text-muted)] capitalize">
+                                {r.entityType.replace(/_/g, ' ')}
                               </span>
-                            )}
-                            <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                              {r.entityType.replace(/_/g, ' ')}
-                            </span>
-                            <StatusChip status={chip.kind} label={chip.label} />
+                              {isHigh && (
+                                <span className="inline-flex items-center gap-1 font-semibold text-[var(--status-error-fg)]">
+                                  <span aria-hidden="true">·</span>
+                                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                                  High risk
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[15px] font-semibold text-[var(--text-primary)]">{r.summary}</p>
+                            <p className="text-[12.5px] text-[var(--text-muted)]">
+                              By <strong className="text-[var(--text-primary)]">{r.madeByName}</strong> ·{' '}
+                              <span className="tabular-nums">{new Date(r.madeAt).toLocaleString('en-KE')}</span>
+                              {r.reviewNote && (
+                                <span> · Note: <em>{r.reviewNote}</em></span>
+                              )}
+                            </p>
                           </div>
-                          <p className="text-[15px] font-bold">{r.summary}</p>
-                          <p className="text-[12px] text-[var(--text-muted)]">
-                            By <strong>{r.madeByName}</strong> · {new Date(r.madeAt).toLocaleString('en-KE')}
-                            {r.reviewNote && (
-                              <span> · Note: <em>{r.reviewNote}</em></span>
-                            )}
-                          </p>
-                        </div>
 
-                        {currentUser.role === 'ceo' && r.status === 'pending' && (
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant="primary"
-                              disabled={revBusyId === r.id}
-                              onClick={async () => {
-                                setRevBusyId(r.id);
-                                try {
-                                  await foundationApi.approveChangeReview(r.id);
-                                  onShowToast('success', 'Change approved.');
-                                  await loadReviews();
-                                } catch (err) {
-                                  onShowToast('error', err instanceof Error ? err.message : 'Approval failed.');
-                                } finally {
-                                  setRevBusyId(null);
-                                }
-                              }}
-                            >
-                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                              Approve
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              disabled={revBusyId === r.id}
-                              onClick={() => {
-                                setRollbackTarget(r);
-                                setRollbackReason('');
-                                setRollbackError(null);
-                              }}
-                            >
-                              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                              Remove / Roll back
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
-                        <div className="rounded-lg bg-[var(--bg-zebra)] border border-[var(--line)] p-2.5 overflow-x-auto">
-                          <p className="font-bold text-[var(--text-muted)] mb-1">Old Value</p>
-                          <pre className="whitespace-pre-wrap font-mono text-[11px]">{formatJsonCompact(r.oldValue)}</pre>
-                        </div>
-                        <div className="rounded-lg bg-[#F5FBF0] border border-[#CFE5BE] p-2.5 overflow-x-auto">
-                          <p className="font-bold text-[var(--status-verified-fg)] mb-1">New Value</p>
-                          <pre className="whitespace-pre-wrap font-mono text-[11px]">{formatJsonCompact(r.newValue)}</pre>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          {currentUser.role === 'ceo' && (
-            <Card className="space-y-3">
-              <h2 className="klba-section-heading">Account Block / Unblock Control</h2>
-              <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
-                <table className="w-full text-left border-collapse text-[14px]">
-                  <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
-                    <tr>
-                      <th className="px-3 py-2 font-bold">Name</th>
-                      <th className="px-3 py-2 font-bold">Email</th>
-                      <th className="px-3 py-2 font-bold">Role</th>
-                      <th className="px-3 py-2 font-bold">Region</th>
-                      <th className="px-3 py-2 font-bold">Status</th>
-                      <th className="px-3 py-2 font-bold text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--line)]">
-                    {revUsers.map((u) => (
-                      <tr key={u.id}>
-                        <td className="px-3 py-2 font-bold">{u.name}</td>
-                        <td className="px-3 py-2">{u.email}</td>
-                        <td className="px-3 py-2">{formatRoleLabel(u.role)}</td>
-                        <td className="px-3 py-2">{u.region}</td>
-                        <td className="px-3 py-2">
-                          <StatusChip status={u.blocked ? 'error' : 'verified'} label={u.blocked ? 'Blocked' : 'Active'} />
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          {u.id !== currentUser.id && (
-                            <Button
-                              variant="secondary"
-                              onClick={async () => {
-                                try {
-                                  await foundationApi.ceoBlockUser(u.id, !u.blocked);
-                                  onShowToast('success', `${u.name} ${!u.blocked ? 'blocked' : 'unblocked'}.`);
-                                  await loadReviews();
-                                } catch (err) {
-                                  onShowToast('error', err instanceof Error ? err.message : 'Action failed.');
-                                }
-                              }}
-                            >
-                              {u.blocked ? <Unlock className="w-4 h-4" aria-hidden="true" /> : <Lock className="w-4 h-4" aria-hidden="true" />}
-                              {u.blocked ? 'Unblock' : 'Block'}
-                            </Button>
+                          {currentUser.role === 'ceo' && r.status === 'pending' && (
+                            <div className="flex flex-wrap gap-2 shrink-0">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={revBusyId === r.id}
+                                onClick={async () => {
+                                  setRevBusyId(r.id);
+                                  try {
+                                    await foundationApi.approveChangeReview(r.id);
+                                    onShowToast('success', 'Change approved.');
+                                    await loadReviews();
+                                  } catch (err) {
+                                    onShowToast('error', err instanceof Error ? err.message : 'Approval failed.');
+                                  } finally {
+                                    setRevBusyId(null);
+                                  }
+                                }}
+                              >
+                                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                                Approve
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={revBusyId === r.id}
+                                onClick={() => {
+                                  setRollbackTarget(r);
+                                  setRollbackReason('');
+                                  setRollbackError(null);
+                                }}
+                              >
+                                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                                Remove / Roll back
+                              </Button>
+                            </div>
                           )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-        </div>
-      )}
+                        </div>
 
-      {/* 3. IT ADMIN TOOLS */}
-      {tab === 'tools' && (
-        <div className="space-y-5">
-          {overviewLoading || !overview ? (
-            <Card>
-              <SkeletonTable rows={6} />
-            </Card>
-          ) : (
-            <>
-              {/* Min Lactation Cert Records & General Settings */}
-              <Card className="space-y-4">
-                <h2 className="klba-section-heading">System &amp; Lactation Certificate Settings</h2>
-                <form onSubmit={handleSaveSettings} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                  <TextField
-                    id="set-min-lact"
-                    label="Min verified milk records for lactation cert"
-                    type="number"
-                    min={1}
-                    value={minLact}
-                    onChange={(e) => setMinLact(e.target.value)}
-                  />
-                  <TextField
-                    id="set-sync"
-                    label="Inspector offline sync interval (seconds)"
-                    type="number"
-                    min={5}
-                    value={syncSecs}
-                    onChange={(e) => setSyncSecs(e.target.value)}
-                  />
-                  <label className="flex items-center gap-2 min-h-[44px] text-[14px] font-bold">
-                    <input
-                      type="checkbox"
-                      checked={dataSaver}
-                      onChange={(e) => setDataSaver(e.target.checked)}
-                      className="w-4 h-4"
-                    />
-                    Default photo data saver (Wi-Fi only)
-                  </label>
-                  <div className="sm:col-span-3">
-                    <Button type="submit" variant="primary" disabled={savingSettings}>
-                      <Save className="w-4 h-4" aria-hidden="true" />
-                      {savingSettings ? 'Saving...' : 'Save system settings'}
-                    </Button>
-                  </div>
-                </form>
-              </Card>
-
-              {/* Herd Book Number Templates */}
-              <Card className="space-y-4">
-                <h2 className="klba-section-heading">Herd Book Number Templates</h2>
-                <form onSubmit={handleSaveTemplates} className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <TextField
-                      id="hb-prefix"
-                      label="K Number Prefix"
-                      value={kPrefix}
-                      onChange={(e) => setKPrefix(e.target.value.toUpperCase())}
-                    />
-                    <TextField
-                      id="hb-vol"
-                      label="Herd Book Volume (Roman numeral integer)"
-                      type="number"
-                      min={1}
-                      max={3999}
-                      value={hbVolume}
-                      onChange={(e) => setHbVolume(e.target.value)}
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {(['Pedigree', 'Purebred', 'Foundation', 'Pool'] as AnimalClass[]).map((cls) => (
-                      <TextField
-                        key={cls}
-                        id={`hb-tpl-${cls}`}
-                        label={`${cls} template`}
-                        value={hbTemplates[cls] ?? ''}
-                        onChange={(e) =>
-                          setHbTemplates((prev) => ({ ...prev, [cls]: e.target.value }))
-                        }
-                      />
-                    ))}
-                  </div>
-                  <Button type="submit" variant="primary" disabled={savingTemplates}>
-                    <Save className="w-4 h-4" aria-hidden="true" />
-                    {savingTemplates ? 'Saving...' : 'Save herd book templates'}
-                  </Button>
-                </form>
-              </Card>
-
-              {/* Breed Purpose Tags */}
-              <Card className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="klba-section-heading">Breed Purpose Tags</h2>
-                  <Button variant="secondary" onClick={onOpenBreedsRules}>
-                    Open full Breeds &amp; Rules page
-                  </Button>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
+                          <div className="rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--line)] p-3 overflow-x-auto">
+                            <p className="font-semibold text-[var(--text-muted)] mb-1">Previous Value</p>
+                            <pre className="whitespace-pre-wrap font-mono text-[11.5px] text-[var(--text-primary)] leading-relaxed">
+                              {formatJsonCompact(r.oldValue)}
+                            </pre>
+                          </div>
+                          <div className="rounded-lg bg-[var(--status-verified-bg)]/45 border border-[var(--status-verified-border)] p-3 overflow-x-auto">
+                            <p className="font-semibold text-[var(--status-verified-fg)] mb-1">Updated Value</p>
+                            <pre className="whitespace-pre-wrap font-mono text-[11.5px] text-[var(--text-primary)] leading-relaxed">
+                              {formatJsonCompact(r.newValue)}
+                            </pre>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
+              )}
+            </Card>
+
+            {currentUser.role === 'ceo' && (
+              <Card className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="klba-section-heading">Account Block / Unblock Control</h2>
+                    <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                      Immediately suspend or restore login access for any user account.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search
+                        className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        aria-label="Search accounts"
+                        value={userSearch}
+                        onChange={(e) => setUserSearch(e.target.value)}
+                        placeholder="Search name, email, region..."
+                        className="min-h-[38px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-9 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      />
+                    </div>
+                    <select
+                      aria-label="Filter accounts by type"
+                      value={userRoleFilter}
+                      onChange={(e) => setUserRoleFilter(e.target.value)}
+                      className="min-h-[38px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-[13px] font-semibold text-[var(--text-primary)]"
+                    >
+                      <option value="all">All accounts ({revUsers.length})</option>
+                      <option value="employees">Staff &amp; Leadership</option>
+                      <option value="farmer">Farmers</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
                   <table className="w-full text-left border-collapse text-[14px]">
                     <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
                       <tr>
-                        <th className="px-3 py-2 font-bold">Code</th>
-                        <th className="px-3 py-2 font-bold">Breed</th>
-                        <th className="px-3 py-2 font-bold">Species</th>
-                        <th className="px-3 py-2 font-bold">Purpose Tag</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Name</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Email</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Role</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Region</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Status</th>
+                        <th className="px-3.5 py-2.5 font-semibold text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--line)]">
-                      {overview.breeds.map((b) => (
-                        <tr key={b.id}>
-                          <td className="px-3 py-2 font-mono font-bold">{b.code}</td>
-                          <td className="px-3 py-2 font-bold">{b.name}</td>
-                          <td className="px-3 py-2 capitalize">{b.species}</td>
-                          <td className="px-3 py-2">
-                            <select
-                              aria-label={`Purpose for ${b.name}`}
-                              disabled={breedBusyId === b.id}
-                              value={b.purpose}
-                              onChange={async (e) => {
-                                const nextPurpose = e.target.value as BreedPurpose;
-                                setBreedBusyId(b.id);
-                                try {
-                                  await foundationApi.updateBreedPurpose(b.id, { purpose: nextPurpose });
-                                  onShowToast('success', `${b.name} purpose changed to ${nextPurpose}.`);
-                                  await loadOverview();
-                                } catch (err) {
-                                  onShowToast('error', err instanceof Error ? err.message : 'Update failed.');
-                                } finally {
-                                  setBreedBusyId(null);
-                                }
-                              }}
-                              className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[13px] font-bold"
-                            >
-                              <option value="dairy">Dairy</option>
-                              <option value="beef">Beef</option>
-                              <option value="both">Both</option>
-                              <option value="unknown">Unknown</option>
-                            </select>
+                      {filteredRevUsers.map((u) => (
+                        <tr key={u.id} className="hover:bg-[var(--bg-zebra)] transition-colors">
+                          <td className="px-3.5 py-2.5 font-semibold">{u.name}</td>
+                          <td className="px-3.5 py-2.5 text-[var(--text-muted)]">{u.email}</td>
+                          <td className="px-3.5 py-2.5">{formatRoleLabel(u.role)}</td>
+                          <td className="px-3.5 py-2.5 text-[var(--text-muted)]">{u.region}</td>
+                          <td className="px-3.5 py-2.5">
+                            <StatusChip status={u.blocked ? 'error' : 'verified'} label={u.blocked ? 'Blocked' : 'Active'} />
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right">
+                            {u.id !== currentUser.id ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={blockBusyId === u.id}
+                                onClick={async () => {
+                                  setBlockBusyId(u.id);
+                                  try {
+                                    await foundationApi.ceoBlockUser(u.id, !u.blocked);
+                                    onShowToast('success', `${u.name} ${!u.blocked ? 'blocked' : 'unblocked'}.`);
+                                    await loadReviews();
+                                  } catch (err) {
+                                    onShowToast('error', err instanceof Error ? err.message : 'Action failed.');
+                                  } finally {
+                                    setBlockBusyId(null);
+                                  }
+                                }}
+                              >
+                                {u.blocked ? (
+                                  <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
+                                ) : (
+                                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                                {u.blocked ? 'Unblock' : 'Block'}
+                              </Button>
+                            ) : (
+                              <span className="text-[12px] text-[var(--text-muted)]">Current session</span>
+                            )}
                           </td>
                         </tr>
                       ))}
+                      {filteredRevUsers.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-6 text-center text-[13.5px] text-[var(--text-muted)]">
+                            No accounts match your search filter.
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
               </Card>
+            )}
+          </div>
+        )}
 
-              {/* Active Class Rule Tables */}
-              <Card className="space-y-3">
-                <h2 className="klba-section-heading">Class Grading Rule Table (Active Versions)</h2>
-                <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
-                  <table className="w-full text-left border-collapse text-[14px]">
-                    <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
-                      <tr>
-                        <th className="px-3 py-2 font-bold">Breed Group</th>
-                        <th className="px-3 py-2 font-bold">Dam × Sire</th>
-                        <th className="px-3 py-2 font-bold">Resulting Class</th>
-                        <th className="px-3 py-2 font-bold">Version</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--line)]">
-                      {overview.classRules
-                        .filter((r) => r.active)
-                        .slice(0, 20)
-                        .map((rule) => (
-                          <tr key={rule.id}>
-                            <td className="px-3 py-2 font-bold">{rule.breedGroup}</td>
-                            <td className="px-3 py-2">{rule.damClass} × {rule.sireClass}</td>
-                            <td className="px-3 py-2">
-                              <select
-                                aria-label={`Resulting class for ${rule.breedGroup} ${rule.damClass} x ${rule.sireClass}`}
-                                disabled={ruleBusyId === rule.id}
-                                value={rule.resultingClass}
-                                onChange={async (e) => {
-                                  const nextClass = e.target.value as AnimalClass;
-                                  setRuleBusyId(rule.id);
-                                  try {
-                                    await foundationApi.updateClassRule(rule.id, nextClass);
-                                    onShowToast('success', 'Rule updated (new version saved, CEO alerted).');
-                                    await loadOverview();
-                                  } catch (err) {
-                                    onShowToast('error', err instanceof Error ? err.message : 'Rule update failed.');
-                                  } finally {
-                                    setRuleBusyId(null);
-                                  }
-                                }}
-                                className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[13px] font-bold"
-                              >
-                                <option value="Pool">Pool</option>
-                                <option value="Foundation">Foundation</option>
-                                <option value="Purebred">Purebred</option>
-                                <option value="Pedigree">Pedigree</option>
-                              </select>
-                            </td>
-                            <td className="px-3 py-2 font-mono">v{rule.version}</td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
+        {/* 3. IT ADMIN TOOLS */}
+        {tab === 'tools' && (
+          <AdminToolsSection
+            loading={overviewLoading}
+            overview={overview}
+            onRefresh={loadOverview}
+            onOpenBreedsRules={onOpenBreedsRules}
+            onOpenNumbering={onOpenNumbering}
+            onShowToast={onShowToast}
+          />
+        )}
 
-              {/* Notification Rules */}
-              <Card className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="klba-section-heading">Notification Rules</h2>
-                  <Button variant="primary" disabled={savingNotifs} onClick={handleSaveNotifRules}>
-                    <Save className="w-4 h-4" aria-hidden="true" />
-                    {savingNotifs ? 'Saving...' : 'Save notification rules'}
-                  </Button>
-                </div>
-                <div className="space-y-2">
-                  {notifRules.map((rule, idx) => (
-                    <div
-                      key={rule.id}
-                      className="rounded-lg border border-[var(--line)] bg-[var(--bg-zebra)] p-3 flex flex-wrap items-center justify-between gap-3 text-[14px]"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold">{rule.label}</span>
-                          {rule.highRisk && (
-                            <span className="rounded bg-[var(--maroon)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              HIGH RISK
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[12px] text-[var(--text-muted)]">
-                          Recipients: {rule.recipientRoles.join(', ')} · Channels: {rule.channels.join(', ')}
+        {/* 4. WORKER PERFORMANCE */}
+        {tab === 'workers' && (
+          <div className="space-y-4">
+            {selectedWorkerId ? (
+              profileLoading || !workerProfile ? (
+                <Card className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <Button variant="secondary" size="sm" onClick={() => setSelectedWorkerId(null)}>
+                      <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                      Back to table
+                    </Button>
+                    <span className="text-[14px] text-[var(--text-muted)]">Loading staff timeline...</span>
+                  </div>
+                  <SkeletonTable rows={5} />
+                </Card>
+              ) : (
+                <Card className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button variant="secondary" size="sm" onClick={() => setSelectedWorkerId(null)}>
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        Back to table
+                      </Button>
+                      <div>
+                        <h2 className="klba-section-heading">{workerProfile.metric.name}</h2>
+                        <p className="text-[13px] text-[var(--text-muted)]">
+                          {formatRoleLabel(workerProfile.metric.role)} · {workerProfile.metric.region} · {workerProfile.metric.email}
                         </p>
                       </div>
-                      <label className="inline-flex items-center gap-2 font-bold text-[13px]">
-                        <input
-                          type="checkbox"
-                          checked={rule.enabled}
-                          onChange={(e) =>
-                            setNotifRules((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, enabled: e.target.checked } : x))
-                            )
-                          }
-                          className="w-4 h-4"
-                        />
-                        Enabled
-                      </label>
                     </div>
-                  ))}
-                </div>
-              </Card>
-
-              {/* Learn Pages */}
-              <Card className="space-y-3">
-                <h2 className="klba-section-heading">Learn Pages</h2>
-                {overview.learnPages.length === 0 ? (
-                  <p className="text-[14px] text-[var(--text-muted)]">No Learn pages found.</p>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {overview.learnPages.map((p) => (
-                      <div key={p.id} className="rounded-lg border border-[var(--line)] p-3.5 space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-bold">{p.title}</p>
-                            <p className="text-[12px] text-[var(--text-muted)]">{p.breedName}</p>
-                          </div>
-                          <Button variant="secondary" onClick={() => setEditingLearn({ ...p })}>
-                            Edit
-                          </Button>
-                        </div>
-                        <p className="text-[13px] text-[var(--text-muted)] line-clamp-2">{p.summary}</p>
-                      </div>
-                    ))}
+                    <StatusChip
+                      status={workerProfile.metric.qualityScorePct >= 80 ? 'verified' : 'pending'}
+                      label={`Quality Score: ${workerProfile.metric.qualityScorePct}%`}
+                    />
                   </div>
-                )}
-              </Card>
-            </>
-          )}
-        </div>
-      )}
 
-      {/* 4. WORKER PERFORMANCE */}
-      {tab === 'workers' && (
-        <div className="space-y-4">
-          {selectedWorkerId && workerProfile ? (
-            <Card className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Button variant="secondary" onClick={() => setSelectedWorkerId(null)}>
-                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                    Back to table
-                  </Button>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 p-3.5">
+                      <p className="text-[12px] font-medium text-[var(--text-muted)]">Visits Done</p>
+                      <p className="text-[22px] font-bold tabular-nums mt-0.5">{workerProfile.metric.visitsCompleted}</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 p-3.5">
+                      <p className="text-[12px] font-medium text-[var(--text-muted)]">Appr / Rej</p>
+                      <p className="text-[22px] font-bold tabular-nums mt-0.5">
+                        {workerProfile.metric.approvals} / {workerProfile.metric.rejections}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 p-3.5">
+                      <p className="text-[12px] font-medium text-[var(--text-muted)]">Milk Verified</p>
+                      <p className="text-[22px] font-bold tabular-nums mt-0.5">{workerProfile.metric.milkEntriesVerified}</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 p-3.5">
+                      <p className="text-[12px] font-medium text-[var(--text-muted)]">Lab Tests</p>
+                      <p className="text-[22px] font-bold tabular-nums mt-0.5">{workerProfile.metric.labTestsEntered}</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 p-3.5">
+                      <p className="text-[12px] font-medium text-[var(--text-muted)]">Avg Action Time</p>
+                      <p className="text-[22px] font-bold tabular-nums mt-0.5">{workerProfile.metric.avgActionHours}h</p>
+                    </div>
+                    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 p-3.5">
+                      <p className="text-[12px] font-medium text-[var(--text-muted)]">Backlog / Corr.</p>
+                      <p className="text-[22px] font-bold tabular-nums mt-0.5">
+                        {workerProfile.metric.backlogCount} / {workerProfile.metric.correctionsNeeded}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <h3 className="text-[14.5px] font-semibold">
+                      Full Activity Timeline ({workerProfile.timeline.length})
+                    </h3>
+                    {workerProfile.timeline.length === 0 ? (
+                      <p className="text-[14px] text-[var(--text-muted)]">No logged actions in this date range.</p>
+                    ) : (
+                      <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+                        <table className="w-full text-left border-collapse text-[13px]">
+                          <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
+                            <tr>
+                              <th className="px-3.5 py-2.5 font-semibold">Time</th>
+                              <th className="px-3.5 py-2.5 font-semibold">Action</th>
+                              <th className="px-3.5 py-2.5 font-semibold">Entity</th>
+                              <th className="px-3.5 py-2.5 font-semibold">Record ID</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--line)]">
+                            {workerProfile.timeline.map((log) => (
+                              <tr key={log.id} className="hover:bg-[var(--bg-zebra)] transition-colors">
+                                <td className="px-3.5 py-2.5 whitespace-nowrap tabular-nums text-[var(--text-muted)]">
+                                  {new Date(log.timestamp).toLocaleString('en-KE')}
+                                </td>
+                                <td className="px-3.5 py-2.5 font-semibold">{log.action}</td>
+                                <td className="px-3.5 py-2.5">{log.entityType}</td>
+                                <td className="px-3.5 py-2.5 font-mono text-[12px] text-[var(--text-muted)]">
+                                  {log.entityId}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              )
+            ) : (
+              <Card className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="klba-section-heading">{workerProfile.metric.name}</h2>
-                    <p className="text-[13px] text-[var(--text-muted)]">
-                      {formatRoleLabel(workerProfile.metric.role)} · {workerProfile.metric.region} · {workerProfile.metric.email}
+                    <h2 className="klba-section-heading">Staff Performance &amp; Quality</h2>
+                    <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                      Click any staff member to inspect their complete audit timeline.
                     </p>
                   </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={wkExporting !== null}
+                      onClick={async () => {
+                        setWkExporting('csv');
+                        try {
+                          await foundationApi.downloadWorkersExport('csv', {
+                            dateFrom: wkFrom || undefined,
+                            dateTo: wkTo || undefined,
+                          });
+                          onShowToast('success', 'Staff performance CSV downloaded.');
+                        } catch (err) {
+                          onShowToast('error', err instanceof Error ? err.message : 'Export failed.');
+                        } finally {
+                          setWkExporting(null);
+                        }
+                      }}
+                    >
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                      {wkExporting === 'csv' ? 'Exporting...' : 'Excel (CSV)'}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={wkExporting !== null}
+                      onClick={async () => {
+                        setWkExporting('pdf');
+                        try {
+                          await foundationApi.downloadWorkersExport('pdf', {
+                            dateFrom: wkFrom || undefined,
+                            dateTo: wkTo || undefined,
+                          });
+                          onShowToast('success', 'Staff performance PDF downloaded.');
+                        } catch (err) {
+                          onShowToast('error', err instanceof Error ? err.message : 'Export failed.');
+                        } finally {
+                          setWkExporting(null);
+                        }
+                      }}
+                    >
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                      {wkExporting === 'pdf' ? 'Exporting...' : 'PDF Report'}
+                    </Button>
+                  </div>
                 </div>
-                <StatusChip
-                  status={workerProfile.metric.qualityScorePct >= 80 ? 'verified' : 'pending'}
-                  label={`Quality Score: ${workerProfile.metric.qualityScorePct}%`}
-                />
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-lg bg-[var(--bg-zebra)] p-3">
-                  <p className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Visits Done</p>
-                  <p className="text-[22px] font-bold tabular-nums">{workerProfile.metric.visitsCompleted}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                  <div className="space-y-1.5">
+                    <label htmlFor="wk-search" className="block text-[13.5px] font-semibold text-[var(--text-primary)]">
+                      Search staff
+                    </label>
+                    <div className="relative">
+                      <Search
+                        className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="wk-search"
+                        type="search"
+                        value={wkSearch}
+                        onChange={(e) => setWkSearch(e.target.value)}
+                        placeholder="Name, email, region..."
+                        className="w-full min-h-[42px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-9 pr-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      />
+                    </div>
+                  </div>
+                  <SelectField id="wk-role" label="Role" value={wkRole} onChange={(e) => setWkRole(e.target.value)}>
+                    <option value="all">All roles</option>
+                    {wkRolesList.map((r) => (
+                      <option key={r} value={r}>
+                        {formatRoleLabel(r as User['role'])}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField id="wk-region" label="Region" value={wkRegion} onChange={(e) => setWkRegion(e.target.value)}>
+                    <option value="all">All regions</option>
+                    {wkRegionsList.map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </SelectField>
+                  <TextField id="wk-from" label="From date" type="date" value={wkFrom} onChange={(e) => setWkFrom(e.target.value)} />
+                  <TextField id="wk-to" label="To date" type="date" value={wkTo} onChange={(e) => setWkTo(e.target.value)} />
                 </div>
-                <div className="rounded-lg bg-[var(--bg-zebra)] p-3">
-                  <p className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Approvals / Rejections</p>
-                  <p className="text-[22px] font-bold tabular-nums">
-                    {workerProfile.metric.approvals} / {workerProfile.metric.rejections}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[var(--bg-zebra)] p-3">
-                  <p className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Avg Action Time</p>
-                  <p className="text-[22px] font-bold tabular-nums">{workerProfile.metric.avgActionHours}h</p>
-                </div>
-                <div className="rounded-lg bg-[var(--bg-zebra)] p-3">
-                  <p className="text-[11px] font-bold uppercase text-[var(--text-muted)]">Backlog / Corrections</p>
-                  <p className="text-[22px] font-bold tabular-nums">
-                    {workerProfile.metric.backlogCount} / {workerProfile.metric.correctionsNeeded}
-                  </p>
-                </div>
-              </div>
 
-              <div className="space-y-2">
-                <h3 className="text-[14px] font-bold">Full Activity Timeline ({workerProfile.timeline.length})</h3>
-                {profileLoading ? (
-                  <SkeletonTable rows={4} />
-                ) : workerProfile.timeline.length === 0 ? (
-                  <p className="text-[14px] text-[var(--text-muted)]">No logged actions in this date range.</p>
+                {wkLoading ? (
+                  <SkeletonTable rows={6} />
+                ) : filteredWorkers.length === 0 ? (
+                  <EmptyState
+                    message="No staff members match these filters."
+                    actionLabel="Clear filters"
+                    onAction={() => {
+                      setWkRole('all');
+                      setWkRegion('all');
+                      setWkFrom('');
+                      setWkTo('');
+                      setWkSearch('');
+                    }}
+                  />
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
-                    <table className="w-full text-left border-collapse text-[13px]">
+                    <table className="w-full text-left border-collapse text-[14px]">
                       <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
                         <tr>
-                          <th className="px-3 py-2 font-bold">Time</th>
-                          <th className="px-3 py-2 font-bold">Action</th>
-                          <th className="px-3 py-2 font-bold">Entity</th>
-                          <th className="px-3 py-2 font-bold">Record ID</th>
+                          <th className="px-3.5 py-2.5 font-semibold">Staff Member</th>
+                          <th className="px-3.5 py-2.5 font-semibold">Role · Region</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Visits</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Verified</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Appr / Rej</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Avg Hrs</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Backlog</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Corrections</th>
+                          <th className="px-3.5 py-2.5 font-semibold text-right">Quality</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--line)]">
-                        {workerProfile.timeline.map((log) => (
-                          <tr key={log.id}>
-                            <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                              {new Date(log.timestamp).toLocaleString('en-KE')}
+                        {filteredWorkers.map((w) => (
+                          <tr
+                            key={w.userId}
+                            onClick={() => openWorkerProfile(w.userId)}
+                            className="cursor-pointer hover:bg-[var(--bg-zebra)] transition-colors"
+                          >
+                            <td className="px-3.5 py-2.5 font-semibold text-[var(--text-link)]">{w.name}</td>
+                            <td className="px-3.5 py-2.5">
+                              <p className="font-semibold text-[var(--text-primary)]">{formatRoleLabel(w.role)}</p>
+                              <p className="text-[12px] text-[var(--text-muted)]">{w.region}</p>
                             </td>
-                            <td className="px-3 py-2 font-bold">{log.action}</td>
-                            <td className="px-3 py-2">{log.entityType}</td>
-                            <td className="px-3 py-2 font-mono text-[12px]">{log.entityId}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.visitsCompleted}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.animalsVerified}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">
+                              {w.approvals} / {w.rejections}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.avgActionHours}h</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.backlogCount}</td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums">{w.correctionsNeeded}</td>
+                            <td className="px-3.5 py-2.5 text-right">
+                              <StatusChip
+                                status={w.qualityScorePct >= 80 ? 'verified' : 'pending'}
+                                label={`${w.qualityScorePct}%`}
+                              />
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 )}
-              </div>
-            </Card>
-          ) : (
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* 5. PREBUILT REPORTS */}
+        {tab === 'reports' && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {REPORT_OPTIONS.map((opt) => {
+                const active = reportKey === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setReportKey(opt.key)}
+                    className={`text-left rounded-xl border p-4 transition-all duration-150 ${
+                      active
+                        ? 'border-[var(--green-700)] bg-[var(--status-verified-bg)]/60 text-[var(--text-primary)] ring-1 ring-[var(--green-700)]/30 shadow-[var(--shadow-xs)]'
+                        : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-zebra)]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-semibold text-[15px] text-[var(--text-primary)]">{opt.label}</p>
+                      {active && (
+                        <CheckCircle2
+                          className="w-4 h-4 shrink-0 text-[var(--status-verified-fg)] mt-0.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <p className="text-[12.5px] text-[var(--text-muted)] mt-1 leading-relaxed">{opt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
             <Card className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="klba-section-heading">Staff Performance &amp; Quality</h2>
-                <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="klba-section-heading">{repData?.title ?? 'Report Preview'}</h2>
+                  {repData && (
+                    <p className="text-[13px] text-[var(--text-muted)] mt-0.5">{repData.summaryLine}</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div className="space-y-1.5">
+                    <label htmlFor="rep-search" className="block text-[13.5px] font-semibold text-[var(--text-primary)]">
+                      Filter rows
+                    </label>
+                    <div className="relative">
+                      <Search
+                        className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="rep-search"
+                        type="search"
+                        value={repSearch}
+                        onChange={(e) => setRepSearch(e.target.value)}
+                        placeholder="Search preview..."
+                        className="min-h-[42px] rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] pl-9 pr-3 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      />
+                    </div>
+                  </div>
+                  <TextField id="rep-from" label="From" type="date" value={repFrom} onChange={(e) => setRepFrom(e.target.value)} />
+                  <TextField id="rep-to" label="To" type="date" value={repTo} onChange={(e) => setRepTo(e.target.value)} />
                   <Button
                     variant="secondary"
-                    onClick={() => foundationApi.downloadWorkersExport('csv', { dateFrom: wkFrom || undefined, dateTo: wkTo || undefined })}
+                    disabled={repExporting === 'csv'}
+                    onClick={async () => {
+                      setRepExporting('csv');
+                      try {
+                        await foundationApi.downloadPrebuiltReport(reportKey, 'csv', {
+                          dateFrom: repFrom || undefined,
+                          dateTo: repTo || undefined,
+                        });
+                        onShowToast('success', 'Excel CSV report downloaded.');
+                      } catch (err) {
+                        onShowToast('error', err instanceof Error ? err.message : 'Export failed.');
+                      } finally {
+                        setRepExporting(null);
+                      }
+                    }}
                   >
                     <Download className="w-4 h-4" aria-hidden="true" />
-                    Excel (CSV)
+                    {repExporting === 'csv' ? 'Exporting...' : 'Excel'}
                   </Button>
                   <Button
-                    variant="secondary"
-                    onClick={() => foundationApi.downloadWorkersExport('pdf', { dateFrom: wkFrom || undefined, dateTo: wkTo || undefined })}
+                    variant="primary"
+                    disabled={repExporting === 'pdf'}
+                    onClick={async () => {
+                      setRepExporting('pdf');
+                      try {
+                        await foundationApi.downloadPrebuiltReport(reportKey, 'pdf', {
+                          dateFrom: repFrom || undefined,
+                          dateTo: repTo || undefined,
+                        });
+                        onShowToast('success', 'PDF report downloaded.');
+                      } catch (err) {
+                        onShowToast('error', err instanceof Error ? err.message : 'Export failed.');
+                      } finally {
+                        setRepExporting(null);
+                      }
+                    }}
                   >
                     <Download className="w-4 h-4" aria-hidden="true" />
-                    PDF Report
+                    {repExporting === 'pdf' ? 'Exporting...' : 'PDF'}
                   </Button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <SelectField id="wk-role" label="Role" value={wkRole} onChange={(e) => setWkRole(e.target.value)}>
-                  <option value="all">All roles</option>
-                  {wkRolesList.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </SelectField>
-                <SelectField id="wk-region" label="Region" value={wkRegion} onChange={(e) => setWkRegion(e.target.value)}>
-                  <option value="all">All regions</option>
-                  {wkRegionsList.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </SelectField>
-                <TextField id="wk-from" label="From date" type="date" value={wkFrom} onChange={(e) => setWkFrom(e.target.value)} />
-                <TextField id="wk-to" label="To date" type="date" value={wkTo} onChange={(e) => setWkTo(e.target.value)} />
-              </div>
-
-              {wkLoading ? (
+              {repLoading || !repData ? (
                 <SkeletonTable rows={6} />
-              ) : workers.length === 0 ? (
+              ) : filteredReportRows.length === 0 ? (
                 <EmptyState
-                  message="No staff members match these filters."
-                  actionLabel="Clear filters"
+                  message="No rows found for this report and filter criteria."
+                  actionLabel="Reset filters"
                   onAction={() => {
-                    setWkRole('all');
-                    setWkRegion('all');
-                    setWkFrom('');
-                    setWkTo('');
+                    setRepFrom('');
+                    setRepTo('');
+                    setRepSearch('');
                   }}
                 />
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
-                  <table className="w-full text-left border-collapse text-[14px]">
-                    <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
-                      <tr>
-                        <th className="px-3 py-2.5 font-bold">Staff Member</th>
-                        <th className="px-3 py-2.5 font-bold">Role / Region</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Visits</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Verified</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Appr / Rej</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Avg Hrs</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Backlog</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Corrections</th>
-                        <th className="px-3 py-2.5 font-bold text-right">Quality</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--line)]">
-                      {workers.map((w) => (
-                        <tr
-                          key={w.userId}
-                          onClick={() => openWorkerProfile(w.userId)}
-                          className="cursor-pointer hover:bg-[var(--bg-zebra)]"
-                        >
-                          <td className="px-3 py-2.5 font-bold text-[var(--text-link)]">{w.name}</td>
-                          <td className="px-3 py-2.5">
-                            <p className="font-bold">{formatRoleLabel(w.role)}</p>
-                            <p className="text-[12px] text-[var(--text-muted)]">{w.region}</p>
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{w.visitsCompleted}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{w.animalsVerified}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">
-                            {w.approvals} / {w.rejections}
-                          </td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{w.avgActionHours}h</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{w.backlogCount}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{w.correctionsNeeded}</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <StatusChip
-                              status={w.qualityScorePct >= 80 ? 'verified' : 'pending'}
-                              label={`${w.qualityScorePct}%`}
-                            />
-                          </td>
+                <div className="space-y-2">
+                  <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+                    <table className="w-full text-left border-collapse text-[13px]">
+                      <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
+                        <tr>
+                          {repData.headers.map((h) => (
+                            <th key={h} className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                              {h}
+                            </th>
+                          ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--line)]">
+                        {filteredReportRows.slice(0, 100).map((row, idx) => (
+                          <tr key={idx} className="hover:bg-[var(--bg-zebra)] transition-colors">
+                            {row.map((cell, ci) => (
+                              <td key={ci} className="px-3.5 py-2.5 whitespace-nowrap tabular-nums">
+                                {String(cell ?? '—')}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                    Showing {Math.min(100, filteredReportRows.length)} of {filteredReportRows.length} rows
+                    {filteredReportRows.length > 100 ? ' — export Excel or PDF for the complete dataset.' : '.'}
+                  </p>
                 </div>
               )}
             </Card>
-          )}
-        </div>
-      )}
-
-      {/* 5. PREBUILT REPORTS */}
-      {tab === 'reports' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {REPORT_OPTIONS.map((opt) => {
-              const active = reportKey === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setReportKey(opt.key)}
-                  className={`text-left rounded-xl border p-4 transition-colors ${
-                    active
-                      ? 'border-[#3E7D1F] bg-[#EBF7E2]'
-                      : 'border-[var(--line)] bg-[var(--bg-surface)] hover:bg-[var(--bg-zebra)]'
-                  }`}
-                >
-                  <p className="font-bold text-[15px]">{opt.label}</p>
-                  <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{opt.desc}</p>
-                </button>
-              );
-            })}
           </div>
-
-          <Card className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="klba-section-heading">{repData?.title ?? 'Report Preview'}</h2>
-                {repData && (
-                  <p className="text-[13px] text-[var(--text-muted)]">{repData.summaryLine}</p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <TextField id="rep-from" label="From" type="date" value={repFrom} onChange={(e) => setRepFrom(e.target.value)} />
-                <TextField id="rep-to" label="To" type="date" value={repTo} onChange={(e) => setRepTo(e.target.value)} />
-                <Button
-                  variant="secondary"
-                  disabled={repExporting === 'csv'}
-                  onClick={async () => {
-                    setRepExporting('csv');
-                    try {
-                      await foundationApi.downloadPrebuiltReport(reportKey, 'csv', {
-                        dateFrom: repFrom || undefined,
-                        dateTo: repTo || undefined,
-                      });
-                      onShowToast('success', 'Excel CSV report downloaded.');
-                    } catch (err) {
-                      onShowToast('error', err instanceof Error ? err.message : 'Export failed.');
-                    } finally {
-                      setRepExporting(null);
-                    }
-                  }}
-                >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  Excel
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={repExporting === 'pdf'}
-                  onClick={async () => {
-                    setRepExporting('pdf');
-                    try {
-                      await foundationApi.downloadPrebuiltReport(reportKey, 'pdf', {
-                        dateFrom: repFrom || undefined,
-                        dateTo: repTo || undefined,
-                      });
-                      onShowToast('success', 'PDF report downloaded.');
-                    } catch (err) {
-                      onShowToast('error', err instanceof Error ? err.message : 'Export failed.');
-                    } finally {
-                      setRepExporting(null);
-                    }
-                  }}
-                >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  PDF
-                </Button>
-              </div>
-            </div>
-
-            {repLoading || !repData ? (
-              <SkeletonTable rows={6} />
-            ) : repData.rows.length === 0 ? (
-              <EmptyState
-                message="No rows found for this report and date range."
-                actionLabel="Clear dates"
-                onAction={() => {
-                  setRepFrom('');
-                  setRepTo('');
-                }}
-              />
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
-                <table className="w-full text-left border-collapse text-[13px]">
-                  <thead className="bg-[var(--bg-table-head)] border-b border-[var(--line)]">
-                    <tr>
-                      {repData.headers.map((h) => (
-                        <th key={h} className="px-3 py-2 font-bold whitespace-nowrap">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--line)]">
-                    {repData.rows.slice(0, 100).map((row, idx) => (
-                      <tr key={idx} className="hover:bg-[var(--bg-zebra)]">
-                        {row.map((cell, ci) => (
-                          <td key={ci} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                            {String(cell ?? '—')}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Rollback Modal */}
       {rollbackTarget && (
@@ -1368,16 +1374,19 @@ export function AdminExecutivePage({
           role="dialog"
           aria-modal="true"
           aria-label="Remove and roll back change"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRollbackTarget(null);
+          }}
+          className="klba-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
         >
-          <Card className="w-full max-w-lg space-y-4">
+          <Card className="klba-pop-enter w-full max-w-lg space-y-4 shadow-[var(--shadow-md)]">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
               <h2 className="klba-section-heading">Remove &amp; Roll Back Change</h2>
               <button
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setRollbackTarget(null)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--bg-zebra)]"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-zebra)] transition-colors"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -1385,139 +1394,30 @@ export function AdminExecutivePage({
             <p className="text-[14px]">
               Rolling back: <strong>{rollbackTarget.summary}</strong>
             </p>
-            <p className="text-[13px] text-[var(--text-muted)]">
-              The change will revert to its old value while preserving full history. Already-issued invoices, receipts, certificates, and verified animals will not be altered.
+            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
+              The change will revert to its previous value while preserving full audit history. Already-issued invoices, receipts, certificates, and verified animals will not be altered.
             </p>
             <form onSubmit={handleConfirmRollback} className="space-y-3">
               <TextAreaField
                 id="rb-reason"
-                label="Reason for rollback (required)"
+                label="Reason for rollback"
+                required
                 rows={3}
                 value={rollbackReason}
                 onChange={(e) => setRollbackReason(e.target.value)}
                 placeholder="Explain why this change is being removed..."
               />
               {rollbackError && (
-                <p role="alert" className="text-[13px] font-bold text-[var(--status-error-fg)]">
+                <p role="alert" className="text-[13px] font-semibold text-[var(--status-error-fg)]">
                   {rollbackError}
                 </p>
               )}
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--line)]">
                 <Button variant="secondary" onClick={() => setRollbackTarget(null)}>
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" disabled={revBusyId === rollbackTarget.id}>
                   {revBusyId === rollbackTarget.id ? 'Rolling back...' : 'Confirm rollback'}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
-
-      {/* Edit Learn Page Modal */}
-      {editingLearn && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Edit learn page"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <Card className="w-full max-w-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
-              <h2 className="klba-section-heading">Edit Learn Page — {editingLearn.breedName}</h2>
-              <button
-                type="button"
-                aria-label="Close learn modal"
-                onClick={() => setEditingLearn(null)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--bg-zebra)]"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setLearnBusy(true);
-                try {
-                  await foundationApi.updateLearnPage(editingLearn.id, {
-                    title: editingLearn.title,
-                    summary: editingLearn.summary,
-                    gradingNotes: editingLearn.gradingNotes,
-                    upgradePath: editingLearn.upgradePath,
-                    verificationSteps: editingLearn.verificationSteps,
-                    inspectorChecklist: editingLearn.inspectorChecklist,
-                    imageUrl: editingLearn.imageUrl,
-                  });
-                  onShowToast('success', 'Learn page saved with old/new history.');
-                  setEditingLearn(null);
-                  await loadOverview();
-                } catch (err) {
-                  onShowToast('error', err instanceof Error ? err.message : 'Save failed.');
-                } finally {
-                  setLearnBusy(false);
-                }
-              }}
-              className="space-y-3"
-            >
-              <TextField
-                id="lp-title"
-                label="Title"
-                value={editingLearn.title}
-                onChange={(e) => setEditingLearn({ ...editingLearn, title: e.target.value })}
-              />
-              <TextField
-                id="lp-image"
-                label="Image URL (optional)"
-                placeholder="/assets/learn/boran.jpg"
-                value={editingLearn.imageUrl ?? ''}
-                onChange={(e) => setEditingLearn({ ...editingLearn, imageUrl: e.target.value })}
-              />
-              <TextAreaField
-                id="lp-summary"
-                label="Summary"
-                rows={3}
-                value={editingLearn.summary}
-                onChange={(e) => setEditingLearn({ ...editingLearn, summary: e.target.value })}
-              />
-              <TextAreaField
-                id="lp-grading"
-                label="How Animals Are Rated & Classes Reached"
-                rows={3}
-                value={editingLearn.gradingNotes}
-                onChange={(e) => setEditingLearn({ ...editingLearn, gradingNotes: e.target.value })}
-              />
-              <TextAreaField
-                id="lp-verification"
-                label="What Happens at Verification"
-                rows={3}
-                value={editingLearn.verificationSteps ?? ''}
-                onChange={(e) =>
-                  setEditingLearn({ ...editingLearn, verificationSteps: e.target.value })
-                }
-              />
-              <TextAreaField
-                id="lp-inspector"
-                label="What Inspectors Look At"
-                rows={3}
-                value={editingLearn.inspectorChecklist ?? ''}
-                onChange={(e) =>
-                  setEditingLearn({ ...editingLearn, inspectorChecklist: e.target.value })
-                }
-              />
-              <TextAreaField
-                id="lp-upgrade"
-                label="Upgrade Path"
-                rows={2}
-                value={editingLearn.upgradePath}
-                onChange={(e) => setEditingLearn({ ...editingLearn, upgradePath: e.target.value })}
-              />
-              <div className="flex justify-end gap-2">
-                <Button variant="secondary" onClick={() => setEditingLearn(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary" disabled={learnBusy}>
-                  {learnBusy ? 'Saving...' : 'Save page'}
                 </Button>
               </div>
             </form>

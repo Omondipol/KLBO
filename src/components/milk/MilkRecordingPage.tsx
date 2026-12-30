@@ -82,15 +82,12 @@ export function MilkRecordingPage({
 }: MilkRecordingPageProps) {
   const isFarmer = currentUser.role === 'farmer';
   const specs = userSpecs(currentUser);
-  const isLab = currentUser.role === 'ceo' || specs.includes('lab_staff');
-  const isRecorder =
-    currentUser.role === 'ceo' ||
-    specs.includes('milk_recorder') ||
-    specs.includes('recording_officer');
   const isStaffOrCeo = currentUser.role === 'staff' || currentUser.role === 'ceo';
+  const isLab = isStaffOrCeo;
+  const isRecorder = isStaffOrCeo;
 
   const [tab, setTab] = useState<MilkTab>(
-    !isFarmer && isLab && !specs.includes('milk_recorder') ? 'lab' : 'entries'
+    !isFarmer && specs.includes('lab_staff') && !specs.includes('milk_recorder') ? 'lab' : 'entries'
   );
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<MilkOverviewResponse | null>(null);

@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   ClipboardCheck,
+  FileCheck2,
   Hash,
   LayoutDashboard,
   MapPin,
@@ -83,12 +84,6 @@ export function OfficeDashboard({
   const verifiedAnimals = animals.filter((a) => a.status === 'verified').length;
   const pendingAnimals = animals.filter((a) => a.status === 'pending_verification').length;
 
-  const isInspector =
-    currentUser.role === 'ceo' ||
-    (currentUser.role === 'staff' &&
-      (currentUser.specializations?.includes('inspector') ??
-        currentUser.specialization === 'inspector'));
-
   const actions: QuickActionDef[] = [
     {
       id: 'farms',
@@ -123,7 +118,17 @@ export function OfficeDashboard({
       title: 'My Field Visits',
       desc: 'Scheduled farm inspections & photos',
       icon: MapPin,
-      visible: isInspector,
+      visible: currentUser.role === 'staff' || currentUser.role === 'ceo',
+    },
+    {
+      id: 'birth-notifications',
+      title: 'Birth Notifications',
+      desc: 'Add & verify Boran calf births',
+      icon: FileCheck2,
+      visible:
+        currentUser.role === 'staff' ||
+        currentUser.role === 'ceo' ||
+        currentUser.role === 'it_admin',
     },
     {
       id: 'milk',
@@ -348,7 +353,7 @@ export function OfficeDashboard({
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {actions.slice(0, 8).map((action) => {
+            {actions.map((action) => {
               const Icon = action.icon;
               return (
                 <button
@@ -433,13 +438,37 @@ export function OfficeDashboard({
               </div>
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-[var(--text-muted)]">Device</dt>
-                <dd className="font-medium text-[var(--text-primary)] truncate max-w-[180px]">
+                <dd className="font-medium text-[var(--text-primary)] truncate max-w-[185px]">
                   {sessionMeta?.trustedDevice ? 'Trusted mobile' : sessionMeta?.device ?? 'Office browser'}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-[var(--text-muted)]">Region</dt>
-                <dd className="font-medium text-[var(--text-primary)]">{currentUser.region}</dd>
+                <dt className="text-[var(--text-muted)]">Location</dt>
+                <dd
+                  className="font-medium text-[var(--text-primary)] text-right truncate max-w-[195px]"
+                  title={
+                    sessionMeta?.location
+                      ? [
+                          sessionMeta.location.city,
+                          sessionMeta.location.region,
+                          sessionMeta.location.country,
+                          sessionMeta.location.isp,
+                          sessionMeta.ipAddress,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')
+                      : sessionMeta?.ipAddress || undefined
+                  }
+                >
+                  {sessionMeta?.location?.label ??
+                    (sessionMeta?.ipAddress ? `IP ${sessionMeta.ipAddress}` : 'Unavailable')}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-[var(--text-muted)]">IP Address</dt>
+                <dd className="font-mono text-[12.5px] font-medium text-[var(--text-primary)] truncate max-w-[185px]">
+                  {sessionMeta?.ipAddress ?? '—'}
+                </dd>
               </div>
             </dl>
             <Button

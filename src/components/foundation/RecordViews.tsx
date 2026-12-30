@@ -102,7 +102,10 @@ export function FarmsListPage({
       .finally(() => setLoading(false));
   }, []);
 
-  const canCreateFarm = currentUser.role === 'farmer';
+  const canCreateFarm =
+    currentUser.role === 'farmer' ||
+    currentUser.role === 'staff' ||
+    currentUser.role === 'ceo';
 
   const filteredFarms = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -146,7 +149,7 @@ export function FarmsListPage({
           <h1 className="klba-page-title">Farms</h1>
           <p className="text-[14px] text-[var(--text-muted)] mt-1">
             Registered livestock farms, Herd Numbers, and verification status.
-            {typeof registrationFeeKes === 'number' && canCreateFarm && (
+            {typeof registrationFeeKes === 'number' && canCreateFarm && currentUser.role !== 'staff' && (
               <> Registration fee: <strong className="tabular-nums">KES {registrationFeeKes.toLocaleString()}</strong> per farm.</>
             )}
           </p>
@@ -369,7 +372,7 @@ export function FarmDetailPage({
       setAnimals(res.animals);
       setRegistrationInvoice(res.registrationInvoice);
       setReceipts(res.receipts);
-      setRegistrationFeeKes(res.registrationFeeKes);
+      setRegistrationFeeKes(res.registrationFeeKes ?? 0);
       setCanAddAnimal(res.canAddAnimal);
       setName(res.farm.name);
       setCounty(res.farm.county);
@@ -975,8 +978,17 @@ export function FarmDetailPage({
         </form>
       </Card>
 
-      {/* Payment Receipts */}
-      {receipts.length > 0 && (
+      {/* Payment Status (Staff see Paid only; Farmer/Accountant/CEO/IT see receipts) */}
+      {currentUser.role === 'staff' && farm.registrationFeePaid && (
+        <Card className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="klba-section-heading">Farm Registration Fee</h2>
+            <p className="text-[13px] text-[var(--text-muted)]">Payment confirmed for verification.</p>
+          </div>
+          <StatusChip status="verified" label="Paid" />
+        </Card>
+      )}
+      {currentUser.role !== 'staff' && receipts.length > 0 && (
         <Card className="space-y-3">
           <h2 className="klba-section-heading">Receipts ({receipts.length})</h2>
           <div className="divide-y divide-[var(--line)]">

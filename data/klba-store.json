@@ -18,7 +18,7 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-25T13:28:09.521Z",
+      "lastLoginAt": "2026-12-30T11:05:30.689Z",
       "emailVerified": true
     },
     {
@@ -38,7 +38,7 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-24T04:57:15.262Z",
+      "lastLoginAt": "2026-12-30T11:05:30.674Z",
       "emailVerified": true
     },
     {
@@ -63,7 +63,7 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "emailVerified": true,
-      "lastLoginAt": "2026-12-28T13:40:18.573Z"
+      "lastLoginAt": "2026-12-30T11:05:30.702Z"
     },
     {
       "id": "u-staff-milk",
@@ -85,7 +85,8 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "emailVerified": true
+      "emailVerified": true,
+      "lastLoginAt": "2026-12-30T10:50:31.506Z"
     },
     {
       "id": "u-staff-lab",
@@ -107,7 +108,8 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "emailVerified": true
+      "emailVerified": true,
+      "lastLoginAt": "2026-12-30T10:50:31.517Z"
     },
     {
       "id": "u-staff-insp",
@@ -129,7 +131,8 @@
       "twoFactorMethod": "sms",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "emailVerified": true
+      "emailVerified": true,
+      "lastLoginAt": "2026-12-30T10:50:31.529Z"
     },
     {
       "id": "u-accountant",
@@ -154,7 +157,7 @@
     },
     {
       "id": "u-it-admin",
-      "name": "Kevin Ochieng",
+      "name": "Polycarp Ochieng",
       "email": "itadmin@klba.or.ke",
       "phone": "+254722110030",
       "role": "it_admin",
@@ -170,7 +173,7 @@
       "totpSecret": "FOIUC5VWQNSJNDFOB25ELVRDNZVMKZFD",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-25T13:28:28.914Z",
+      "lastLoginAt": "2026-12-30T15:56:36.794Z",
       "emailVerified": true
     },
     {
@@ -191,7 +194,7 @@
       "totpSecret": "KVEERNU35VSKMTSSBDWQSQDYA7XPY5MQ",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-25T13:28:28.928Z",
+      "lastLoginAt": "2026-12-30T15:56:38.852Z",
       "emailVerified": true
     },
     {
@@ -2236,7 +2239,7 @@
       "tempRef": "TMP-2024-00101",
       "kNumber": "K25006391",
       "regNumber": "HF-KE-004120",
-      "farmId": "f-1",
+      "farmId": "f-2",
       "name": "Gilgil Titan",
       "earTag": "RV-0101",
       "breedId": "b-hf",
@@ -2257,8 +2260,9 @@
       "breederFarmerId": "fm-1",
       "breederName": "Rift Valley Dairy Estate Ltd",
       "breederAddress": "Gilgil, Nakuru County, KENYA",
-      "currentOwnerName": "Rift Valley Dairy Estate Ltd",
-      "currentOwnerAddress": "Gilgil, Nakuru County, KENYA"
+      "currentOwnerName": "Grace Wanjiku",
+      "currentOwnerAddress": "Nanyuki, Laikipia County, KENYA",
+      "transferredAt": "2026-12-30T00:00:00.000Z"
     },
     {
       "id": "a-102",
@@ -2481,10 +2485,10 @@
       "BN": 2310,
       "SW": 615
     },
-    "invoiceSeq": 107,
-    "receiptSeq": 89,
+    "invoiceSeq": 108,
+    "receiptSeq": 90,
     "creditNoteSeq": 12,
-    "regCertSeq": 541,
+    "regCertSeq": 543,
     "lactCertSeq": 192,
     "herdNumberSeq": 415,
     "appRefSeq": 122,
@@ -2670,6 +2674,68 @@
   ],
   "certificates": [
     {
+      "id": "cert-1798562659589-1ba73e",
+      "certNumber": "KLBA-REG-2026-000543",
+      "type": "registration",
+      "animalId": "a-104",
+      "farmId": "f-1",
+      "version": 1,
+      "status": "active",
+      "issuedAt": "2026-10-15T03:39:35.268Z",
+      "issuedBy": "system",
+      "snapshotClass": "Purebred",
+      "snapshotKNumber": "K25006394",
+      "snapshotRegNumber": "JR-KE-001205",
+      "snapshotBreedName": "Jersey",
+      "snapshotAnimalName": "Zawadi",
+      "snapshotEarTag": "RV-0104",
+      "snapshotFarmName": "Rift Valley Dairy Estate",
+      "snapshotHerdNumber": "HRD-NKU-00412",
+      "snapshotOwnerName": "Rift Valley Dairy Estate Ltd",
+      "snapshotOwnerAddress": "Gilgil, Nakuru County, KENYA",
+      "snapshotBreederName": "Rift Valley Dairy Estate Ltd",
+      "snapshotBreederAddress": "Gilgil, Nakuru County, KENYA",
+      "snapshotSex": "female",
+      "snapshotBirthDate": "2023-03-11",
+      "snapshotDamKNumber": null,
+      "snapshotDamName": null,
+      "snapshotSireKNumber": null,
+      "snapshotSireName": null,
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000543?v=1",
+      "pdfFile": "KLBA-REG-2026-000543-v1.pdf"
+    },
+    {
+      "id": "cert-1798562659588-7f41e5",
+      "certNumber": "KLBA-REG-2026-000542",
+      "type": "registration",
+      "animalId": "a-101",
+      "farmId": "f-1",
+      "version": 1,
+      "status": "active",
+      "issuedAt": "2026-07-14T03:39:35.268Z",
+      "issuedBy": "system",
+      "snapshotClass": "Pedigree",
+      "snapshotKNumber": "K25006391",
+      "snapshotRegNumber": "HF-KE-004120",
+      "snapshotBreedName": "Friesian",
+      "snapshotAnimalName": "Gilgil Titan",
+      "snapshotEarTag": "RV-0101",
+      "snapshotFarmName": "Rift Valley Dairy Estate",
+      "snapshotHerdNumber": "HRD-NKU-00412",
+      "snapshotOwnerName": "Rift Valley Dairy Estate Ltd",
+      "snapshotOwnerAddress": "Gilgil, Nakuru County, KENYA",
+      "snapshotBreederName": "Rift Valley Dairy Estate Ltd",
+      "snapshotBreederAddress": "Gilgil, Nakuru County, KENYA",
+      "snapshotSex": "male",
+      "snapshotBirthDate": "2021-05-14",
+      "snapshotDamKNumber": null,
+      "snapshotDamName": null,
+      "snapshotSireKNumber": null,
+      "snapshotSireName": null,
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000542?v=1",
+      "pdfFile": "KLBA-REG-2026-000542-v1.pdf"
+    },
+    {
       "id": "cert-1798088069548-ce4c2b",
       "certNumber": "KLBA-REG-2026-000541",
       "type": "registration",
@@ -2691,7 +2757,7 @@
       "snapshotBirthDate": "2026-04-12",
       "snapshotDamKNumber": "K25006392",
       "snapshotSireKNumber": "K25006391",
-      "qrPayload": "https://klba.or.ke/verify/KLBA-REG-2026-000541"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000541?v=1"
     },
     {
       "id": "cert-1",
@@ -2715,7 +2781,7 @@
       "snapshotBirthDate": "2022-02-08",
       "snapshotDamKNumber": null,
       "snapshotSireKNumber": null,
-      "qrPayload": "https://klba.or.ke/verify/KLBA-REG-2026-000537"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000537?v=1"
     },
     {
       "id": "cert-2",
@@ -2739,7 +2805,7 @@
       "snapshotBirthDate": "2023-08-19",
       "snapshotDamKNumber": "K25006392",
       "snapshotSireKNumber": "K25006391",
-      "qrPayload": "https://klba.or.ke/verify/KLBA-REG-2026-000538"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000538?v=1"
     },
     {
       "id": "cert-3",
@@ -2763,7 +2829,7 @@
       "snapshotBirthDate": "2024-01-22",
       "snapshotDamKNumber": null,
       "snapshotSireKNumber": null,
-      "qrPayload": "https://klba.or.ke/verify/KLBA-REG-2026-000539"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000539?v=1"
     },
     {
       "id": "cert-4",
@@ -2787,10 +2853,32 @@
       "snapshotBirthDate": "2024-11-04",
       "snapshotDamKNumber": "K25006393",
       "snapshotSireKNumber": "K25006391",
-      "qrPayload": "https://klba.or.ke/verify/KLBA-REG-2026-000540"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000540?v=1"
     }
   ],
   "certificateLogs": [
+    {
+      "id": "cl-1798562659589-9a4f93",
+      "certificateId": "cert-1798562659589-1ba73e",
+      "certificateNumber": "KLBA-REG-2026-000543",
+      "action": "issue",
+      "actorId": "system",
+      "actorName": "KLBA Registry Auto-Issue",
+      "actorRole": "staff",
+      "timestamp": "2026-12-29T16:44:19.589Z",
+      "note": "Auto-issued on verification sync for verified registered animal"
+    },
+    {
+      "id": "cl-1798562659589-45686c",
+      "certificateId": "cert-1798562659588-7f41e5",
+      "certificateNumber": "KLBA-REG-2026-000542",
+      "action": "issue",
+      "actorId": "system",
+      "actorName": "KLBA Registry Auto-Issue",
+      "actorRole": "staff",
+      "timestamp": "2026-12-29T16:44:19.589Z",
+      "note": "Auto-issued on verification sync for verified registered animal"
+    },
     {
       "id": "cl-1798088288798-04e645",
       "certificateId": "cert-1798088069548-ce4c2b",
@@ -2954,6 +3042,39 @@
     }
   ],
   "invoices": [
+    {
+      "id": "inv-1798628551506-a71fdf",
+      "invoiceNumber": "INV-2026-00108",
+      "farmId": "f-1",
+      "farmerId": "fm-1",
+      "farmerName": "Rift Valley Dairy Estate Ltd",
+      "purpose": "transfer",
+      "lines": [
+        {
+          "description": "Transfer of Ownership — Gilgil Titan",
+          "animalName": "Gilgil Titan",
+          "kNumber": "K25006391",
+          "animalClass": "Pedigree",
+          "quantity": 1,
+          "unitAmountKes": 1500,
+          "totalKes": 1500
+        }
+      ],
+      "totalKes": 1500,
+      "paidKes": 1500,
+      "creditedKes": 0,
+      "status": "paid",
+      "issuedAt": "2026-12-30T11:02:31.505Z",
+      "dueDate": "2027-01-29T11:02:31.505Z",
+      "issuedBy": "u-farmer-1",
+      "emailedTo": "farmer@riftvalley.co.ke",
+      "emailedAt": "2026-12-30T11:02:31.505Z",
+      "pdfFile": "INV-2026-00108.pdf",
+      "paidAt": "2026-12-30T11:02:32.254Z",
+      "paidMethod": "mpesa",
+      "paidReference": "STK-552254",
+      "receiptNumber": "RCT-2026-00090"
+    },
     {
       "id": "inv-1798088069548-9136db",
       "invoiceNumber": "INV-2026-00107",
@@ -3210,9 +3331,36 @@
       "status": "completed",
       "recordedBy": "u-farmer-1798085251527-ac8137",
       "recordedAt": "2026-12-24T04:07:31.634Z"
+    },
+    {
+      "id": "pay-1798628552254-8ac799",
+      "invoiceId": "inv-1798628551506-a71fdf",
+      "farmId": "f-1",
+      "method": "mpesa",
+      "reference": "STK-552254",
+      "amountKes": 1500,
+      "status": "completed",
+      "recordedBy": "u-farmer-1",
+      "recordedByName": "James Kamau",
+      "recordedAt": "2026-12-30T11:02:32.254Z"
     }
   ],
   "receipts": [
+    {
+      "id": "rct-1798628552254-1c1587",
+      "receiptNumber": "RCT-2026-00090",
+      "invoiceId": "inv-1798628551506-a71fdf",
+      "paymentId": "pay-1798628552254-8ac799",
+      "farmId": "f-1",
+      "herdNumber": "HRD-NKU-00412",
+      "farmerName": "Rift Valley Dairy Estate Ltd",
+      "farmName": "Rift Valley Dairy Estate",
+      "amountKes": 1500,
+      "method": "mpesa",
+      "reference": "STK-552254",
+      "issuedAt": "2026-12-30T11:02:32.254Z",
+      "emailedTo": "farmer@riftvalley.co.ke"
+    },
     {
       "id": "rct-1798085251635-9c0653",
       "receiptNumber": "RCT-2026-00089",
@@ -3268,6 +3416,1866 @@
   ],
   "creditNotes": [],
   "auditLog": [
+    {
+      "id": "aud-1798646198852-2c2c65",
+      "time": "2026-12-30T15:56:38.852Z",
+      "timestamp": "2026-12-30T15:56:38.852Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646198447-f1254d",
+      "time": "2026-12-30T15:56:38.447Z",
+      "timestamp": "2026-12-30T15:56:38.447Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646196794-559794",
+      "time": "2026-12-30T15:56:36.794Z",
+      "timestamp": "2026-12-30T15:56:36.794Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646169865-a60ee0",
+      "time": "2026-12-30T15:56:09.865Z",
+      "timestamp": "2026-12-30T15:56:09.865Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "CHANGE_ROLLED_BACK",
+      "table": "setting",
+      "entityType": "setting",
+      "recordId": "system_settings",
+      "entityId": "system_settings",
+      "oldValue": {
+        "minLactationVerifiedRecords": 4,
+        "syncIntervalSeconds": 8,
+        "dataSaverDefault": true
+      },
+      "newValue": {
+        "minLactationVerifiedRecords": 3,
+        "syncIntervalSeconds": 8,
+        "dataSaverDefault": true,
+        "rollbackReason": "Verification test rollback"
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646168555-8901a5",
+      "time": "2026-12-30T15:56:08.555Z",
+      "timestamp": "2026-12-30T15:56:08.555Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646168083-8ebfe3",
+      "time": "2026-12-30T15:56:08.082Z",
+      "timestamp": "2026-12-30T15:56:08.082Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646167119-bb6b83",
+      "time": "2026-12-30T15:56:07.119Z",
+      "timestamp": "2026-12-30T15:56:07.119Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SETTINGS_UPDATED",
+      "table": "settings",
+      "entityType": "settings",
+      "recordId": "system_settings",
+      "entityId": "system_settings",
+      "oldValue": {
+        "minLactationVerifiedRecords": 3,
+        "syncIntervalSeconds": 8,
+        "dataSaverDefault": true
+      },
+      "newValue": {
+        "minLactationVerifiedRecords": 4,
+        "syncIntervalSeconds": 8,
+        "dataSaverDefault": true
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646165686-0b1bd3",
+      "time": "2026-12-30T15:56:05.686Z",
+      "timestamp": "2026-12-30T15:56:05.686Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798646119308-5a5892",
+      "time": "2026-12-30T15:55:19.308Z",
+      "timestamp": "2026-12-30T15:55:19.308Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798645883845-b48b7d",
+      "time": "2026-12-30T15:51:23.845Z",
+      "timestamp": "2026-12-30T15:51:23.845Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798645853578-2d73ca",
+      "time": "2026-12-30T15:50:53.578Z",
+      "timestamp": "2026-12-30T15:50:53.578Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628753688-ffda30",
+      "time": "2026-12-30T11:05:53.688Z",
+      "timestamp": "2026-12-30T11:05:53.688Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "sms",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628730728-ee5a97",
+      "time": "2026-12-30T11:05:30.728Z",
+      "timestamp": "2026-12-30T11:05:30.728Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "sms",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628730702-4c6d05",
+      "time": "2026-12-30T11:05:30.702Z",
+      "timestamp": "2026-12-30T11:05:30.702Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628730689-25dfd4",
+      "time": "2026-12-30T11:05:30.689Z",
+      "timestamp": "2026-12-30T11:05:30.689Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628730674-5afa4e",
+      "time": "2026-12-30T11:05:30.674Z",
+      "timestamp": "2026-12-30T11:05:30.674Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628680892-4b8727",
+      "time": "2026-12-30T11:04:40.892Z",
+      "timestamp": "2026-12-30T11:04:40.892Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628680879-c2350f",
+      "time": "2026-12-30T11:04:40.879Z",
+      "timestamp": "2026-12-30T11:04:40.879Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628680855-d7a79b",
+      "time": "2026-12-30T11:04:40.855Z",
+      "timestamp": "2026-12-30T11:04:40.855Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628661641-c588c0",
+      "time": "2026-12-30T11:04:21.641Z",
+      "timestamp": "2026-12-30T11:04:21.641Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628661633-6ba10e",
+      "time": "2026-12-30T11:04:21.633Z",
+      "timestamp": "2026-12-30T11:04:21.633Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628661606-2af3b1",
+      "time": "2026-12-30T11:04:21.606Z",
+      "timestamp": "2026-12-30T11:04:21.606Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628647816-d5908f",
+      "time": "2026-12-30T11:04:07.816Z",
+      "timestamp": "2026-12-30T11:04:07.816Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628647804-2f25b0",
+      "time": "2026-12-30T11:04:07.804Z",
+      "timestamp": "2026-12-30T11:04:07.804Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628647786-9c1c16",
+      "time": "2026-12-30T11:04:07.786Z",
+      "timestamp": "2026-12-30T11:04:07.786Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628601964-f50b46",
+      "time": "2026-12-30T11:03:21.964Z",
+      "timestamp": "2026-12-30T11:03:21.964Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628601951-b500a7",
+      "time": "2026-12-30T11:03:21.951Z",
+      "timestamp": "2026-12-30T11:03:21.951Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628601933-c40457",
+      "time": "2026-12-30T11:03:21.933Z",
+      "timestamp": "2026-12-30T11:03:21.933Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628581733-681073",
+      "time": "2026-12-30T11:03:01.733Z",
+      "timestamp": "2026-12-30T11:03:01.733Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628581716-e451a9",
+      "time": "2026-12-30T11:03:01.716Z",
+      "timestamp": "2026-12-30T11:03:01.716Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628576196-699d5d",
+      "time": "2026-12-30T11:02:56.196Z",
+      "timestamp": "2026-12-30T11:02:56.196Z",
+      "user": "Grace Wanjiku",
+      "actorId": "u-farmer-2",
+      "actorName": "Grace Wanjiku",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-2",
+      "entityId": "u-farmer-2",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628557738-d6f4e5",
+      "time": "2026-12-30T11:02:37.738Z",
+      "timestamp": "2026-12-30T11:02:37.738Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628555041-7319fb",
+      "time": "2026-12-30T11:02:35.041Z",
+      "timestamp": "2026-12-30T11:02:35.041Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "OWNERSHIP_TRANSFER_VERIFIED",
+      "table": "transfer",
+      "entityType": "transfer",
+      "recordId": "trf-1798628551506-241c97",
+      "entityId": "trf-1798628551506-241c97",
+      "oldValue": null,
+      "newValue": {
+        "letterNumber": "TRF-2026-00001",
+        "animalIds": [
+          "a-101"
+        ],
+        "newOwnerFarmId": "f-2",
+        "newOwnerName": "Grace Wanjiku",
+        "emailedRecipients": [
+          "farmer@riftvalley.co.ke",
+          "farmer@laikipia.co.ke"
+        ]
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628553956-506226",
+      "time": "2026-12-30T11:02:33.956Z",
+      "timestamp": "2026-12-30T11:02:33.956Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628553004-9c5595",
+      "time": "2026-12-30T11:02:33.004Z",
+      "timestamp": "2026-12-30T11:02:33.004Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628552255-025b93",
+      "time": "2026-12-30T11:02:32.255Z",
+      "timestamp": "2026-12-30T11:02:32.255Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "OWNERSHIP_TRANSFER_FEE_PAID",
+      "table": "transfer",
+      "entityType": "transfer",
+      "recordId": "trf-1798628551506-241c97",
+      "entityId": "trf-1798628551506-241c97",
+      "oldValue": null,
+      "newValue": {
+        "letterNumber": "TRF-2026-00001",
+        "receiptNumber": "RCT-2026-00090",
+        "amountKes": 1500,
+        "method": "mpesa",
+        "reference": "STK-552254"
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628551506-41ac46",
+      "time": "2026-12-30T11:02:31.506Z",
+      "timestamp": "2026-12-30T11:02:31.506Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "OWNERSHIP_TRANSFER_REQUESTED",
+      "table": "transfer",
+      "entityType": "transfer",
+      "recordId": "trf-1798628551506-241c97",
+      "entityId": "trf-1798628551506-241c97",
+      "oldValue": null,
+      "newValue": {
+        "letterNumber": "TRF-2026-00001",
+        "count": 1,
+        "animalIds": [
+          "a-101"
+        ],
+        "fromFarmId": "f-1",
+        "toFarmId": "f-2",
+        "newOwnerName": "Grace Wanjiku",
+        "status": "pending_payment",
+        "transferFeeKes": 1500
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798628546735-2e4fa7",
+      "time": "2026-12-30T11:02:26.735Z",
+      "timestamp": "2026-12-30T11:02:26.735Z",
+      "user": "James Kamau",
+      "actorId": "u-farmer-1",
+      "actorName": "James Kamau",
+      "role": "farmer",
+      "actorRole": "farmer",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-farmer-1",
+      "entityId": "u-farmer-1",
+      "oldValue": null,
+      "newValue": {
+        "role": "farmer",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627834304-2828aa",
+      "time": "2026-12-30T10:50:34.304Z",
+      "timestamp": "2026-12-30T10:50:34.304Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627833955-d76cf6",
+      "time": "2026-12-30T10:50:33.955Z",
+      "timestamp": "2026-12-30T10:50:33.955Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627831624-ac1242",
+      "time": "2026-12-30T10:50:31.624Z",
+      "timestamp": "2026-12-30T10:50:31.624Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627831529-01a64b",
+      "time": "2026-12-30T10:50:31.529Z",
+      "timestamp": "2026-12-30T10:50:31.529Z",
+      "user": "Samuel Mutua",
+      "actorId": "u-staff-insp",
+      "actorName": "Samuel Mutua",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-insp",
+      "entityId": "u-staff-insp",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627831517-4473e3",
+      "time": "2026-12-30T10:50:31.517Z",
+      "timestamp": "2026-12-30T10:50:31.517Z",
+      "user": "Dr. Peter Mwangi",
+      "actorId": "u-staff-lab",
+      "actorName": "Dr. Peter Mwangi",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-lab",
+      "entityId": "u-staff-lab",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627831506-c2d4f7",
+      "time": "2026-12-30T10:50:31.506Z",
+      "timestamp": "2026-12-30T10:50:31.506Z",
+      "user": "Faith Achieng",
+      "actorId": "u-staff-milk",
+      "actorName": "Faith Achieng",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-milk",
+      "entityId": "u-staff-milk",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627831492-a2c02a",
+      "time": "2026-12-30T10:50:31.492Z",
+      "timestamp": "2026-12-30T10:50:31.492Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627804631-f9fa9b",
+      "time": "2026-12-30T10:50:04.631Z",
+      "timestamp": "2026-12-30T10:50:04.631Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627804255-212131",
+      "time": "2026-12-30T10:50:04.255Z",
+      "timestamp": "2026-12-30T10:50:04.255Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627800770-aec8f6",
+      "time": "2026-12-30T10:50:00.770Z",
+      "timestamp": "2026-12-30T10:50:00.770Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627800671-5258ec",
+      "time": "2026-12-30T10:50:00.671Z",
+      "timestamp": "2026-12-30T10:50:00.671Z",
+      "user": "Samuel Mutua",
+      "actorId": "u-staff-insp",
+      "actorName": "Samuel Mutua",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-insp",
+      "entityId": "u-staff-insp",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627800656-94ac9f",
+      "time": "2026-12-30T10:50:00.656Z",
+      "timestamp": "2026-12-30T10:50:00.656Z",
+      "user": "Dr. Peter Mwangi",
+      "actorId": "u-staff-lab",
+      "actorName": "Dr. Peter Mwangi",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-lab",
+      "entityId": "u-staff-lab",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627800645-dc0425",
+      "time": "2026-12-30T10:50:00.645Z",
+      "timestamp": "2026-12-30T10:50:00.645Z",
+      "user": "Faith Achieng",
+      "actorId": "u-staff-milk",
+      "actorName": "Faith Achieng",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-milk",
+      "entityId": "u-staff-milk",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627800626-de8808",
+      "time": "2026-12-30T10:50:00.626Z",
+      "timestamp": "2026-12-30T10:50:00.626Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627777771-75a7f8",
+      "time": "2026-12-30T10:49:37.771Z",
+      "timestamp": "2026-12-30T10:49:37.771Z",
+      "user": "Dr. Margaret Muthoni",
+      "actorId": "u-ceo",
+      "actorName": "Dr. Margaret Muthoni",
+      "role": "ceo",
+      "actorRole": "ceo",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-ceo",
+      "entityId": "u-ceo",
+      "oldValue": null,
+      "newValue": {
+        "role": "ceo",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627777683-5e5466",
+      "time": "2026-12-30T10:49:37.683Z",
+      "timestamp": "2026-12-30T10:49:37.683Z",
+      "user": "Samuel Mutua",
+      "actorId": "u-staff-insp",
+      "actorName": "Samuel Mutua",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-insp",
+      "entityId": "u-staff-insp",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627777669-2b3390",
+      "time": "2026-12-30T10:49:37.669Z",
+      "timestamp": "2026-12-30T10:49:37.669Z",
+      "user": "Dr. Peter Mwangi",
+      "actorId": "u-staff-lab",
+      "actorName": "Dr. Peter Mwangi",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-lab",
+      "entityId": "u-staff-lab",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627777656-a78330",
+      "time": "2026-12-30T10:49:37.656Z",
+      "timestamp": "2026-12-30T10:49:37.656Z",
+      "user": "Faith Achieng",
+      "actorId": "u-staff-milk",
+      "actorName": "Faith Achieng",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-milk",
+      "entityId": "u-staff-milk",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627777638-c78865",
+      "time": "2026-12-30T10:49:37.638Z",
+      "timestamp": "2026-12-30T10:49:37.638Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627710506-60b4ea",
+      "time": "2026-12-30T10:48:30.506Z",
+      "timestamp": "2026-12-30T10:48:30.506Z",
+      "user": "Samuel Mutua",
+      "actorId": "u-staff-insp",
+      "actorName": "Samuel Mutua",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-insp",
+      "entityId": "u-staff-insp",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627710495-d40706",
+      "time": "2026-12-30T10:48:30.495Z",
+      "timestamp": "2026-12-30T10:48:30.495Z",
+      "user": "Dr. Peter Mwangi",
+      "actorId": "u-staff-lab",
+      "actorName": "Dr. Peter Mwangi",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-lab",
+      "entityId": "u-staff-lab",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627710476-dcd71f",
+      "time": "2026-12-30T10:48:30.476Z",
+      "timestamp": "2026-12-30T10:48:30.476Z",
+      "user": "Faith Achieng",
+      "actorId": "u-staff-milk",
+      "actorName": "Faith Achieng",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-milk",
+      "entityId": "u-staff-milk",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627710463-14c70d",
+      "time": "2026-12-30T10:48:30.463Z",
+      "timestamp": "2026-12-30T10:48:30.463Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627668539-cfee48",
+      "time": "2026-12-30T10:47:48.539Z",
+      "timestamp": "2026-12-30T10:47:48.539Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627668503-78ed21",
+      "time": "2026-12-30T10:47:48.503Z",
+      "timestamp": "2026-12-30T10:47:48.503Z",
+      "user": "Samuel Mutua",
+      "actorId": "u-staff-insp",
+      "actorName": "Samuel Mutua",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-insp",
+      "entityId": "u-staff-insp",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627668493-94abe5",
+      "time": "2026-12-30T10:47:48.493Z",
+      "timestamp": "2026-12-30T10:47:48.493Z",
+      "user": "Dr. Peter Mwangi",
+      "actorId": "u-staff-lab",
+      "actorName": "Dr. Peter Mwangi",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-lab",
+      "entityId": "u-staff-lab",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627668479-f08bf2",
+      "time": "2026-12-30T10:47:48.479Z",
+      "timestamp": "2026-12-30T10:47:48.479Z",
+      "user": "Faith Achieng",
+      "actorId": "u-staff-milk",
+      "actorName": "Faith Achieng",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-milk",
+      "entityId": "u-staff-milk",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627658448-b725e6",
+      "time": "2026-12-30T10:47:38.448Z",
+      "timestamp": "2026-12-30T10:47:38.448Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627629035-3da9d1",
+      "time": "2026-12-30T10:47:09.035Z",
+      "timestamp": "2026-12-30T10:47:09.035Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627571776-926ee9",
+      "time": "2026-12-30T10:46:11.776Z",
+      "timestamp": "2026-12-30T10:46:11.776Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627571742-eeb8fa",
+      "time": "2026-12-30T10:46:11.742Z",
+      "timestamp": "2026-12-30T10:46:11.742Z",
+      "user": "Samuel Mutua",
+      "actorId": "u-staff-insp",
+      "actorName": "Samuel Mutua",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-insp",
+      "entityId": "u-staff-insp",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627571731-1d32fd",
+      "time": "2026-12-30T10:46:11.731Z",
+      "timestamp": "2026-12-30T10:46:11.731Z",
+      "user": "Dr. Peter Mwangi",
+      "actorId": "u-staff-lab",
+      "actorName": "Dr. Peter Mwangi",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-lab",
+      "entityId": "u-staff-lab",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627571714-d5d165",
+      "time": "2026-12-30T10:46:11.714Z",
+      "timestamp": "2026-12-30T10:46:11.714Z",
+      "user": "Faith Achieng",
+      "actorId": "u-staff-milk",
+      "actorName": "Faith Achieng",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-milk",
+      "entityId": "u-staff-milk",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627560330-2124df",
+      "time": "2026-12-30T10:46:00.330Z",
+      "timestamp": "2026-12-30T10:46:00.330Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627461782-2d86a1",
+      "time": "2026-12-30T10:44:21.782Z",
+      "timestamp": "2026-12-30T10:44:21.782Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627452390-353516",
+      "time": "2026-12-30T10:44:12.390Z",
+      "timestamp": "2026-12-30T10:44:12.390Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627356258-9499d1",
+      "time": "2026-12-30T10:42:36.258Z",
+      "timestamp": "2026-12-30T10:42:36.258Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798627329841-ae587d",
+      "time": "2026-12-30T10:42:09.841Z",
+      "timestamp": "2026-12-30T10:42:09.841Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798565151643-0bffc5",
+      "time": "2026-12-29T17:25:51.643Z",
+      "timestamp": "2026-12-29T17:25:51.643Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798565128157-2244d3",
+      "time": "2026-12-29T17:25:28.157Z",
+      "timestamp": "2026-12-29T17:25:28.157Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_ENDED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798565128017-49141b",
+      "time": "2026-12-29T17:25:28.017Z",
+      "timestamp": "2026-12-29T17:25:28.017Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "41.90.64.1",
+      "device": "API Client"
+    },
+    {
+      "id": "aud-1798563506364-8fba4e",
+      "time": "2026-12-29T16:58:26.364Z",
+      "timestamp": "2026-12-29T16:58:26.364Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798562775490-0c81c2",
+      "time": "2026-12-29T16:46:15.490Z",
+      "timestamp": "2026-12-29T16:46:15.490Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798562727149-2bd448",
+      "time": "2026-12-29T16:45:27.149Z",
+      "timestamp": "2026-12-29T16:45:27.149Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798471063973-722ccd",
+      "time": "2026-12-28T15:17:43.973Z",
+      "timestamp": "2026-12-28T15:17:43.973Z",
+      "user": "Daniel Kiprop",
+      "actorId": "u-staff-rec",
+      "actorName": "Daniel Kiprop",
+      "role": "staff",
+      "actorRole": "staff",
+      "action": "SESSION_STARTED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-staff-rec",
+      "entityId": "u-staff-rec",
+      "oldValue": null,
+      "newValue": {
+        "role": "staff",
+        "trustedDevice": false
+      },
+      "ipAddress": "197.232.68.148",
+      "device": "Chrome on Windows"
+    },
     {
       "id": "aud-1798465218573-c27623",
       "time": "2026-12-28T13:40:18.573Z",
@@ -5432,12 +7440,36 @@
   ],
   "changeReviews": [
     {
+      "id": "rev-1798646167119-99bcd7",
+      "entityType": "setting",
+      "entityId": "system_settings",
+      "summary": "Updated system settings (min lactation: 3 → 4, sync: 8s → 8s)",
+      "madeBy": "u-it-admin",
+      "madeByName": "Polycarp Ochieng",
+      "madeAt": "2026-12-30T15:56:07.119Z",
+      "oldValue": {
+        "minLactationVerifiedRecords": 3,
+        "syncIntervalSeconds": 8,
+        "dataSaverDefault": true
+      },
+      "newValue": {
+        "minLactationVerifiedRecords": 4,
+        "syncIntervalSeconds": 8,
+        "dataSaverDefault": true
+      },
+      "riskLevel": "normal",
+      "status": "rolled_back",
+      "reviewedBy": "u-ceo",
+      "reviewedAt": "2026-12-30T15:56:09.865Z",
+      "reviewNote": "Verification test rollback"
+    },
+    {
       "id": "rev-1",
       "entityType": "setting",
       "entityId": "system_settings",
       "summary": "Lowered minimum verified milk records for lactation certificate from 4 to 3",
       "madeBy": "u-it-admin",
-      "madeByName": "Kevin Ochieng",
+      "madeByName": "Polycarp Ochieng",
       "madeAt": "2026-12-22T03:39:35.268Z",
       "oldValue": {
         "minLactationVerifiedRecords": 4
@@ -5449,6 +7481,230 @@
     }
   ],
   "notifications": [
+    {
+      "id": "n-paid-accountant-rct-1798628552254-1c1587",
+      "recipientRole": "accountant",
+      "title": "Payment received — KES 1,500 (RCT-2026-00090)",
+      "message": "Rift Valley Dairy Estate (Nakuru) — KES 1,500 paid via MPESA (STK-552254).",
+      "entityType": "farm",
+      "entityId": "f-1",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-paid-ceo-rct-1798628552254-1c1587",
+      "recipientRole": "ceo",
+      "title": "Payment received — KES 1,500 (RCT-2026-00090)",
+      "message": "Rift Valley Dairy Estate (Nakuru) — KES 1,500 paid via MPESA (STK-552254).",
+      "entityType": "farm",
+      "entityId": "f-1",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-paid-it_admin-rct-1798628552254-1c1587",
+      "recipientRole": "it_admin",
+      "title": "Payment received — KES 1,500 (RCT-2026-00090)",
+      "message": "Rift Valley Dairy Estate (Nakuru) — KES 1,500 paid via MPESA (STK-552254).",
+      "entityType": "farm",
+      "entityId": "f-1",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-1798628555041-942207",
+      "recipientRole": "farmer",
+      "recipientUserId": "u-farmer-2",
+      "title": "Ownership Transferred to Your Herd (TRF-2026-00001)",
+      "message": "1 animal(s) from Rift Valley Dairy Estate Ltd have been verified and transferred to Laikipia Highlands Ranch (Grace Wanjiku). The official transfer letter has been sent to both farmers' emails.",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:35.041Z"
+    },
+    {
+      "id": "n-1798628555041-702b7c",
+      "recipientRole": "farmer",
+      "recipientUserId": "u-farmer-1",
+      "title": "Transfer Letter Issued (TRF-2026-00001)",
+      "message": "Ownership transfer TRF-2026-00001 to Laikipia Highlands Ranch (Grace Wanjiku) has been verified and the official transfer letter has been sent to both farmers' emails.",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:35.041Z"
+    },
+    {
+      "id": "n-1798628552255-329571",
+      "recipientRole": "farmer",
+      "recipientUserId": "u-farmer-1",
+      "title": "Transfer fee paid — TRF-2026-00001 (KES 1,500)",
+      "message": "Your ownership transfer fee (KES 1,500, Receipt RCT-2026-00090) was received. Awaiting KLBA staff verification before transfer letter issuance.",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-1798628552255-0b26e8",
+      "recipientRole": "accountant",
+      "title": "Ownership transfer fee paid — KES 1,500 (RCT-2026-00090)",
+      "message": "Rift Valley Dairy Estate to Laikipia Highlands Ranch (TRF-2026-00001, 1 animal(s)) — KES 1,500 paid via MPESA (STK-552254).",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-1798628552255-13bdfc",
+      "recipientRole": "ceo",
+      "title": "Ownership transfer fee paid — KES 1,500 (RCT-2026-00090)",
+      "message": "Rift Valley Dairy Estate to Laikipia Highlands Ranch (TRF-2026-00001, 1 animal(s)) — KES 1,500 paid via MPESA (STK-552254).",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-1798628552255-a8f325",
+      "recipientRole": "it_admin",
+      "title": "Ownership transfer fee paid — KES 1,500 (RCT-2026-00090)",
+      "message": "Rift Valley Dairy Estate to Laikipia Highlands Ranch (TRF-2026-00001, 1 animal(s)) — KES 1,500 paid via MPESA (STK-552254).",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-1798628552255-19ed52",
+      "recipientRole": "staff",
+      "recipientSpecialization": "recording_officer",
+      "title": "Paid ownership transfer ready for verification (TRF-2026-00001)",
+      "message": "Rift Valley Dairy Estate to Laikipia Highlands Ranch (1 animal(s)) — Paid (STK-552254).",
+      "entityType": "transfer",
+      "entityId": "trf-1798628551506-241c97",
+      "readBy": [],
+      "createdAt": "2026-12-30T11:02:32.254Z"
+    },
+    {
+      "id": "n-paid-accountant-rct-88",
+      "recipientRole": "accountant",
+      "title": "Payment received — KES 3,500 (RCT-2026-00088)",
+      "message": "Ol Pejeta Simba (K25006395) (Nakuru) — KES 3,500 paid via BANK (KCB-EFT-90412).",
+      "entityType": "animal",
+      "entityId": "a-105",
+      "readBy": [],
+      "createdAt": "2026-11-18T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-ceo-rct-88",
+      "recipientRole": "ceo",
+      "title": "Payment received — KES 3,500 (RCT-2026-00088)",
+      "message": "Ol Pejeta Simba (K25006395) (Nakuru) — KES 3,500 paid via BANK (KCB-EFT-90412).",
+      "entityType": "animal",
+      "entityId": "a-105",
+      "readBy": [],
+      "createdAt": "2026-11-18T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-it_admin-rct-88",
+      "recipientRole": "it_admin",
+      "title": "Payment received — KES 3,500 (RCT-2026-00088)",
+      "message": "Ol Pejeta Simba (K25006395) (Nakuru) — KES 3,500 paid via BANK (KCB-EFT-90412).",
+      "entityType": "animal",
+      "entityId": "a-105",
+      "readBy": [],
+      "createdAt": "2026-11-18T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-accountant-rct-87",
+      "recipientRole": "accountant",
+      "title": "Payment received — KES 2,500 (RCT-2026-00087)",
+      "message": "Nyota (K25006393) (Nakuru) — KES 2,500 paid via MPESA (TL89K2MP41).",
+      "entityType": "animal",
+      "entityId": "a-103",
+      "readBy": [],
+      "createdAt": "2026-09-28T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-ceo-rct-87",
+      "recipientRole": "ceo",
+      "title": "Payment received — KES 2,500 (RCT-2026-00087)",
+      "message": "Nyota (K25006393) (Nakuru) — KES 2,500 paid via MPESA (TL89K2MP41).",
+      "entityType": "animal",
+      "entityId": "a-103",
+      "readBy": [],
+      "createdAt": "2026-09-28T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-it_admin-rct-87",
+      "recipientRole": "it_admin",
+      "title": "Payment received — KES 2,500 (RCT-2026-00087)",
+      "message": "Nyota (K25006393) (Nakuru) — KES 2,500 paid via MPESA (TL89K2MP41).",
+      "entityType": "animal",
+      "entityId": "a-103",
+      "readBy": [],
+      "createdAt": "2026-09-28T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-accountant-rct-86",
+      "recipientRole": "accountant",
+      "title": "Payment received — KES 1,500 (RCT-2026-00086)",
+      "message": "Malkia (K25006392) (Nakuru) — KES 1,500 paid via MPESA (TL72Q9MN10).",
+      "entityType": "animal",
+      "entityId": "a-102",
+      "readBy": [],
+      "createdAt": "2026-07-30T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-ceo-rct-86",
+      "recipientRole": "ceo",
+      "title": "Payment received — KES 1,500 (RCT-2026-00086)",
+      "message": "Malkia (K25006392) (Nakuru) — KES 1,500 paid via MPESA (TL72Q9MN10).",
+      "entityType": "animal",
+      "entityId": "a-102",
+      "readBy": [],
+      "createdAt": "2026-07-30T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-it_admin-rct-86",
+      "recipientRole": "it_admin",
+      "title": "Payment received — KES 1,500 (RCT-2026-00086)",
+      "message": "Malkia (K25006392) (Nakuru) — KES 1,500 paid via MPESA (TL72Q9MN10).",
+      "entityType": "animal",
+      "entityId": "a-102",
+      "readBy": [],
+      "createdAt": "2026-07-30T03:39:35.268Z"
+    },
+    {
+      "id": "n-paid-accountant-rct-1798085251635-9c0653",
+      "recipientRole": "accountant",
+      "title": "Farm registration paid — KES 5,000",
+      "message": "Menengai North Farm (Nakuru) — KES 5,000 paid via MPESA (STK-251634).",
+      "entityType": "farm",
+      "entityId": "f-1798085251609-a997ae",
+      "readBy": [],
+      "createdAt": "2026-12-24T04:07:31.634Z"
+    },
+    {
+      "id": "n-paid-ceo-rct-1798085251635-9c0653",
+      "recipientRole": "ceo",
+      "title": "Farm registration paid — KES 5,000",
+      "message": "Menengai North Farm (Nakuru) — KES 5,000 paid via MPESA (STK-251634).",
+      "entityType": "farm",
+      "entityId": "f-1798085251609-a997ae",
+      "readBy": [],
+      "createdAt": "2026-12-24T04:07:31.634Z"
+    },
+    {
+      "id": "n-paid-it_admin-rct-1798085251635-9c0653",
+      "recipientRole": "it_admin",
+      "title": "Farm registration paid — KES 5,000",
+      "message": "Menengai North Farm (Nakuru) — KES 5,000 paid via MPESA (STK-251634).",
+      "entityType": "farm",
+      "entityId": "f-1798085251609-a997ae",
+      "readBy": [],
+      "createdAt": "2026-12-24T04:07:31.634Z"
+    },
     {
       "id": "n-1798088069564-ff0e5b",
       "recipientRole": "accountant",
@@ -5523,7 +7779,7 @@
       "recipientSpecialization": "recording_officer",
       "recipientUserId": "u-staff-rec",
       "title": "Paid farm registration ready for verification",
-      "message": "Menengai North Farm (Nakuru, Rift Valley) — KES 5,000 paid (STK-251634).",
+      "message": "Menengai North Farm (Nakuru, Rift Valley) — Paid (STK-251634).",
       "entityType": "farm",
       "entityId": "f-1798085251609-a997ae",
       "readBy": [
@@ -5642,8 +7898,8 @@
     "gatewayEnabled": true,
     "dataSaverDefault": true,
     "emailSender": "registry@klba.or.ke",
-    "updatedAt": "2026-12-24T04:07:31.794Z",
-    "updatedBy": "u-accountant",
+    "updatedAt": "2026-12-30T15:56:09.865Z",
+    "updatedBy": "u-ceo",
     "kNumberStartOffset": 0,
     "herdBookVolume": 85,
     "herdBookTemplates": {
@@ -5755,6 +8011,56 @@
     ]
   },
   "outboundMessages": [
+    {
+      "id": "sms-1798628753682-7e7b02",
+      "channel": "sms",
+      "to": "+254722110040",
+      "subject": "KLBA 2-Step Verification Code",
+      "body": "Your KLBA Stud Book SMS verification code is 466533. Expires in 5 minutes.",
+      "status": "sent",
+      "createdAt": "2026-12-30T11:05:53.682Z",
+      "sentAt": "2026-12-30T11:05:53.682Z"
+    },
+    {
+      "id": "sms-1798628730720-a13fc6",
+      "channel": "sms",
+      "to": "+254722110040",
+      "subject": "KLBA 2-Step Verification Code",
+      "body": "Your KLBA Stud Book SMS verification code is 667375. Expires in 5 minutes.",
+      "status": "sent",
+      "createdAt": "2026-12-30T11:05:30.721Z",
+      "sentAt": "2026-12-30T11:05:30.721Z"
+    },
+    {
+      "id": "msg-1798628555041-c02ab4",
+      "channel": "email",
+      "to": "farmer@laikipia.co.ke",
+      "subject": "KLBA Ownership Transfer Letter TRF-2026-00001 — 1 Animal(s)",
+      "body": "Dear Grace Wanjiku,\n\nThe Kenya Livestock Breeders Association (KLBA) — Kenya Stud Book confirms that Ownership Transfer TRF-2026-00001 dated 30-December-2026 has been verified by Daniel Kiprop.\n\nFrom: Rift Valley Dairy Estate Ltd\nTo: Laikipia Highlands Ranch (Grace Wanjiku)\nOfficial Transfer Certificate Letter: TRF-2026-00001.pdf\n\nTransferred Animal(s) (Original Breeder / 1st Owner preserved):\n1. Gilgil Titan (K25006391) · Ear Tag: RV-0101 · Class: Pedigree · Original Breeder: Rift Valley Dairy Estate Ltd\n\nYou may download the official signed Transfer Certificate Letter PDF from the Ownership Transfers section of your KLBA portal.\n\nKenya Stud Book, Nakuru",
+      "status": "sent",
+      "createdAt": "2026-12-30T11:02:35.041Z",
+      "sentAt": "2026-12-30T11:02:35.041Z"
+    },
+    {
+      "id": "msg-1798628555041-dd7085",
+      "channel": "email",
+      "to": "farmer@riftvalley.co.ke",
+      "subject": "KLBA Ownership Transfer Letter TRF-2026-00001 — 1 Animal(s)",
+      "body": "Dear Rift Valley Dairy Estate Ltd,\n\nThe Kenya Livestock Breeders Association (KLBA) — Kenya Stud Book confirms that Ownership Transfer TRF-2026-00001 dated 30-December-2026 has been verified by Daniel Kiprop.\n\nFrom: Rift Valley Dairy Estate Ltd\nTo: Laikipia Highlands Ranch (Grace Wanjiku)\nOfficial Transfer Certificate Letter: TRF-2026-00001.pdf\n\nTransferred Animal(s) (Original Breeder / 1st Owner preserved):\n1. Gilgil Titan (K25006391) · Ear Tag: RV-0101 · Class: Pedigree · Original Breeder: Rift Valley Dairy Estate Ltd\n\nYou may download the official signed Transfer Certificate Letter PDF from the Ownership Transfers section of your KLBA portal.\n\nKenya Stud Book, Nakuru",
+      "status": "sent",
+      "createdAt": "2026-12-30T11:02:35.041Z",
+      "sentAt": "2026-12-30T11:02:35.041Z"
+    },
+    {
+      "id": "msg-1798628552255-e43d6e",
+      "channel": "email",
+      "to": "farmer@riftvalley.co.ke",
+      "subject": "KLBA Transfer Fee Receipt RCT-2026-00090 — TRF-2026-00001",
+      "body": "Dear Rift Valley Dairy Estate Ltd,\n\nWe have received KES 1,500 via MPESA (STK-552254) for ownership transfer request TRF-2026-00001 (1 animal(s) to Laikipia Highlands Ranch).\n\nOfficial Receipt Number: RCT-2026-00090\nYour request is now queued for KLBA verification. Once verified, the signed Transfer Certificate Letter will be emailed to both farms.\n\nKenya Stud Book, Nakuru",
+      "status": "sent",
+      "createdAt": "2026-12-30T11:02:32.254Z",
+      "sentAt": "2026-12-30T11:02:32.254Z"
+    },
     {
       "id": "sms-1798088069564-6d9e53",
       "channel": "sms",
@@ -5878,7 +8184,71 @@
     }
   ],
   "correctionRequests": [],
-  "transfers": [],
+  "transfers": [
+    {
+      "id": "trf-1798628551506-241c97",
+      "letterNumber": "TRF-2026-00001",
+      "transferDate": "2026-12-30T00:00:00.000Z",
+      "status": "verified",
+      "paymentStatus": "paid",
+      "previousOwnerFarmerId": "fm-1",
+      "previousOwnerFarmId": "f-1",
+      "previousOwnerEmail": "farmer@riftvalley.co.ke",
+      "previousOwnerName": "Rift Valley Dairy Estate Ltd",
+      "previousOwnerAddress": "Gilgil, Nakuru County, KENYA",
+      "newOwnerFarmerId": "fm-2",
+      "newOwnerFarmId": "f-2",
+      "newOwnerFarmName": "Laikipia Highlands Ranch",
+      "newOwnerEmail": "farmer@laikipia.co.ke",
+      "newOwnerName": "Grace Wanjiku",
+      "newOwnerAddress": "Nanyuki, Laikipia County, KENYA",
+      "breederName": "Rift Valley Dairy Estate Ltd",
+      "breederAddress": "Gilgil, Nakuru County, KENYA",
+      "animalIds": [
+        "a-101"
+      ],
+      "animals": [
+        {
+          "animalId": "a-101",
+          "herdNumber": "HRD-NKU-00412",
+          "kNumber": "K25006391",
+          "name": "Gilgil Titan",
+          "earTag": "RV-0101",
+          "sex": "male",
+          "regNumber": "HF-KE-004120",
+          "grade": "Pedigree",
+          "breederName": "Rift Valley Dairy Estate Ltd",
+          "breederAddress": "Gilgil, Nakuru County, KENYA",
+          "previousOwnerName": "Rift Valley Dairy Estate Ltd",
+          "previousOwnerAddress": "Gilgil, Nakuru County, KENYA"
+        }
+      ],
+      "invoiceId": "inv-1798628551506-a71fdf",
+      "invoiceNumber": "INV-2026-00108",
+      "transferFeeKes": 1500,
+      "requestedBy": "u-farmer-1",
+      "requestedByName": "James Kamau",
+      "pdfFile": "TRF-2026-00001.pdf",
+      "createdBy": "u-farmer-1",
+      "createdByName": "James Kamau",
+      "createdAt": "2026-12-30T11:02:31.505Z",
+      "paymentId": "pay-1798628552254-8ac799",
+      "receiptId": "rct-1798628552254-1c1587",
+      "receiptNumber": "RCT-2026-00090",
+      "paymentMethod": "mpesa",
+      "paymentReference": "STK-552254",
+      "paidAt": "2026-12-30T11:02:32.254Z",
+      "paidBy": "u-farmer-1",
+      "verifiedBy": "u-staff-rec",
+      "verifiedByName": "Daniel Kiprop",
+      "verifiedAt": "2026-12-30T11:02:35.041Z",
+      "emailedRecipients": [
+        "farmer@riftvalley.co.ke",
+        "farmer@laikipia.co.ke"
+      ],
+      "emailedAt": "2026-12-30T11:02:35.041Z"
+    }
+  ],
   "labTestDays": [],
   "accountDeletionRequests": [],
   "birthNotifications": []
