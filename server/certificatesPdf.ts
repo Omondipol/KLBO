@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import type { AnimalClass, OwnershipTransferAnimalSnapshot, Sex } from '../src/domain/types';
 import {
+  getBreedEmblemMeta,
   getBreedSocietyTheme,
   getHerdBookSectionCode,
   getLactationCertTheme,
@@ -321,7 +322,7 @@ function drawStudBookHeader(
 
   // Authority block beside KLBA emblem
   const textX = left + 71;
-  const rightBlockW = 212;
+  const rightBlockW = 228;
   const textW = contentW - 71 - rightBlockW - 14;
 
   doc
@@ -381,40 +382,122 @@ function drawStudBookHeader(
     row(69, 'CERT. NO.', opts.certNumber);
     row(82.5, 'ISSUED', `${issuedShort} · v${opts.version}`);
   } else {
-    // Prominent SA Stud Book-style Section Code tile + compact control table
-    const tileW = 58;
-    const tileH = 56;
-    doc.rect(bx, 34, tileW, tileH).fill(theme.primary);
-    doc
-      .fillColor('#FFFFFF')
-      .font('Helvetica-Bold')
-      .fontSize(5.7)
-      .text('SECTION', bx, 42, { width: tileW, align: 'center', characterSpacing: 0.7 });
-    doc
-      .fillColor('#FFFFFF')
-      .font('Helvetica-Bold')
-      .fontSize(opts.sectionCode.length > 3 ? 13 : 18)
-      .text(opts.sectionCode, bx, 53, { width: tileW, align: 'center' });
-    doc
-      .fillColor('#E8ECEE')
-      .font('Helvetica')
-      .fontSize(5.2)
-      .text(opts.isLactation ? 'MILK' : theme.breedCode, bx, 77, { width: tileW, align: 'center', characterSpacing: 0.6 });
+    // Bespoke South African Stud Book-style society medallion + control ledger table
+    const emblem = getBreedEmblemMeta(theme);
+    const emblemPath = resolvePublicAssetPath(emblem.artUrl);
+    const sealW = emblem.shape === 'oval' ? 62 : emblem.shape === 'stamp' ? 60 : 58;
+    const sealH = emblem.shape === 'shield' ? 60 : 58;
+    const rx = sealW / 2;
+    const ry = sealH / 2;
+    const cx = bx + rx + (62 - sealW) / 2;
+    const cy = 60;
 
-    const tx = bx + tileW + 5;
-    const tw = rightBlockW - tileW - 5;
-    const kW = 52;
+    const traceMedallionPath = (inset = 0) => {
+      const w = sealW - inset * 2;
+      const h = sealH - inset * 2;
+      const x0 = cx - w / 2;
+      const y0 = cy - h / 2;
+      if (emblem.shape === 'stamp') {
+        doc.roundedRect(x0, y0, w, h, Math.max(2, 8 - inset));
+      } else if (emblem.shape === 'shield') {
+        const topR = Math.max(2, 7 - inset);
+        doc
+          .moveTo(x0 + topR, y0)
+          .lineTo(x0 + w - topR, y0)
+          .quadraticCurveTo(x0 + w, y0, x0 + w, y0 + topR)
+          .lineTo(x0 + w, cy + h * 0.08)
+          .bezierCurveTo(x0 + w, cy + h * 0.36, cx + w * 0.22, y0 + h - 3, cx, y0 + h)
+          .bezierCurveTo(cx - w * 0.22, y0 + h - 3, x0, cy + h * 0.36, x0, cy + h * 0.08)
+          .lineTo(x0, y0 + topR)
+          .quadraticCurveTo(x0, y0, x0 + topR, y0)
+          .closePath();
+      } else {
+        doc.ellipse(cx, cy, w / 2, h / 2);
+      }
+    };
+
+    // White medallion paper backing
+    doc.save();
+    traceMedallionPath(0);
+    doc.fill('#FFFFFF');
+    doc.restore();
+
+    if (emblemPath && emblem.crestKind === 'engraving') {
+      // Clip engraved copperplate animal portrait cleanly inside medallion
+      doc.save();
+      traceMedallionPath(2.8);
+      doc.clip();
+      const imgSize = Math.min(sealW, sealH) * 0.86;
+      doc.image(emblemPath, cx - imgSize / 2, cy - imgSize / 2 - 2.5, {
+        width: imgSize,
+        height: imgSize,
+      });
+      doc.restore();
+    } else {
+      // Pure-ink heraldic society monogram crest (no photographs)
+      doc.save();
+      doc
+        .moveTo(cx - 16, cy - 10)
+        .bezierCurveTo(cx - 10, cy - 18, cx - 4, cy - 18, cx, cy - 12)
+        .bezierCurveTo(cx + 4, cy - 18, cx + 10, cy - 18, cx + 16, cy - 10)
+        .lineWidth(0.9)
+        .stroke(theme.primary);
+      doc.circle(cx, cy - 15.5, 1.4).fill(theme.accent);
+      doc.restore();
+      doc
+        .fillColor(theme.primary)
+        .font('Times-Bold')
+        .fontSize(12)
+        .text(emblem.initials, cx - rx + 2, cy - 6, { width: sealW - 4, align: 'center', characterSpacing: 0.7 });
+      doc
+        .fillColor(theme.accent)
+        .font('Helvetica-Bold')
+        .fontSize(4.7)
+        .text(emblem.motifLabel, cx - rx + 2, cy + 7.5, { width: sealW - 4, align: 'center', characterSpacing: 0.8 });
+    }
+
+    // Engraved double ring border (outer solid ink + inner hairline accent)
+    doc.save();
+    traceMedallionPath(0);
+    doc.lineWidth(1.5).stroke(theme.primary);
+    traceMedallionPath(2.4);
+    doc.lineWidth(0.55).stroke(theme.accent);
+    doc.restore();
+
+    // Heritage initials ribbon across bottom arc
+    const ribbonText = opts.isLactation ? 'DRSK' : emblem.initials;
+    const ribbonW = Math.max(38, ribbonText.length * 7.8 + 14);
+    const ribbonH = 11.5;
+    const ribbonX = cx - ribbonW / 2;
+    const ribbonY = cy + ry - 8.5;
+    doc.rect(ribbonX, ribbonY, ribbonW, ribbonH).fill(theme.primary);
+    doc.rect(ribbonX, ribbonY, ribbonW, ribbonH).lineWidth(0.6).stroke('#FEFDFA');
+    doc
+      .fillColor('#FFFFFF')
+      .font('Times-Bold')
+      .fontSize(6.8)
+      .text(ribbonText, ribbonX, ribbonY + 2.6, { width: ribbonW, align: 'center', characterSpacing: 0.85 });
+
+    // Compact official control ledger table beside the society medallion
+    const tx = bx + 68;
+    const tw = rightBlockW - 68;
+    const kW = 50;
     const vW = tw - kW;
-    const row = (ry: number, k: string, v: string) => {
-      drawCellGrid(doc, tx, ry, kW, 14, { fill: '#F1F2F4' });
-      drawCellGrid(doc, tx + kW, ry, vW, 14);
-      doc.fillColor('#333333').font('Helvetica-Bold').fontSize(5.9).text(k, tx + 4, ry + 4.3);
-      doc.fillColor('#111111').font('Courier-Bold').fontSize(6.9).text(v, tx + kW + 4, ry + 3.9, { width: vW - 7, ellipsis: true });
+    const row = (ryPos: number, k: string, v: string, valueColor = '#111111') => {
+      drawCellGrid(doc, tx, ryPos, kW, 14, { fill: '#F1F2F4' });
+      drawCellGrid(doc, tx + kW, ryPos, vW, 14);
+      doc.fillColor('#333333').font('Helvetica-Bold').fontSize(5.9).text(k, tx + 4, ryPos + 4.3);
+      doc.fillColor(valueColor).font('Courier-Bold').fontSize(6.6).text(v, tx + kW + 4, ryPos + 4.0, { width: vW - 6, ellipsis: true });
     };
     row(34, 'FORM', opts.formRef);
     row(48, 'CERT. NO.', opts.certNumber);
-    row(62, 'ISSUED', issuedShort);
-    row(76, 'STATUS', `${opts.status.toUpperCase()} · v${opts.version}`);
+    row(
+      62,
+      'SECTION',
+      opts.isLactation ? 'DRSK · MILK' : `${opts.sectionCode} · ${opts.sectionLabel}`,
+      theme.primary
+    );
+    row(76, 'ISSUED', `${issuedShort} · v${opts.version}`);
   }
 
   // Sharp structural header rule

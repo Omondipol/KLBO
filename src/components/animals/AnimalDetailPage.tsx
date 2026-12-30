@@ -32,6 +32,7 @@ import {
   type ToastItem,
 } from '../ds/Primitives';
 import { ParentPicker } from './ParentPicker';
+import { LastModifiedBadge, ModificationHistoryCard } from '../ds/ModificationInfo';
 import {
   CertificateTemplateCard,
   certificateToTemplateData,
@@ -55,7 +56,7 @@ import {
   type PedigreeNode,
 } from '../../lib/foundationApi';
 import { calculateAnimalClass, validateUpgrade } from '../../domain/classRules';
-import type { Animal, AnimalStatus, Breed, Certificate, ClassRule, User } from '../../domain/types';
+import type { Animal, AnimalClass, AnimalStatus, Breed, Certificate, ClassRule, User } from '../../domain/types';
 
 function PedigreeBox({
   node,
@@ -186,6 +187,27 @@ export function AnimalDetailPage({
   const [editCertNote, setEditCertNote] = useState('');
   const [editCertBusy, setEditCertBusy] = useState(false);
   const [editCertError, setEditCertError] = useState<string | null>(null);
+
+  // Staff Edit Record modal state (verified / pending / rejected animals)
+  const [editAnimalOpen, setEditAnimalOpen] = useState(false);
+  const [eaName, setEaName] = useState('');
+  const [eaEarTag, setEaEarTag] = useState('');
+  const [eaBreedId, setEaBreedId] = useState('');
+  const [eaSex, setEaSex] = useState<'female' | 'male'>('female');
+  const [eaBirthDate, setEaBirthDate] = useState('');
+  const [eaBirthWeightKg, setEaBirthWeightKg] = useState('');
+  const [eaColourMarkings, setEaColourMarkings] = useState('');
+  const [eaAnimalClass, setEaAnimalClass] = useState<AnimalClass>('Foundation');
+  const [eaDam, setEaDam] = useState<ParentSummary | null>(null);
+  const [eaSire, setEaSire] = useState<ParentSummary | null>(null);
+  const [eaBreederName, setEaBreederName] = useState('');
+  const [eaBreederAddress, setEaBreederAddress] = useState('');
+  const [eaOwnerName, setEaOwnerName] = useState('');
+  const [eaOwnerAddress, setEaOwnerAddress] = useState('');
+  const [eaNotes, setEaNotes] = useState('');
+  const [eaReason, setEaReason] = useState('');
+  const [eaBusy, setEaBusy] = useState(false);
+  const [eaError, setEaError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -539,10 +561,81 @@ export function AnimalDetailPage({
   const { animal, breed, farm, classHistory, activeCertificate } = data;
   const statusInfo = mapAnimalStatus(animal.status);
   const canEditDraft = animal.status === 'draft' && currentUser.role !== 'accountant';
+  const canStaffEditRecord =
+    animal.status !== 'draft' &&
+    (currentUser.role === 'staff' || currentUser.role === 'ceo' || currentUser.role === 'it_admin');
   const canUpgrade =
     animal.status === 'verified' &&
     animal.animalClass === 'Foundation' &&
     currentUser.role !== 'accountant';
+  const modificationHistory = data.modificationHistory ?? [];
+  const latestMod = modificationHistory[0] ?? null;
+
+  const openEditAnimalModal = () => {
+    setEaName(animal.name);
+    setEaEarTag(animal.earTag);
+    setEaBreedId(animal.breedId);
+    setEaSex(animal.sex);
+    setEaBirthDate(animal.birthDate || '');
+    setEaBirthWeightKg(animal.birthWeightKg != null ? String(animal.birthWeightKg) : '');
+    setEaColourMarkings(animal.colourMarkings ?? '');
+    setEaAnimalClass(animal.animalClass);
+    setEaDam(data.dam);
+    setEaSire(data.sire);
+    setEaBreederName(animal.breederName ?? '');
+    setEaBreederAddress(animal.breederAddress ?? '');
+    setEaOwnerName(animal.currentOwnerName ?? '');
+    setEaOwnerAddress(animal.currentOwnerAddress ?? '');
+    setEaNotes(animal.notes ?? '');
+    setEaReason('');
+    setEaError(null);
+    setEditAnimalOpen(true);
+  };
+
+  const handleSaveAnimalRecord = async (e: FormEvent) => {
+    e.preventDefault();
+    setEaError(null);
+    if (!eaName.trim() || !eaEarTag.trim()) {
+      setEaError('Animal name and ear tag are required.');
+      return;
+    }
+    if (animal.status === 'verified' && !eaReason.trim()) {
+      setEaError('Please enter a brief reason for modifying this verified animal record.');
+      return;
+    }
+    setEaBusy(true);
+    try {
+      await foundationApi.updateAnimal(animal.id, {
+        name: eaName.trim(),
+        earTag: eaEarTag.trim(),
+        breedId: eaBreedId,
+        sex: eaSex,
+        birthDate: eaBirthDate,
+        birthWeightKg: eaBirthWeightKg.trim() !== '' ? Number(eaBirthWeightKg) : null,
+        colourMarkings: eaColourMarkings.trim(),
+        animalClass: eaAnimalClass,
+        damId: eaDam?.id ?? null,
+        sireId: eaSire?.id ?? null,
+        breederName: eaBreederName.trim(),
+        breederAddress: eaBreederAddress.trim(),
+        currentOwnerName: eaOwnerName.trim(),
+        currentOwnerAddress: eaOwnerAddress.trim(),
+        notes: eaNotes.trim(),
+        editReason: eaReason.trim() || undefined,
+      });
+      setEditAnimalOpen(false);
+      onShowToast('success', 'Animal record updated and logged in Modification History.');
+      await load();
+    } catch (err) {
+      setEaError(err instanceof Error ? err.message : 'Failed to update animal record.');
+    } finally {
+      setEaBusy(false);
+    }
+  };
+
+  const scrollToHistory = () => {
+    document.getElementById('animal-modification-history')?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
     <div className="space-y-6">
@@ -581,11 +674,28 @@ export function AnimalDetailPage({
               <span className="text-[var(--text-muted)]">Rule v{animal.ruleVersionUsed}</span>
             )}
           </div>
+          {(animal.lastModifiedAt || latestMod?.modifiedAt) && (
+            <div className="pt-0.5">
+              <LastModifiedBadge
+                modifiedAt={animal.lastModifiedAt ?? latestMod?.modifiedAt}
+                modifiedByName={animal.lastModifiedByName ?? latestMod?.modifiedByName}
+                modifiedByRole={animal.lastModifiedByRole ?? latestMod?.modifiedByRole}
+                reason={animal.lastModifiedReason ?? latestMod?.reason}
+                onViewHistory={modificationHistory.length > 0 ? scrollToHistory : undefined}
+              />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {canStaffEditRecord && (
+            <Button variant="primary" onClick={openEditAnimalModal}>
+              <Pencil className="w-4 h-4" aria-hidden="true" />
+              Edit record
+            </Button>
+          )}
           {canUpgrade && (
-            <Button variant="primary" onClick={openUpgradeModal}>
+            <Button variant={canStaffEditRecord ? 'secondary' : 'primary'} onClick={openUpgradeModal}>
               <ArrowUpCircle className="w-4 h-4" aria-hidden="true" />
               Upgrade class
             </Button>
@@ -1410,6 +1520,248 @@ export function AnimalDetailPage({
             </div>
           )}
         </Card>
+      )}
+
+      {/* Modification History Card */}
+      <ModificationHistoryCard
+        id="animal-modification-history"
+        title="Modification History"
+        subtitle="Complete audit trail showing every change made to this animal record, the date & time modified, and who made it."
+        entries={modificationHistory}
+      />
+
+      {/* Staff Edit Animal Record Modal */}
+      {editAnimalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-animal-modal-title"
+        >
+          <Card className="w-full max-w-3xl space-y-5 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] pb-3">
+              <div>
+                <h2 id="edit-animal-modal-title" className="klba-section-heading">
+                  Edit Animal Record — {animal.name}
+                </h2>
+                <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                  All changes are permanently recorded with your name, role, date &amp; time, and reason.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close edit animal dialog"
+                onClick={() => setEditAnimalOpen(false)}
+                className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-lg hover:bg-[var(--bg-zebra)]"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {animal.status === 'verified' && (
+              <div className="rounded-lg border border-[#E5B968] bg-[var(--status-pending-bg)] p-3 text-[13px] text-[var(--status-pending-fg)] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <p className="font-bold">Modifying a verified Stud Book record</p>
+                  <p>
+                    System-assigned identifiers (<strong className="font-mono">{animal.kNumber || '—'}</strong> /{' '}
+                    <strong className="font-mono">{animal.regNumber || '—'}</strong>) stay locked — use{' '}
+                    <button
+                      type="button"
+                      className="underline font-bold"
+                      onClick={() => {
+                        setEditAnimalOpen(false);
+                        setCorrectionError(null);
+                        setCorrectionOpen(true);
+                      }}
+                    >
+                      Request correction
+                    </button>{' '}
+                    if those need updating. Active registration and lactation certificates automatically update to reflect every detail saved on this animal.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAnimalRecord} className="space-y-5">
+              <div className="space-y-3">
+                <h3 className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                  Identity &amp; Classification
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  <TextField
+                    id="ea-name"
+                    label="Animal name"
+                    required
+                    value={eaName}
+                    onChange={(e) => setEaName(e.target.value)}
+                  />
+                  <TextField
+                    id="ea-eartag"
+                    label="Ear tag"
+                    required
+                    value={eaEarTag}
+                    onChange={(e) => setEaEarTag(e.target.value)}
+                  />
+                  <SelectField
+                    id="ea-breed"
+                    label="Breed"
+                    required
+                    value={eaBreedId}
+                    onChange={(e) => setEaBreedId(e.target.value)}
+                  >
+                    {breeds.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField
+                    id="ea-sex"
+                    label="Sex"
+                    required
+                    value={eaSex}
+                    onChange={(e) => setEaSex(e.target.value as 'female' | 'male')}
+                  >
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                  </SelectField>
+                  <TextField
+                    id="ea-dob"
+                    label="Date of birth"
+                    type="date"
+                    value={eaBirthDate}
+                    onChange={(e) => setEaBirthDate(e.target.value)}
+                  />
+                  <TextField
+                    id="ea-weight"
+                    label="Birth weight (kg)"
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    max="120"
+                    value={eaBirthWeightKg}
+                    onChange={(e) => setEaBirthWeightKg(e.target.value)}
+                  />
+                  <SelectField
+                    id="ea-class"
+                    label="Animal class"
+                    value={eaAnimalClass}
+                    onChange={(e) => setEaAnimalClass(e.target.value as AnimalClass)}
+                  >
+                    <option value="Pool">Pool</option>
+                    <option value="Foundation">Foundation</option>
+                    <option value="Purebred">Purebred</option>
+                    <option value="Pedigree">Pedigree</option>
+                  </SelectField>
+                  <div className="sm:col-span-2">
+                    <TextField
+                      id="ea-colour"
+                      label="Colour & markings"
+                      value={eaColourMarkings}
+                      onChange={(e) => setEaColourMarkings(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-[var(--line)] pt-4">
+                <h3 className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                  Parentage
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <ParentPicker
+                    id="ea-dam"
+                    label="Dam (mother)"
+                    sex="female"
+                    value={eaDam}
+                    excludeId={animal.id}
+                    onChange={setEaDam}
+                  />
+                  <ParentPicker
+                    id="ea-sire"
+                    label="Sire (father)"
+                    sex="male"
+                    value={eaSire}
+                    excludeId={animal.id}
+                    onChange={setEaSire}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-[var(--line)] pt-4">
+                <h3 className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                  Breeder &amp; Ownership Details
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <TextField
+                    id="ea-breeder-name"
+                    label="Breeder / 1st owner name"
+                    value={eaBreederName}
+                    onChange={(e) => setEaBreederName(e.target.value)}
+                  />
+                  <TextField
+                    id="ea-breeder-addr"
+                    label="Breeder address"
+                    value={eaBreederAddress}
+                    onChange={(e) => setEaBreederAddress(e.target.value)}
+                  />
+                  <TextField
+                    id="ea-owner-name"
+                    label="Current owner name"
+                    value={eaOwnerName}
+                    onChange={(e) => setEaOwnerName(e.target.value)}
+                  />
+                  <TextField
+                    id="ea-owner-addr"
+                    label="Current owner address"
+                    value={eaOwnerAddress}
+                    onChange={(e) => setEaOwnerAddress(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-[var(--line)] pt-4">
+                <TextAreaField
+                  id="ea-notes"
+                  label="Notes"
+                  rows={2}
+                  value={eaNotes}
+                  onChange={(e) => setEaNotes(e.target.value)}
+                />
+                <TextAreaField
+                  id="ea-reason"
+                  label={
+                    animal.status === 'verified'
+                      ? 'Reason for modification (required)'
+                      : 'Reason for modification (optional)'
+                  }
+                  rows={2}
+                  required={animal.status === 'verified'}
+                  placeholder="e.g. Corrected birth date and ear tag from inspector field sheet"
+                  value={eaReason}
+                  onChange={(e) => setEaReason(e.target.value)}
+                />
+              </div>
+
+              {eaError && (
+                <p role="alert" className="text-[14px] font-bold text-[var(--status-error-fg)]">
+                  {eaError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[var(--line)]">
+                <Button variant="secondary" onClick={() => setEditAnimalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={eaBusy}>
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                  {eaBusy ? 'Saving changes...' : 'Save changes'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
       )}
 
       {/* Upgrade Class Modal (Database-only parent selection) */}

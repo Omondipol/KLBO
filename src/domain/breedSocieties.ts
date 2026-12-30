@@ -842,3 +842,212 @@ export interface CertLactationDetails {
   testRows: LactationTestRow[];
   historyRows: LactationHistoryRow[];
 }
+
+export interface BreedEmblemMeta {
+  /** Unique path under /public/assets/societies/emblems/ for copperplate engraving art */
+  artUrl?: string;
+  /** Short typographic motif descriptor displayed on the society seal */
+  motifLabel: string;
+  /** Society initials printed on the seal ribbon (e.g. KHF, JCBS, SCBS, DGAK) */
+  initials: string;
+  /** Breed / division code (e.g. HF, JR, SW, GT, DRSK) */
+  code: string;
+  /** Medallion geometry — varied like authentic SA Stud Book society stamps */
+  shape: 'circle' | 'oval' | 'shield' | 'stamp';
+  /** Copperplate engraving art or pure-ink heraldic monogram crest (no photographs) */
+  crestKind: 'engraving' | 'monogram' | 'ksb-shield';
+}
+
+const EMBLEM_BASE = '/assets/societies/emblems';
+
+const EMBLEM_BY_THEME_ID: Record<
+  string,
+  Pick<BreedEmblemMeta, 'artUrl' | 'motifLabel' | 'shape' | 'crestKind'>
+> = {
+  // Official Milk Recording & Friesian — intentionally the ONLY shared engraving
+  'drsk-lactation': {
+    artUrl: `${EMBLEM_BASE}/holstein_friesian.jpg`,
+    motifLabel: 'MILK REC.',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  hf: {
+    artUrl: `${EMBLEM_BASE}/holstein_friesian.jpg`,
+    motifLabel: 'DAIRY',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+
+  // Unique Copperplate Woodcut Engravings (24 total — exact Holstein Friesian style)
+  jr: {
+    artUrl: `${EMBLEM_BASE}/jersey_dairy.jpg`,
+    motifLabel: 'DAIRY',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  ay: {
+    artUrl: `${EMBLEM_BASE}/ayrshire_cow.jpg`,
+    motifLabel: 'DAIRY',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+  gu: {
+    artUrl: `${EMBLEM_BASE}/guernsey_cow.jpg`,
+    motifLabel: 'DAIRY',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  aa: {
+    artUrl: `${EMBLEM_BASE}/beef_bull.jpg`,
+    motifLabel: 'BEEF',
+    shape: 'shield',
+    crestKind: 'engraving',
+  },
+  ch: {
+    artUrl: `${EMBLEM_BASE}/charolais_bull.jpg`,
+    motifLabel: 'BEEF',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  he: {
+    artUrl: `${EMBLEM_BASE}/hereford_bull.jpg`,
+    motifLabel: 'BEEF',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+  lm: {
+    artUrl: `${EMBLEM_BASE}/limousine_bull.jpg`,
+    motifLabel: 'BEEF',
+    shape: 'stamp',
+    crestKind: 'engraving',
+  },
+  sw: {
+    artUrl: `${EMBLEM_BASE}/zebu_humped.jpg`,
+    motifLabel: 'ZEBU',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  bm: {
+    artUrl: `${EMBLEM_BASE}/brahman_bull.jpg`,
+    motifLabel: 'INDICA',
+    shape: 'shield',
+    crestKind: 'engraving',
+  },
+  sm: {
+    artUrl: `${EMBLEM_BASE}/simmental_cow.jpg`,
+    motifLabel: 'DUAL',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+  fl: {
+    artUrl: `${EMBLEM_BASE}/fleckvieh_cow.jpg`,
+    motifLabel: 'DUAL',
+    shape: 'stamp',
+    crestKind: 'engraving',
+  },
+  bs: {
+    artUrl: `${EMBLEM_BASE}/brown_swiss.jpg`,
+    motifLabel: 'ALPINE',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  ak: {
+    artUrl: `${EMBLEM_BASE}/ankole_longhorn.jpg`,
+    motifLabel: 'SANGA',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  gt: {
+    artUrl: `${EMBLEM_BASE}/dairy_goat.jpg`,
+    motifLabel: 'CAPRINE',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+  sh: {
+    artUrl: `${EMBLEM_BASE}/dorper_sheep.jpg`,
+    motifLabel: 'OVINE',
+    shape: 'stamp',
+    crestKind: 'engraving',
+  },
+  pg: {
+    artUrl: `${EMBLEM_BASE}/heritage_pig.jpg`,
+    motifLabel: 'PORCINE',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  ck: {
+    artUrl: `${EMBLEM_BASE}/heritage_rooster.jpg`,
+    motifLabel: 'AVIAN',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+  gy: {
+    artUrl: `${EMBLEM_BASE}/gyrolando_cow.jpg`,
+    motifLabel: 'TROPICAL',
+    shape: 'stamp',
+    crestKind: 'engraving',
+  },
+  sg: {
+    artUrl: `${EMBLEM_BASE}/santa_gertrudis.jpg`,
+    motifLabel: 'BEEF',
+    shape: 'shield',
+    crestKind: 'engraving',
+  },
+  pm: {
+    artUrl: `${EMBLEM_BASE}/piemontese_bull.jpg`,
+    motifLabel: 'BEEF',
+    shape: 'circle',
+    crestKind: 'engraving',
+  },
+  bg: {
+    artUrl: `${EMBLEM_BASE}/brangus_bull.jpg`,
+    motifLabel: 'COMPOSITE',
+    shape: 'shield',
+    crestKind: 'engraving',
+  },
+  mb: {
+    artUrl: `${EMBLEM_BASE}/montbeliarde_cow.jpg`,
+    motifLabel: 'DUAL',
+    shape: 'oval',
+    crestKind: 'engraving',
+  },
+  rp: {
+    artUrl: `${EMBLEM_BASE}/red_poll_cow.jpg`,
+    motifLabel: 'DUAL',
+    shape: 'stamp',
+    crestKind: 'engraving',
+  },
+
+  // Pending custom engraving (1 remaining named society)
+  mg: {
+    motifLabel: 'KENYAN',
+    shape: 'circle',
+    crestKind: 'monogram',
+  },
+
+  // Default Kenya Stud Book heraldic shield
+  'klba-default': {
+    motifLabel: 'STUD BOOK',
+    shape: 'shield',
+    crestKind: 'ksb-shield',
+  },
+};
+
+/**
+ * Returns the unique South African Stud Book-style engraved society emblem
+ * metadata for any breed society theme (shared by HTML templates and PDFKit).
+ * Only Friesian (hf) and DRSK Milk Recording (drsk-lactation) share an engraving.
+ */
+export function getBreedEmblemMeta(theme: BreedSocietyTheme): BreedEmblemMeta {
+  const mapped = EMBLEM_BY_THEME_ID[theme.id] ?? {
+    motifLabel: 'STUD BOOK',
+    shape: 'shield' as const,
+    crestKind: 'ksb-shield' as const,
+  };
+  return {
+    ...mapped,
+    initials: theme.emblemInitials,
+    code: theme.breedCode,
+  };
+}
+

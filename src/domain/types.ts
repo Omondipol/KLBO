@@ -120,6 +120,11 @@ export interface Farmer {
   verifiedByName?: string;
   verifiedAt?: string;
   registrationFeePaid: boolean;
+  lastModifiedAt?: string;
+  lastModifiedBy?: string;
+  lastModifiedByName?: string;
+  lastModifiedByRole?: UserRole;
+  lastModifiedReason?: string;
   legacyId?: string;
 }
 
@@ -157,6 +162,11 @@ export interface Farm {
   continuing: boolean;
   registrationFeePaid: boolean;
   legacyHerdId?: string;
+  lastModifiedAt?: string;
+  lastModifiedBy?: string;
+  lastModifiedByName?: string;
+  lastModifiedByRole?: UserRole;
+  lastModifiedReason?: string;
   createdAt: string;
 }
 
@@ -226,6 +236,11 @@ export interface Animal {
   verifiedByName?: string;
   /** Shared batch identifier for animals registered at the same time (allows paying them together). */
   registrationBatchId?: string;
+  lastModifiedAt?: string;
+  lastModifiedBy?: string;
+  lastModifiedByName?: string;
+  lastModifiedByRole?: UserRole;
+  lastModifiedReason?: string;
   legacyId?: string;
 }
 
@@ -688,6 +703,25 @@ export interface AuditLogEntry {
   ipAddress?: string;
   device?: string;
   ipNote?: string;
+}
+
+export interface FieldChangeDiff {
+  field: string;
+  label: string;
+  oldValue: string;
+  newValue: string;
+}
+
+export interface RecordModificationEntry {
+  id: string;
+  entityType: 'animal' | 'farm' | 'farmer';
+  entityId: string;
+  modifiedAt: string;
+  modifiedBy: string;
+  modifiedByName: string;
+  modifiedByRole: UserRole;
+  reason?: string;
+  changes: FieldChangeDiff[];
 }
 
 export interface PasswordResetRecord {

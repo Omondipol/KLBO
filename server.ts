@@ -12,6 +12,16 @@ import {
   withDbLock,
 } from './server/store';
 import {
+  ANIMAL_FIELD_LABELS,
+  FARM_FIELD_LABELS,
+  FARMER_FIELD_LABELS,
+  applyModificationMeta,
+  buildModificationHistory,
+  canStaffEditVerifiedRecords,
+  computeFieldDiffs,
+  formatFieldValueForDiff,
+} from './server/recordModifications';
+import {
   buildBatchBirthNotificationLetterPayload,
   buildBirthNotificationLetterPayload,
   ensureBirthNotificationsConfig,
@@ -92,6 +102,9 @@ import {
   requestOwnershipTransfer,
   resolvePublicCertificateVerification,
   searchTransferRecipientFarms,
+  syncActiveCertificatesForFarm,
+  syncActiveCertificatesForFarmer,
+  syncActiveCertificatesFromAnimal,
   transferAnimals,
   verifyOwnershipTransfer,
 } from './server/certificates';
@@ -1863,6 +1876,28 @@ app.get('/api/farms/:id', requireAuth, (req: AuthedRequest, res) => {
       ? null
       : db.feeSchedule.find((f) => f.category === 'farm_registration')?.amountKes ??
         db.settings.farmRegistrationFeeKes;
+  const historyTargets: Array<{
+    entityType: 'animal' | 'farm' | 'farmer';
+    entityId: string;
+    actions: string[];
+    labels: Record<string, string>;
+  }> = [
+    {
+      entityType: 'farm',
+      entityId: farm.id,
+      actions: ['FARM_UPDATED', 'FARM_VERIFIED', 'FARM_INFO_REQUESTED', 'FARM_RESUBMITTED', 'FARM_BLOCKED', 'FARM_UNBLOCKED'],
+      labels: FARM_FIELD_LABELS,
+    },
+  ];
+  if (farmer) {
+    historyTargets.push({
+      entityType: 'farmer',
+      entityId: farmer.id,
+      actions: ['FARMER_UPDATED'],
+      labels: FARMER_FIELD_LABELS,
+    });
+  }
+  const modificationHistory = buildModificationHistory(db.auditLog, historyTargets);
   res.json({
     farm,
     farmer,
@@ -1871,6 +1906,7 @@ app.get('/api/farms/:id', requireAuth, (req: AuthedRequest, res) => {
     receipts,
     registrationFeeKes,
     canAddAnimal: canAddAnimalToFarm(farm.status, farm.verified),
+    modificationHistory,
   });
 });
 
@@ -1889,17 +1925,21 @@ app.put('/api/farms/:id', requireAuth, async (req: AuthedRequest, res) => {
     }
   }
   try {
-    const farm = await withDbLock((draft) => {
+    const result = await withDbLock((draft) => {
       const f = draft.farms.find((item) => item.id === farmId);
       if (!f) throw new Error('Farm not found.');
-      const oldValue = {
+      const linkedFarmer = draft.farmers.find((fm) => fm.id === f.farmerId);
+      const prevFarmAddress = formatFarmerAddress(linkedFarmer, f);
+      const oldValue: Record<string, unknown> = {
         name: f.name,
         county: f.county,
         subCounty: f.subCounty,
-        ward: f.ward,
-        physicalLocation: f.physicalLocation,
-        sizeAcres: f.sizeAcres,
-        productionType: f.productionType,
+        ward: f.ward ?? '',
+        physicalLocation: f.physicalLocation ?? '',
+        locationCoords: f.locationCoords ?? null,
+        sizeAcres: f.sizeAcres ?? null,
+        speciesKept: Array.isArray(f.speciesKept) ? [...f.speciesKept] : [],
+        productionType: f.productionType ?? '',
       };
       if (typeof req.body?.name === 'string' && req.body.name.trim()) f.name = req.body.name.trim();
       if (typeof req.body?.county === 'string' && req.body.county.trim()) f.county = req.body.county.trim();
@@ -1920,23 +1960,193 @@ app.put('/api/farms/:id', requireAuth, async (req: AuthedRequest, res) => {
       if (req.body?.productionType === 'dairy' || req.body?.productionType === 'beef' || req.body?.productionType === 'both') {
         f.productionType = req.body.productionType;
       }
-      const newValue = {
+      const newValue: Record<string, unknown> = {
         name: f.name,
         county: f.county,
         subCounty: f.subCounty,
-        ward: f.ward,
-        physicalLocation: f.physicalLocation,
-        sizeAcres: f.sizeAcres,
-        productionType: f.productionType,
+        ward: f.ward ?? '',
+        physicalLocation: f.physicalLocation ?? '',
+        locationCoords: f.locationCoords ?? null,
+        sizeAcres: f.sizeAcres ?? null,
+        speciesKept: Array.isArray(f.speciesKept) ? [...f.speciesKept] : [],
+        productionType: f.productionType ?? '',
       };
-      appendAudit(draft, user, 'FARM_UPDATED', 'farms', f.id, oldValue, newValue);
-      return f;
+      const changes = computeFieldDiffs(oldValue, newValue, FARM_FIELD_LABELS);
+      const editReason = typeof req.body?.editReason === 'string' ? req.body.editReason.trim() : '';
+      let syncedCerts: Certificate[] = [];
+      if (changes.length > 0 || editReason) {
+        const nowIso = new Date().toISOString();
+        applyModificationMeta(f, user, editReason || undefined, nowIso);
+        syncedCerts = syncActiveCertificatesForFarm(
+          draft,
+          f.id,
+          user,
+          editReason || `Auto-synced from updated farm record (${f.name})`,
+          { prevFarmAddress }
+        );
+        appendAudit(draft, user, 'FARM_UPDATED', 'farms', f.id, oldValue, {
+          ...newValue,
+          changes,
+          ...(editReason ? { editReason } : {}),
+        });
+      }
+      return { farm: f, syncedCerts };
     });
-    res.json({ farm });
+    if (result.syncedCerts.length > 0) {
+      const freshDb = readDb();
+      const baseUrl = resolveAppBaseUrl(req);
+      for (const c of result.syncedCerts) {
+        await buildAndSaveCertPdf(freshDb, c, baseUrl).catch(() => undefined);
+      }
+    }
+    res.json({ farm: result.farm });
   } catch (err) {
     res.status(404).json({ error: err instanceof Error ? err.message : 'Farm update failed.' });
   }
 });
+
+app.put(
+  '/api/farmers/:id',
+  requireAuth,
+  requireRoles('staff', 'ceo', 'it_admin'),
+  async (req: AuthedRequest, res) => {
+    const user = req.currentUser!;
+    const farmerId = String(req.params.id);
+    try {
+      const result = await withDbLock((draft) => {
+        const fm = draft.farmers.find((item) => item.id === farmerId);
+        if (!fm) {
+          const err = new Error('Farmer owner record not found.');
+          (err as Error & { status?: number }).status = 404;
+          throw err;
+        }
+        const prevFarmAddresses: Record<string, string> = {};
+        for (const ownedFarm of draft.farms) {
+          if (ownedFarm.farmerId === fm.id) {
+            prevFarmAddresses[ownedFarm.id] = formatFarmerAddress(fm, ownedFarm);
+          }
+        }
+        const oldValue: Record<string, unknown> = {
+          fullName: fm.fullName,
+          accountType: fm.accountType ?? (fm.type === 'business' ? fm.businessType ?? 'company' : 'individual'),
+          nationalIdOrReg: fm.nationalIdOrReg,
+          phone: fm.phone,
+          email: fm.email,
+          county: fm.county,
+          postalAddress: fm.postalAddress ?? null,
+        };
+        const oldName = fm.fullName;
+
+        if (typeof req.body?.fullName === 'string' && req.body.fullName.trim()) {
+          fm.fullName = req.body.fullName.trim();
+        }
+        if (
+          req.body?.accountType === 'individual' ||
+          req.body?.accountType === 'company' ||
+          req.body?.accountType === 'cooperative' ||
+          req.body?.accountType === 'dealer'
+        ) {
+          fm.accountType = req.body.accountType;
+          const isBiz = req.body.accountType !== 'individual';
+          fm.type = isBiz ? 'business' : 'individual';
+          fm.businessType = isBiz ? req.body.accountType : undefined;
+        }
+        if (typeof req.body?.nationalIdOrReg === 'string' && req.body.nationalIdOrReg.trim()) {
+          fm.nationalIdOrReg = req.body.nationalIdOrReg.trim();
+        }
+        if (typeof req.body?.phone === 'string' && req.body.phone.trim()) {
+          fm.phone = normalizePhone(req.body.phone.trim());
+        }
+        if (typeof req.body?.email === 'string' && req.body.email.trim()) {
+          const nextEmail = req.body.email.trim().toLowerCase();
+          if (!nextEmail.includes('@')) {
+            const err = new Error('Enter a valid email address.');
+            (err as Error & { status?: number }).status = 400;
+            throw err;
+          }
+          const linkedUser = draft.users.find((u) => u.id === fm.userId);
+          const dupUser = draft.users.find(
+            (u) => u.id !== fm.userId && u.email.toLowerCase() === nextEmail
+          );
+          if (dupUser) {
+            const err = new Error('Another account already uses that email address.');
+            (err as Error & { status?: number }).status = 409;
+            throw err;
+          }
+          fm.email = nextEmail;
+          if (linkedUser) linkedUser.email = nextEmail;
+        }
+        if (typeof req.body?.county === 'string' && req.body.county.trim()) {
+          fm.county = req.body.county.trim();
+        }
+        if (req.body?.postalAddress && typeof req.body.postalAddress === 'object') {
+          const poBox = String(req.body.postalAddress.poBox ?? fm.postalAddress?.poBox ?? '').trim();
+          const town = String(req.body.postalAddress.town ?? fm.postalAddress?.town ?? '').trim();
+          const postalCode = String(
+            req.body.postalAddress.postalCode ?? fm.postalAddress?.postalCode ?? ''
+          ).trim();
+          fm.postalAddress = { poBox, town, postalCode };
+        }
+
+        // Sync linked user identity fields so sign-in/contact records remain consistent
+        const linkedUser = draft.users.find((u) => u.id === fm.userId);
+        if (linkedUser) {
+          linkedUser.phone = fm.phone;
+          if (fm.fullName && (fm.type === 'individual' || linkedUser.name === oldName)) {
+            linkedUser.name = fm.fullName;
+          }
+          if (fm.county) {
+            linkedUser.region = resolveRegionForCounty(fm.county);
+          }
+          if (oldName !== fm.fullName) {
+            syncUserProfileReferences(draft, linkedUser, oldName);
+          }
+        }
+
+        const newValue: Record<string, unknown> = {
+          fullName: fm.fullName,
+          accountType: fm.accountType ?? (fm.type === 'business' ? fm.businessType ?? 'company' : 'individual'),
+          nationalIdOrReg: fm.nationalIdOrReg,
+          phone: fm.phone,
+          email: fm.email,
+          county: fm.county,
+          postalAddress: fm.postalAddress ?? null,
+        };
+        const changes = computeFieldDiffs(oldValue, newValue, FARMER_FIELD_LABELS);
+        const editReason = typeof req.body?.editReason === 'string' ? req.body.editReason.trim() : '';
+        let syncedCerts: Certificate[] = [];
+        if (changes.length > 0 || editReason) {
+          const nowIso = new Date().toISOString();
+          applyModificationMeta(fm, user, editReason || undefined, nowIso);
+          syncedCerts = syncActiveCertificatesForFarmer(
+            draft,
+            fm.id,
+            user,
+            editReason || `Auto-synced from updated owner record (${fm.fullName})`,
+            { fullName: oldName, farmAddresses: prevFarmAddresses }
+          );
+          appendAudit(draft, user, 'FARMER_UPDATED', 'farmers', fm.id, oldValue, {
+            ...newValue,
+            changes,
+            ...(editReason ? { editReason } : {}),
+          });
+        }
+        return { farmer: fm, syncedCerts };
+      });
+      if (result.syncedCerts.length > 0) {
+        const freshDb = readDb();
+        const baseUrl = resolveAppBaseUrl(req);
+        for (const c of result.syncedCerts) {
+          await buildAndSaveCertPdf(freshDb, c, baseUrl).catch(() => undefined);
+        }
+      }
+      res.json({ farmer: result.farmer });
+    } catch (err) {
+      const status = (err as Error & { status?: number }).status ?? 400;
+      res.status(status).json({ error: err instanceof Error ? err.message : 'Owner update failed.' });
+    }
+  }
+);
 
 app.get('/api/animals', requireAuth, (req: AuthedRequest, res) => {
   const user = req.currentUser!;
@@ -2056,22 +2266,20 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
       !isFarmerCertificateReleased(db, rawActiveRegCert)
   );
   const liveBaseUrl = resolveAppBaseUrl(req);
-  const withLiveQr = (cert: Certificate): Certificate => ({
-    ...cert,
-    qrPayload: buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version),
-  });
+  const enrichCert = (cert: Certificate) =>
+    enrichCertificateWithLiveAnimalData(db, cert, liveBaseUrl);
   const activeCertificate =
     user.role === 'farmer' && rawActiveRegCert && !isFarmerCertificateReleased(db, rawActiveRegCert)
       ? null
       : rawActiveRegCert
-        ? withLiveQr(rawActiveRegCert)
+        ? enrichCert(rawActiveRegCert)
         : null;
   const allAnimalCerts = db.certificates.filter((c) => c.animalId === animal.id);
   const certificates = (
     user.role === 'farmer'
       ? allAnimalCerts.filter((c) => c.status === 'active' && isFarmerCertificateReleased(db, c))
       : allAnimalCerts
-  ).map(withLiveQr);
+  ).map(enrichCert);
   const certIds = new Set(allAnimalCerts.map((c) => c.id));
   const certificateLogs =
     user.role === 'farmer'
@@ -2085,6 +2293,29 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
     .sort((a, b) => b.date.localeCompare(a.date));
   const milkEligibility = checkAnimalMilkEligibility(db, animal);
   const perf = buildPedigreeAndPerformance(db, animal.id);
+  const resolveAnimalAuditValue = (field: string, raw: unknown): string => {
+    if (field === 'breedId' && typeof raw === 'string' && raw) {
+      const b = db.breeds.find((item) => item.id === raw);
+      return b ? `${b.name} (${b.code})` : raw;
+    }
+    if ((field === 'damId' || field === 'sireId') && typeof raw === 'string' && raw) {
+      const p = db.animals.find((item) => item.id === raw);
+      return p ? `${p.name}${p.kNumber ? ` (${p.kNumber})` : ` (${p.earTag})`}` : raw;
+    }
+    return formatFieldValueForDiff(raw);
+  };
+  const modificationHistory = buildModificationHistory(
+    db.auditLog,
+    [
+      {
+        entityType: 'animal',
+        entityId: animal.id,
+        actions: ['ANIMAL_UPDATED', 'ANIMAL_CLASS_UPGRADED'],
+        labels: ANIMAL_FIELD_LABELS,
+      },
+    ],
+    resolveAnimalAuditValue
+  );
   res.json({
     animal: sanitizeAnimalForUser(animal, user),
     breed,
@@ -2104,6 +2335,7 @@ app.get('/api/animals/:id', requireAuth, (req: AuthedRequest, res) => {
     pedigree: perf?.pedigree ?? null,
     offspring: perf?.offspring ?? [],
     performanceSeries: perf?.performanceSeries ?? [],
+    modificationHistory,
   });
 });
 
@@ -2118,6 +2350,7 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
     const animal = await withDbLock((draft) => {
       const a = draft.animals.find((item) => item.id === animalId);
       if (!a) throw new Error('Animal not found.');
+      const isStaffEditor = canStaffEditVerifiedRecords(user.role);
       if (user.role === 'farmer') {
         const owned = getFarmerOwnedFarmIds(user.id);
         if (!canAccessFarmRecord(user.role, owned, a.farmId)) {
@@ -2142,7 +2375,28 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
         (err as Error & { status?: number }).status = 403;
         throw err;
       }
-      const oldValue = { name: a.name, earTag: a.earTag, animalClass: a.animalClass };
+
+      const oldValue: Record<string, unknown> = {
+        name: a.name,
+        earTag: a.earTag,
+        breedId: a.breedId,
+        sex: a.sex,
+        birthDate: a.birthDate,
+        birthWeightKg: a.birthWeightKg ?? null,
+        colourMarkings: a.colourMarkings ?? '',
+        notes: a.notes ?? '',
+        damId: a.damId,
+        sireId: a.sireId,
+        animalClass: a.animalClass,
+        breederName: a.breederName ?? '',
+        breederAddress: a.breederAddress ?? '',
+        currentOwnerName: a.currentOwnerName ?? '',
+        currentOwnerAddress: a.currentOwnerAddress ?? '',
+      };
+      const prevClass = a.animalClass;
+      const prevDamId = a.damId;
+      const prevSireId = a.sireId;
+
       if (typeof req.body?.name === 'string' && req.body.name.trim()) {
         const nextName = req.body.name.trim();
         const dupName = findAnimalWithSameName(draft.animals, nextName, a.id);
@@ -2155,7 +2409,9 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
         }
         a.name = nextName;
       }
-      if (typeof req.body?.earTag === 'string' && req.body.earTag.trim()) a.earTag = req.body.earTag.trim().toUpperCase();
+      if (typeof req.body?.earTag === 'string' && req.body.earTag.trim()) {
+        a.earTag = req.body.earTag.trim().toUpperCase();
+      }
       if (typeof req.body?.colourMarkings === 'string') a.colourMarkings = req.body.colourMarkings.trim();
       if (typeof req.body?.notes === 'string') a.notes = req.body.notes.trim();
       if (req.body?.birthWeightKg !== undefined) {
@@ -2168,7 +2424,9 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
         a.birthWeightKg = w;
       }
 
-      if (a.status === 'draft') {
+      // Drafts can be edited by owners/staff; verified/pending/rejected extended fields can be edited by staff/CEO/IT Admin
+      const canEditExtendedFields = a.status === 'draft' || isStaffEditor;
+      if (canEditExtendedFields) {
         if (req.body?.sex === 'female' || req.body?.sex === 'male') a.sex = req.body.sex;
         if (typeof req.body?.birthDate === 'string') {
           const nextDob = req.body.birthDate.trim();
@@ -2198,6 +2456,12 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
         if (req.body?.damId !== undefined) a.damId = req.body.damId || null;
         if (req.body?.sireId !== undefined) a.sireId = req.body.sireId || null;
 
+        if (a.damId === a.id || a.sireId === a.id) {
+          const err = new Error('An animal cannot be listed as its own parent.');
+          (err as Error & { status?: number }).status = 400;
+          throw err;
+        }
+
         const breed = draft.breeds.find((b) => b.id === a.breedId)!;
         const dam = a.damId ? draft.animals.find((x) => x.id === a.damId && x.status === 'verified') ?? null : null;
         const sire = a.sireId ? draft.animals.find((x) => x.id === a.sireId && x.status === 'verified') ?? null : null;
@@ -2222,21 +2486,111 @@ app.put('/api/animals/:id', requireAuth, async (req: AuthedRequest, res) => {
           throw err;
         }
 
-        const calc = calculateAnimalClass({ breed, dam, sire, rules: draft.classRules });
-        a.animalClass = calc.animalClass;
-        a.ruleVersionUsed = calc.ruleVersion;
-        a.flaggedForStaff = calc.flaggedForStaff;
-        a.flagReason = calc.flagReason;
-        // Drafts never hold a K number or herd book number
-        a.kNumber = null;
-        a.regNumber = null;
+        if (a.status === 'draft') {
+          const calc = calculateAnimalClass({ breed, dam, sire, rules: draft.classRules });
+          a.animalClass = calc.animalClass;
+          a.ruleVersionUsed = calc.ruleVersion;
+          a.flaggedForStaff = calc.flaggedForStaff;
+          a.flagReason = calc.flagReason;
+          // Drafts never hold a K number or herd book number
+          a.kNumber = null;
+          a.regNumber = null;
+        }
       }
 
-      const newValue = { name: a.name, earTag: a.earTag, animalClass: a.animalClass };
-      appendAudit(draft, user, 'ANIMAL_UPDATED', 'animals', a.id, oldValue, newValue);
-      return a;
+      if (isStaffEditor) {
+        const validClasses: AnimalClass[] = ['Pool', 'Foundation', 'Purebred', 'Pedigree'];
+        if (
+          typeof req.body?.animalClass === 'string' &&
+          validClasses.includes(req.body.animalClass as AnimalClass)
+        ) {
+          a.animalClass = req.body.animalClass as AnimalClass;
+        }
+        if (typeof req.body?.breederName === 'string') a.breederName = req.body.breederName.trim();
+        if (typeof req.body?.breederAddress === 'string') a.breederAddress = req.body.breederAddress.trim();
+        if (typeof req.body?.currentOwnerName === 'string') a.currentOwnerName = req.body.currentOwnerName.trim();
+        if (typeof req.body?.currentOwnerAddress === 'string') a.currentOwnerAddress = req.body.currentOwnerAddress.trim();
+      }
+
+      const newValue: Record<string, unknown> = {
+        name: a.name,
+        earTag: a.earTag,
+        breedId: a.breedId,
+        sex: a.sex,
+        birthDate: a.birthDate,
+        birthWeightKg: a.birthWeightKg ?? null,
+        colourMarkings: a.colourMarkings ?? '',
+        notes: a.notes ?? '',
+        damId: a.damId,
+        sireId: a.sireId,
+        animalClass: a.animalClass,
+        breederName: a.breederName ?? '',
+        breederAddress: a.breederAddress ?? '',
+        currentOwnerName: a.currentOwnerName ?? '',
+        currentOwnerAddress: a.currentOwnerAddress ?? '',
+      };
+
+      const resolveAuditVal = (field: string, raw: unknown): string => {
+        if (field === 'breedId' && typeof raw === 'string' && raw) {
+          const b = draft.breeds.find((item) => item.id === raw);
+          return b ? `${b.name} (${b.code})` : raw;
+        }
+        if ((field === 'damId' || field === 'sireId') && typeof raw === 'string' && raw) {
+          const p = draft.animals.find((item) => item.id === raw);
+          return p ? `${p.name}${p.kNumber ? ` (${p.kNumber})` : ` (${p.earTag})`}` : raw;
+        }
+        return formatFieldValueForDiff(raw);
+      };
+
+      const changes = computeFieldDiffs(oldValue, newValue, ANIMAL_FIELD_LABELS, resolveAuditVal);
+      const editReason = typeof req.body?.editReason === 'string' ? req.body.editReason.trim() : '';
+
+      let syncedCerts: Certificate[] = [];
+      if (changes.length > 0 || editReason || prevDamId !== a.damId || prevSireId !== a.sireId) {
+        const nowIso = new Date().toISOString();
+        applyModificationMeta(a, user, editReason || undefined, nowIso);
+
+        // Track class changes on verified animals in class history
+        if (a.status !== 'draft' && prevClass !== a.animalClass) {
+          draft.classHistory.unshift({
+            id: makeId('ch'),
+            animalId: a.id,
+            previousClass: prevClass,
+            newClass: a.animalClass,
+            damId: a.damId,
+            sireId: a.sireId,
+            ruleVersion: a.ruleVersionUsed,
+            reason: editReason || `Updated by ${user.name} (${user.role})`,
+            changedBy: user.id,
+            changedByName: user.name,
+            changedAt: nowIso,
+          });
+        }
+
+        // Automatically sync active registration & lactation certificates (plus direct offspring active certs)
+        syncedCerts = syncActiveCertificatesFromAnimal(
+          draft,
+          a,
+          user,
+          editReason || `Auto-synced from updated animal record (${a.name})`
+        );
+
+        appendAudit(draft, user, 'ANIMAL_UPDATED', 'animals', a.id, oldValue, {
+          ...newValue,
+          changes,
+          ...(editReason ? { editReason } : {}),
+        });
+      }
+      return { animal: a, syncedCerts };
     });
-    res.json({ animal });
+    if (animal.syncedCerts.length > 0) {
+      const freshDb = readDb();
+      const baseUrl = resolveAppBaseUrl(req);
+      for (const c of animal.syncedCerts) {
+        await buildAndSaveCertPdf(freshDb, c, baseUrl).catch(() => undefined);
+      }
+    }
+    res.json({ animal: animal.animal });
   } catch (err) {
     const status = (err as Error & { status?: number }).status ?? 404;
     res.status(status).json({ error: err instanceof Error ? err.message : 'Animal update failed.' });
@@ -3631,7 +3985,7 @@ app.post('/api/animals/:id/upgrade', requireAuth, async (req: AuthedRequest, res
       animal.sireId = sire.id;
       animal.animalClass = check.resultingClass;
       animal.ruleVersionUsed = check.ruleVersion ?? 1;
-      animal.certificateNeedsNewVersion = true;
+      animal.certificateNeedsNewVersion = false;
 
       const historyEntry = {
         id: makeId('ch'),
@@ -3648,23 +4002,13 @@ app.post('/api/animals/:id/upgrade', requireAuth, async (req: AuthedRequest, res
       };
       draft.classHistory.unshift(historyEntry);
 
-      // Mark existing registration certificates as needing a new version (same K & herd book numbers kept)
-      const activeCerts = draft.certificates.filter(
-        (c) => c.animalId === animal.id && c.type === 'registration' && c.status === 'active'
+      // Automatically sync active registration & lactation certificates (same K & herd book numbers kept)
+      const syncedCerts = syncActiveCertificatesFromAnimal(
+        draft,
+        animal,
+        user,
+        `Auto-synced after class upgrade (${previousClass} → ${check.resultingClass}).`
       );
-      for (const cert of activeCerts) {
-        cert.needsNewVersion = true;
-        draft.certificateLogs.unshift({
-          id: makeId('cl'),
-          certificateId: cert.id,
-          action: 'edit',
-          actorId: user.id,
-          actorName: user.name,
-          actorRole: user.role,
-          timestamp: nowIso,
-          note: `Marked as needing a new certificate version after upgrade (${previousClass} → ${check.resultingClass}).`,
-        });
-      }
 
       // Automatically issue upgrade invoice if (new class fee - first payment) > 0
       const upgradeInvoice = createUpgradeInvoiceIfDue(draft, {
@@ -3683,7 +4027,7 @@ app.post('/api/animals/:id/upgrade', requireAuth, async (req: AuthedRequest, res
         regNumber: animal.regNumber,
         damId: dam.id,
         sireId: sire.id,
-        certificateNeedsNewVersion: true,
+        certificateNeedsNewVersion: false,
         upgradeInvoiceNumber: upgradeInvoice?.invoiceNumber ?? null,
       });
 
@@ -3692,12 +4036,21 @@ app.post('/api/animals/:id/upgrade', requireAuth, async (req: AuthedRequest, res
       return {
         animal,
         classHistoryEntry: historyEntry,
-        certificateNeedsNewVersion: true,
+        certificateNeedsNewVersion: false,
         upgradeInvoice,
         farm,
         farmer,
+        syncedCerts,
       };
     });
+
+    if (out.syncedCerts.length > 0) {
+      const freshDb = readDb();
+      const baseUrl = resolveAppBaseUrl(req);
+      for (const c of out.syncedCerts) {
+        await buildAndSaveCertPdf(freshDb, c, baseUrl).catch(() => undefined);
+      }
+    }
 
     if (out.upgradeInvoice && out.farm && out.farmer) {
       const postalLine = out.farmer.postalAddress
@@ -5148,78 +5501,126 @@ function buildCertLactationDetails(
   };
 }
 
-async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certificate, baseUrl: string): Promise<string> {
+function enrichCertificateWithLiveAnimalData(
+  db: ReturnType<typeof readDb>,
+  cert: Certificate,
+  liveBaseUrl: string
+) {
   const animal = db.animals.find((a) => a.id === cert.animalId);
-  const farm = db.farms.find((f) => f.id === cert.farmId);
+  const breed = animal ? db.breeds.find((b) => b.id === animal.breedId) : undefined;
+  const farm = db.farms.find((f) => f.id === (animal?.farmId || cert.farmId));
   const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
   const dam = animal?.damId ? db.animals.find((a) => a.id === animal.damId) : undefined;
   const sire = animal?.sireId ? db.animals.find((a) => a.id === animal.sireId) : undefined;
-  const qrPayload = buildPublicVerifyUrl(baseUrl, cert.certNumber, cert.version);
+  const fallbackAddress = farmer || farm ? formatFarmerAddress(farmer, farm) : '';
+  const qrPayload = buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version);
   const pedigree = buildCertPedigreeTree(db.animals, animal);
   const lactationDetails = buildCertLactationDetails(db, cert);
 
-  if (cert.type === 'lactation') {
+  const liveSnapshot =
+    cert.status === 'active' && animal
+      ? {
+          snapshotClass: animal.animalClass,
+          snapshotKNumber: animal.kNumber || cert.snapshotKNumber,
+          snapshotRegNumber: animal.regNumber ?? cert.snapshotRegNumber,
+          snapshotBreedName: breed?.name || cert.snapshotBreedName,
+          snapshotAnimalName: animal.name,
+          snapshotEarTag: animal.earTag,
+          snapshotFarmName: farm?.name || cert.snapshotFarmName,
+          snapshotHerdNumber: farm?.herdNumber ?? null,
+          snapshotSex: animal.sex,
+          snapshotBirthDate: animal.birthDate,
+          snapshotDamKNumber: dam?.kNumber ?? null,
+          snapshotDamName: dam?.name ?? null,
+          snapshotSireKNumber: sire?.kNumber ?? null,
+          snapshotSireName: sire?.name ?? null,
+          snapshotBreederName:
+            animal.breederName || farmer?.fullName || cert.snapshotBreederName || cert.snapshotOwnerName,
+          snapshotBreederAddress:
+            animal.breederAddress || fallbackAddress || cert.snapshotBreederAddress,
+          snapshotOwnerName: animal.currentOwnerName || farmer?.fullName || cert.snapshotOwnerName,
+          snapshotOwnerAddress:
+            animal.currentOwnerAddress || fallbackAddress || cert.snapshotOwnerAddress,
+        }
+      : {};
+
+  return {
+    ...cert,
+    ...liveSnapshot,
+    qrPayload,
+    birthWeightKg: animal?.birthWeightKg ?? null,
+    colourMarkings: animal?.colourMarkings || '',
+    pedigree,
+    lactationDetails,
+  };
+}
+
+async function buildAndSaveCertPdf(db: ReturnType<typeof readDb>, cert: Certificate, baseUrl: string): Promise<string> {
+  const enriched = enrichCertificateWithLiveAnimalData(db, cert, baseUrl);
+  const farm = db.farms.find((f) => f.id === cert.farmId);
+  const farmer = farm ? db.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+  const fallbackAddress = formatFarmerAddress(farmer, farm);
+
+  if (enriched.type === 'lactation') {
     const saved = await saveLactationCertPdf({
-      certNumber: cert.certNumber,
-      version: cert.version,
-      status: cert.status,
-      herdNumber: cert.snapshotHerdNumber || farm?.herdNumber || farm?.name || '—',
-      kNumber: cert.snapshotKNumber,
-      regName: cert.snapshotAnimalName,
-      earTag: cert.snapshotEarTag,
-      breed: cert.snapshotBreedName,
-      regNumber: cert.snapshotRegNumber,
-      grade: cert.snapshotClass,
-      birthDate: cert.snapshotBirthDate || animal?.birthDate || '',
-      ownerName: cert.snapshotOwnerName || animal?.currentOwnerName || farmer?.fullName || '—',
-      sireName: cert.snapshotSireName || sire?.name || undefined,
-      sireKNumber: cert.snapshotSireKNumber || sire?.kNumber || undefined,
-      damName: cert.snapshotDamName || dam?.name || undefined,
-      damKNumber: cert.snapshotDamKNumber || dam?.kNumber || undefined,
-      pedigree,
-      lactationNumber: cert.lactationNumber ?? 1,
-      calvingDate: cert.calvingDate ?? cert.issuedAt.slice(0, 10),
-      daysInMilk: cert.daysInMilk ?? 0,
-      totalYield: cert.totalYield ?? 0,
-      avgDailyYield: cert.avgDailyYield ?? 0,
-      avgFatPercent: cert.avgFatPercent ?? null,
-      avgProteinPercent: cert.avgProteinPercent ?? null,
-      verifiedRecordsCount: cert.verifiedRecordsCount ?? 0,
-      lactationDetails,
-      issuedAt: cert.issuedAt,
-      qrPayload,
+      certNumber: enriched.certNumber,
+      version: enriched.version,
+      status: enriched.status,
+      herdNumber: enriched.snapshotHerdNumber || farm?.herdNumber || farm?.name || '—',
+      kNumber: enriched.snapshotKNumber,
+      regName: enriched.snapshotAnimalName,
+      earTag: enriched.snapshotEarTag,
+      breed: enriched.snapshotBreedName,
+      regNumber: enriched.snapshotRegNumber,
+      grade: enriched.snapshotClass,
+      birthDate: enriched.snapshotBirthDate || '',
+      ownerName: enriched.snapshotOwnerName || farmer?.fullName || '—',
+      sireName: enriched.snapshotSireName || undefined,
+      sireKNumber: enriched.snapshotSireKNumber || undefined,
+      damName: enriched.snapshotDamName || undefined,
+      damKNumber: enriched.snapshotDamKNumber || undefined,
+      pedigree: enriched.pedigree,
+      lactationNumber: enriched.lactationNumber ?? 1,
+      calvingDate: enriched.calvingDate ?? enriched.issuedAt.slice(0, 10),
+      daysInMilk: enriched.daysInMilk ?? 0,
+      totalYield: enriched.totalYield ?? 0,
+      avgDailyYield: enriched.avgDailyYield ?? 0,
+      avgFatPercent: enriched.avgFatPercent ?? null,
+      avgProteinPercent: enriched.avgProteinPercent ?? null,
+      verifiedRecordsCount: enriched.verifiedRecordsCount ?? 0,
+      lactationDetails: enriched.lactationDetails,
+      issuedAt: enriched.issuedAt,
+      qrPayload: enriched.qrPayload,
     });
     return saved.fullPath;
   }
 
   const saved = await saveRegistrationCertPdf({
-    certNumber: cert.certNumber,
-    version: cert.version,
-    status: cert.status,
-    herdNumber: cert.snapshotHerdNumber || farm?.herdNumber || farm?.name || '—',
-    kNumber: cert.snapshotKNumber,
-    regName: cert.snapshotAnimalName,
-    earTag: cert.snapshotEarTag,
-    sex: cert.snapshotSex,
-    breed: cert.snapshotBreedName,
-    regNumber: cert.snapshotRegNumber,
-    grade: cert.snapshotClass,
-    birthDate: cert.snapshotBirthDate,
-    birthWeightKg: animal?.birthWeightKg ?? null,
-    colourMarkings: animal?.colourMarkings || '',
-    sireName: cert.snapshotSireName || sire?.name || 'Not recorded',
-    sireKNumber: cert.snapshotSireKNumber || sire?.kNumber || '',
-    damName: cert.snapshotDamName || dam?.name || 'Not recorded',
-    damKNumber: cert.snapshotDamKNumber || dam?.kNumber || '',
-    pedigree,
-    breederName: cert.snapshotBreederName || animal?.breederName || farmer?.fullName || '—',
-    breederAddress:
-      cert.snapshotBreederAddress || animal?.breederAddress || formatFarmerAddress(farmer, farm),
-    currentOwnerName: cert.snapshotOwnerName || animal?.currentOwnerName || farmer?.fullName || '—',
-    currentOwnerAddress:
-      cert.snapshotOwnerAddress || animal?.currentOwnerAddress || formatFarmerAddress(farmer, farm),
-    issuedAt: cert.issuedAt,
-    qrPayload,
+    certNumber: enriched.certNumber,
+    version: enriched.version,
+    status: enriched.status,
+    herdNumber: enriched.snapshotHerdNumber || farm?.herdNumber || farm?.name || '—',
+    kNumber: enriched.snapshotKNumber,
+    regName: enriched.snapshotAnimalName,
+    earTag: enriched.snapshotEarTag,
+    sex: enriched.snapshotSex,
+    breed: enriched.snapshotBreedName,
+    regNumber: enriched.snapshotRegNumber,
+    grade: enriched.snapshotClass,
+    birthDate: enriched.snapshotBirthDate,
+    birthWeightKg: enriched.birthWeightKg ?? null,
+    colourMarkings: enriched.colourMarkings || '',
+    sireName: enriched.snapshotSireName || 'Not recorded',
+    sireKNumber: enriched.snapshotSireKNumber || '',
+    damName: enriched.snapshotDamName || 'Not recorded',
+    damKNumber: enriched.snapshotDamKNumber || '',
+    pedigree: enriched.pedigree,
+    breederName: enriched.snapshotBreederName || farmer?.fullName || '—',
+    breederAddress: enriched.snapshotBreederAddress || fallbackAddress,
+    currentOwnerName: enriched.snapshotOwnerName || farmer?.fullName || '—',
+    currentOwnerAddress: enriched.snapshotOwnerAddress || fallbackAddress,
+    issuedAt: enriched.issuedAt,
+    qrPayload: enriched.qrPayload,
   });
   return saved.fullPath;
 }
@@ -5254,24 +5655,19 @@ app.get('/api/certificates', requireAuth, async (req: AuthedRequest, res) => {
     .map((cert) => {
       const animal = db.animals.find((a) => a.id === cert.animalId);
       const breed = animal ? db.breeds.find((b) => b.id === animal.breedId) : undefined;
-      const farm = db.farms.find((f) => f.id === cert.farmId);
+      const farm = db.farms.find((f) => f.id === (animal?.farmId || cert.farmId));
       const farmerUnlocked =
         user.role === 'farmer' ? isFarmerCertificateReleased(db, cert) : true;
       const breedPurpose =
         cert.type === 'lactation' ? 'dairy' : (breed?.purpose ?? 'dual');
 
       return {
-        ...cert,
-        qrPayload: buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version),
+        ...enrichCertificateWithLiveAnimalData(db, cert, liveBaseUrl),
         farmerUnlocked,
         breedPurpose,
         farmName: farm?.name || '',
         county: farm?.county || '',
         animalStatus: animal?.status || 'verified',
-        birthWeightKg: animal?.birthWeightKg ?? null,
-        colourMarkings: animal?.colourMarkings || '',
-        pedigree: buildCertPedigreeTree(db.animals, animal),
-        lactationDetails: buildCertLactationDetails(db, cert),
       };
     });
 
@@ -5339,17 +5735,9 @@ app.get('/api/certificates/:id', requireAuth, (req: AuthedRequest, res) => {
       return;
     }
   }
-  const animal = db.animals.find((a) => a.id === cert.animalId);
   const liveBaseUrl = resolveAppBaseUrl(req);
   res.json({
-    certificate: {
-      ...cert,
-      qrPayload: buildPublicVerifyUrl(liveBaseUrl, cert.certNumber, cert.version),
-      birthWeightKg: animal?.birthWeightKg ?? null,
-      colourMarkings: animal?.colourMarkings || '',
-      pedigree: buildCertPedigreeTree(db.animals, animal),
-      lactationDetails: buildCertLactationDetails(db, cert),
-    },
+    certificate: enrichCertificateWithLiveAnimalData(db, cert, liveBaseUrl),
   });
 });
 
@@ -9337,7 +9725,7 @@ async function startServer() {
     });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
+      server: { middlewareMode: true, hmr: false, ws: false, allowedHosts: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);

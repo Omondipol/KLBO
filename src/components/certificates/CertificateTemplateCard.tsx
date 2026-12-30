@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import type { Certificate } from '../../domain/types';
 import {
+  getBreedEmblemMeta,
   getBreedSocietyTheme,
   getHerdBookSectionCode,
   type BreedSocietyTheme,
@@ -8,6 +9,143 @@ import {
   type CertPedigreeTree,
   type PedigreeNodeRef,
 } from '../../domain/breedSocieties';
+
+function BreedSocietySeal({
+  theme,
+  isLactation,
+  sectionCode,
+  size,
+}: {
+  theme: BreedSocietyTheme;
+  isLactation: boolean;
+  sectionCode: string;
+  size: 'compact' | 'full';
+}) {
+  const emblem = getBreedEmblemMeta(theme);
+  const isCompact = size === 'compact';
+  const boxW = isCompact
+    ? 38
+    : emblem.shape === 'oval'
+      ? 78
+      : emblem.shape === 'stamp'
+        ? 72
+        : 68;
+  const boxH = isCompact ? 38 : emblem.shape === 'shield' ? 72 : 68;
+  const borderRadius =
+    emblem.shape === 'oval'
+      ? '48% / 50%'
+      : emblem.shape === 'shield'
+        ? '10px 10px 34px 34px'
+        : emblem.shape === 'stamp'
+          ? '10px'
+          : '9999px';
+  const ribbonText = isLactation ? 'DRSK' : emblem.initials;
+
+  return (
+    <div
+      className="relative flex shrink-0 flex-col items-center justify-center select-none"
+      style={{ width: `${boxW}px`, height: `${boxH + (isCompact ? 4 : 6)}px` }}
+      aria-label={`${theme.shortName} society emblem`}
+    >
+      {/* Outer engraved society medallion */}
+      <div
+        className="relative flex items-center justify-center overflow-hidden bg-white"
+        style={{
+          width: `${boxW}px`,
+          height: `${boxH}px`,
+          borderRadius,
+          border: `${isCompact ? '1.25px' : '1.75px'} solid ${theme.primary}`,
+          boxShadow: isCompact ? 'none' : '0 1px 2px rgba(0,0,0,0.06)',
+        }}
+      >
+        {emblem.crestKind === 'engraving' && emblem.artUrl ? (
+          <img
+            src={emblem.artUrl}
+            alt={`${theme.breedName} engraved society emblem`}
+            referrerPolicy="no-referrer"
+            className={
+              isCompact
+                ? 'h-[82%] w-[82%] object-contain mix-blend-multiply contrast-[1.08]'
+                : 'h-[86%] w-[86%] -translate-y-[3px] object-contain mix-blend-multiply contrast-[1.08]'
+            }
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center pb-1 text-center">
+            <svg
+              viewBox="0 0 40 12"
+              className={isCompact ? 'mb-0.5 h-1.5 w-6' : 'mb-1 h-2.5 w-10'}
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2 9 C8 2, 14 2, 20 7 C26 2, 32 2, 38 9"
+                stroke={theme.primary}
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <circle cx="20" cy="3.5" r="1.4" fill={theme.accent} />
+            </svg>
+            <span
+              className={
+                isCompact
+                  ? 'font-serif text-[8px] font-bold leading-none tracking-[0.06em]'
+                  : 'font-serif text-[14px] font-bold leading-none tracking-[0.08em]'
+              }
+              style={{ color: theme.primary }}
+            >
+              {emblem.initials}
+            </span>
+            {!isCompact && (
+              <span
+                className="mt-1 text-[5.5px] font-bold uppercase tracking-[0.14em]"
+                style={{ color: theme.accent }}
+              >
+                {emblem.motifLabel}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Inner fine hairline ring (classic Stud Book bank-note double border) */}
+        <div
+          className="pointer-events-none absolute inset-[2px]"
+          style={{
+            borderRadius,
+            border: `${isCompact ? '0.5px' : '0.75px'} solid ${theme.accent}`,
+            opacity: 0.72,
+          }}
+        />
+      </div>
+
+      {/* Heritage Society Initials Ribbon along bottom arc */}
+      <div
+        className="relative z-10 -mt-[10px] flex items-center justify-center px-1.5 text-center text-white"
+        style={{
+          backgroundColor: theme.primary,
+          minWidth: isCompact ? '30px' : '48px',
+          height: isCompact ? '10px' : '13px',
+          border: '0.75px solid #FEFDFA',
+          boxShadow: isCompact ? 'none' : '0 1px 1px rgba(0,0,0,0.12)',
+        }}
+      >
+        <span
+          className={
+            isCompact
+              ? 'whitespace-nowrap font-serif text-[5.5px] font-bold uppercase leading-none tracking-[0.1em]'
+              : 'whitespace-nowrap font-serif text-[7.5px] font-bold uppercase leading-none tracking-[0.12em]'
+          }
+        >
+          {ribbonText}
+        </span>
+      </div>
+
+      {/* Screen-reader / tooltip clarity for section code */}
+      <span className="sr-only">
+        {isLactation ? 'Official Milk Recording' : `Section ${sectionCode}`}
+      </span>
+    </div>
+  );
+}
 
 export interface CertificateTemplateData {
   certNumber: string;
@@ -454,15 +592,16 @@ export function CertificateTemplateCard({
               <img
                 src={theme.officialLogoUrl}
                 alt={theme.shortName}
+                referrerPolicy="no-referrer"
                 className="h-7 w-auto max-w-[78px] shrink-0 object-contain"
               />
             ) : (
-              <div
-                className="shrink-0 px-1.5 py-1 text-center text-[9.5px] font-bold leading-none text-white"
-                style={{ backgroundColor: theme.primary }}
-              >
-                {isLactation ? 'DRSK' : section.code}
-              </div>
+              <BreedSocietySeal
+                theme={theme}
+                isLactation={isLactation}
+                sectionCode={section.code}
+                size="compact"
+              />
             )}
           </div>
 
@@ -601,22 +740,14 @@ export function CertificateTemplateCard({
                   </table>
                 </div>
               ) : (
-                <div className="flex shrink-0 items-stretch gap-1.5">
-                  <div
-                    className="flex w-[62px] flex-col items-center justify-center px-1 text-center text-white"
-                    style={{ backgroundColor: theme.primary }}
-                  >
-                    <span className="text-[6.5px] font-bold uppercase tracking-[0.1em] opacity-85">
-                      Section
-                    </span>
-                    <span className="mt-0.5 text-[18px] font-bold leading-none">
-                      {isLactation ? 'DRSK' : section.code}
-                    </span>
-                    <span className="mt-1 text-[6.5px] uppercase tracking-[0.08em] opacity-80">
-                      {isLactation ? 'MILK' : theme.breedCode}
-                    </span>
-                  </div>
-                  <table className="w-[162px] border-collapse text-[8px]">
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <BreedSocietySeal
+                    theme={theme}
+                    isLactation={isLactation}
+                    sectionCode={section.code}
+                    size="full"
+                  />
+                  <table className="w-[168px] border-collapse text-[8px]">
                     <tbody>
                       <tr>
                         <td className="w-[50px] border border-[#3A3A3A] bg-[#F1F2F4] px-1.5 py-0.5 font-bold uppercase text-[#333]">
@@ -636,18 +767,21 @@ export function CertificateTemplateCard({
                       </tr>
                       <tr>
                         <td className="border border-[#3A3A3A] bg-[#F1F2F4] px-1.5 py-0.5 font-bold uppercase text-[#333]">
-                          Issued
+                          Section
                         </td>
-                        <td className="border border-[#3A3A3A] px-1.5 py-0.5" style={{ fontFamily: mono }}>
-                          {issuedShort}
+                        <td
+                          className="border border-[#3A3A3A] px-1.5 py-0.5 font-bold"
+                          style={{ color: theme.primary, fontFamily: mono }}
+                        >
+                          {isLactation ? 'DRSK · MILK' : `${section.code} · ${data.grade}`}
                         </td>
                       </tr>
                       <tr>
                         <td className="border border-[#3A3A3A] bg-[#F1F2F4] px-1.5 py-0.5 font-bold uppercase text-[#333]">
-                          Status
+                          Issued
                         </td>
-                        <td className="border border-[#3A3A3A] px-1.5 py-0.5 font-bold uppercase" style={{ fontFamily: mono }}>
-                          {data.status} · v{data.version}
+                        <td className="border border-[#3A3A3A] px-1.5 py-0.5" style={{ fontFamily: mono }}>
+                          {issuedShort} · v{data.version}
                         </td>
                       </tr>
                     </tbody>

@@ -6,6 +6,7 @@ import {
   editCertificateWithVersioning,
   ensureCertificatesConfig,
   ensureVerifiedAnimalsHaveCertificates,
+  formatFarmerAddress,
   formatFarmerAddressLines,
   formatLetterDate,
   isFarmerCertificateReleased,
@@ -17,6 +18,9 @@ import {
   requestOwnershipTransfer,
   resolvePublicCertificateVerification,
   searchTransferRecipientFarms,
+  syncActiveCertificatesForFarm,
+  syncActiveCertificatesForFarmer,
+  syncActiveCertificatesFromAnimal,
   transferAnimals,
   verifyOwnershipTransfer,
 } from './certificates';
@@ -647,4 +651,356 @@ test('Test 9: farmer cannot self-transfer, must pay fee before verification, and
   assert.ok(transferEmails.some((m) => m.to.toLowerCase() === farmer1.email.toLowerCase()));
   assert.ok(transferEmails.some((m) => m.to.toLowerCase() === farmer2.email.toLowerCase()));
 });
+
+test('syncActiveCertificatesFromAnimal syncs active registration & lactation certs, cascades to offspring, and preserves superseded certs', () => {
+  const db = createSeedDatabase();
+  ensureCertificatesConfig(db);
+
+  const staff = db.users.find((u) => u.role === 'staff')!;
+  const verified = db.animals.filter((a) => a.status === 'verified');
+  assert.ok(verified.length >= 2);
+  const parent = verified[0];
+  const child = verified[1];
+  const farm = db.farms.find((f) => f.id === parent.farmId)!;
+  const altBreed = db.breeds.find((b) => b.id !== parent.breedId)!;
+
+  parent.kNumber = 'K26000901';
+  child.damId = parent.id;
+  parent.certificateNeedsNewVersion = true;
+
+  // Create active registration + active lactation + superseded registration cert for parent
+  const activeReg = {
+    id: 'cert-sync-reg-active',
+    certNumber: 'REG-2026-88001',
+    type: 'registration' as const,
+    animalId: parent.id,
+    farmId: farm.id,
+    version: 2,
+    status: 'active' as const,
+    issuedAt: new Date().toISOString(),
+    issuedBy: staff.id,
+    snapshotClass: 'Foundation' as const,
+    snapshotKNumber: 'K26000901',
+    snapshotRegNumber: parent.regNumber || '88001.LXXXV',
+    snapshotBreedName: 'Old Breed',
+    snapshotAnimalName: 'Old Parent Name',
+    snapshotEarTag: 'OLD-TAG-1',
+    snapshotFarmName: 'Old Farm',
+    snapshotOwnerName: 'Old Owner',
+    snapshotOwnerAddress: 'Old Address',
+    snapshotBreederName: 'Old Breeder',
+    snapshotBreederAddress: 'Old Breeder Addr',
+    snapshotSex: parent.sex,
+    snapshotBirthDate: '2020-01-01',
+    snapshotDamKNumber: null,
+    snapshotSireKNumber: null,
+    needsNewVersion: true,
+    qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'REG-2026-88001', 2),
+  };
+  const supersededReg = {
+    ...activeReg,
+    id: 'cert-sync-reg-superseded',
+    version: 1,
+    status: 'superseded' as const,
+    snapshotAnimalName: 'Historical Frozen Name',
+    needsNewVersion: false,
+  };
+  const activeLac = {
+    ...activeReg,
+    id: 'cert-sync-lac-active',
+    certNumber: 'LAC-2026-88001',
+    type: 'lactation' as const,
+    version: 1,
+    qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'LAC-2026-88001', 1),
+  };
+  const childCert = {
+    ...activeReg,
+    id: 'cert-sync-child-active',
+    certNumber: 'REG-2026-88002',
+    animalId: child.id,
+    farmId: child.farmId,
+    version: 1,
+    snapshotAnimalName: child.name,
+    snapshotDamName: 'Old Parent Name',
+    snapshotDamKNumber: 'K20000001',
+    needsNewVersion: false,
+    qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'REG-2026-88002', 1),
+  };
+
+  db.certificates.unshift(activeReg, supersededReg, activeLac, childCert);
+
+  // Update parent record fields
+  parent.name = 'Updated Champion Dam';
+  parent.earTag = 'KE-UPD-901';
+  parent.breedId = altBreed.id;
+  parent.animalClass = 'Pedigree';
+  parent.birthDate = '2021-06-15';
+  parent.breederName = 'Verified Breeder Ltd';
+  parent.breederAddress = 'P.O. Box 12, Naivasha, KENYA';
+  parent.currentOwnerName = 'Current Owner Ltd';
+  parent.currentOwnerAddress = 'P.O. Box 34, Gilgil, KENYA';
+
+  const synced = syncActiveCertificatesFromAnimal(db, parent, staff, 'Corrected pedigree details');
+
+  // Active registration, active lactation, and direct offspring active cert all updated
+  assert.ok(synced.some((c) => c.id === activeReg.id));
+  assert.ok(synced.some((c) => c.id === activeLac.id));
+  assert.ok(synced.some((c) => c.id === childCert.id));
+
+  assert.equal(activeReg.snapshotAnimalName, 'Updated Champion Dam');
+  assert.equal(activeReg.snapshotEarTag, 'KE-UPD-901');
+  assert.equal(activeReg.snapshotBreedName, altBreed.name);
+  assert.equal(activeReg.snapshotClass, 'Pedigree');
+  assert.equal(activeReg.snapshotBirthDate, '2021-06-15');
+  assert.equal(activeReg.snapshotBreederName, 'Verified Breeder Ltd');
+  assert.equal(activeReg.snapshotOwnerName, 'Current Owner Ltd');
+  assert.equal(activeReg.needsNewVersion, false);
+  assert.equal(parent.certificateNeedsNewVersion, false);
+
+  assert.equal(activeLac.snapshotAnimalName, 'Updated Champion Dam');
+  assert.equal(activeLac.snapshotBreedName, altBreed.name);
+  assert.equal(activeLac.needsNewVersion, false);
+
+  // Direct offspring active cert reflects updated dam name and K-number
+  assert.equal(childCert.snapshotDamName, 'Updated Champion Dam');
+  assert.equal(childCert.snapshotDamKNumber, 'K26000901');
+
+  // Historical superseded certificate stays completely immutable
+  assert.equal(supersededReg.snapshotAnimalName, 'Historical Frozen Name');
+  assert.equal(synced.some((c) => c.id === supersededReg.id), false);
+
+  // Logs recorded for synced certs
+  assert.ok(
+    db.certificateLogs.some(
+      (l) => l.certificateId === activeReg.id && l.action === 'edit'
+    )
+  );
+
+  // Public verification reflects the updated live snapshot immediately
+  const verifyRes = resolvePublicCertificateVerification(db, 'REG-2026-88001', 2);
+  assert.ok(verifyRes);
+  assert.equal(verifyRes.animalName, 'Updated Champion Dam');
+  assert.equal(verifyRes.breed, altBreed.name);
+  assert.equal(verifyRes.animalClass, 'Pedigree');
+});
+
+test('syncActiveCertificatesForFarm updates farm name, herd number, and matching addresses on active certs', () => {
+  const db = createSeedDatabase();
+  ensureCertificatesConfig(db);
+
+  const staff = db.users.find((u) => u.role === 'staff')!;
+  const animal = db.animals.find((a) => a.status === 'verified')!;
+  const farm = db.farms.find((f) => f.id === animal.farmId)!;
+  const farmer = db.farmers.find((fm) => fm.id === farm.farmerId)!;
+  const prevFarmAddress = formatFarmerAddress(farmer, farm);
+
+  animal.currentOwnerAddress = prevFarmAddress;
+  const cert = {
+    id: 'cert-sync-farm-test',
+    certNumber: 'REG-2026-88010',
+    type: 'registration' as const,
+    animalId: animal.id,
+    farmId: farm.id,
+    version: 1,
+    status: 'active' as const,
+    issuedAt: new Date().toISOString(),
+    issuedBy: staff.id,
+    snapshotClass: animal.animalClass,
+    snapshotKNumber: animal.kNumber || 'K26000910',
+    snapshotRegNumber: animal.regNumber || '88010.LXXXV',
+    snapshotBreedName: 'Friesian',
+    snapshotAnimalName: animal.name,
+    snapshotEarTag: animal.earTag,
+    snapshotFarmName: farm.name,
+    snapshotHerdNumber: farm.herdNumber ?? null,
+    snapshotOwnerName: farmer.fullName,
+    snapshotOwnerAddress: prevFarmAddress,
+    snapshotSex: animal.sex,
+    snapshotBirthDate: animal.birthDate,
+    snapshotDamKNumber: null,
+    snapshotSireKNumber: null,
+    qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'REG-2026-88010', 1),
+  };
+  db.certificates.unshift(cert);
+
+  farm.name = 'Renamed Highland Estate';
+  farm.herdNumber = 'HRD-NEW-777';
+  farm.county = 'Laikipia';
+  farm.subCounty = 'Nanyuki';
+  const expectedNewAddress = formatFarmerAddress(farmer, farm);
+
+  const synced = syncActiveCertificatesForFarm(db, farm.id, staff, 'Farm renamed', {
+    prevFarmAddress,
+  });
+  assert.ok(synced.some((c) => c.id === cert.id));
+  assert.equal(cert.snapshotFarmName, 'Renamed Highland Estate');
+  assert.equal(cert.snapshotHerdNumber, 'HRD-NEW-777');
+  assert.equal(cert.snapshotOwnerAddress, expectedNewAddress);
+});
+
+test('syncActiveCertificatesForFarmer updates owner/breeder fields while preserving transferred animal boundaries', () => {
+  const db = createSeedDatabase();
+  ensureCertificatesConfig(db);
+
+  const staff = db.users.find((u) => u.role === 'staff')!;
+  const farm1 = db.farms.find((f) => db.animals.some((a) => a.farmId === f.id))!;
+  const farm2 = db.farms.find(
+    (f) => f.farmerId !== farm1.farmerId && db.animals.some((a) => a.farmId === f.id)
+  )!;
+  const farmer1 = db.farmers.find((fm) => fm.id === farm1.farmerId)!;
+  const farmer2 = db.farmers.find((fm) => fm.id === farm2.farmerId)!;
+  const oldFarmer1Name = farmer1.fullName;
+  const oldFarmer1Addr = formatFarmerAddress(farmer1, farm1);
+
+  const ownAnimal = db.animals.find((a) => a.farmId === farm1.id)!;
+  const transferredAnimal = db.animals.find((a) => a.farmId === farm2.id)!;
+
+  // ownAnimal is bred AND owned by farmer1
+  ownAnimal.breederFarmerId = farmer1.id;
+  ownAnimal.breederName = oldFarmer1Name;
+  ownAnimal.breederAddress = oldFarmer1Addr;
+  ownAnimal.currentOwnerName = oldFarmer1Name;
+  ownAnimal.currentOwnerAddress = oldFarmer1Addr;
+
+  // transferredAnimal was bred by farmer1, now owned by farmer2
+  transferredAnimal.breederFarmerId = farmer1.id;
+  transferredAnimal.breederName = oldFarmer1Name;
+  transferredAnimal.breederAddress = oldFarmer1Addr;
+  transferredAnimal.currentOwnerName = farmer2.fullName;
+  transferredAnimal.currentOwnerAddress = formatFarmerAddress(farmer2, farm2);
+
+  const ownCert = {
+    id: 'cert-sync-fm-own',
+    certNumber: 'REG-2026-88020',
+    type: 'registration' as const,
+    animalId: ownAnimal.id,
+    farmId: farm1.id,
+    version: 1,
+    status: 'active' as const,
+    issuedAt: new Date().toISOString(),
+    issuedBy: staff.id,
+    snapshotClass: ownAnimal.animalClass,
+    snapshotKNumber: ownAnimal.kNumber || 'K26000920',
+    snapshotRegNumber: ownAnimal.regNumber || '88020.LXXXV',
+    snapshotBreedName: 'Friesian',
+    snapshotAnimalName: ownAnimal.name,
+    snapshotEarTag: ownAnimal.earTag,
+    snapshotFarmName: farm1.name,
+    snapshotBreederName: oldFarmer1Name,
+    snapshotBreederAddress: oldFarmer1Addr,
+    snapshotOwnerName: oldFarmer1Name,
+    snapshotOwnerAddress: oldFarmer1Addr,
+    snapshotSex: ownAnimal.sex,
+    snapshotBirthDate: ownAnimal.birthDate,
+    snapshotDamKNumber: null,
+    snapshotSireKNumber: null,
+    qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'REG-2026-88020', 1),
+  };
+  const transferredCert = {
+    ...ownCert,
+    id: 'cert-sync-fm-transferred',
+    certNumber: 'REG-2026-88021',
+    animalId: transferredAnimal.id,
+    farmId: farm2.id,
+    snapshotAnimalName: transferredAnimal.name,
+    snapshotFarmName: farm2.name,
+    snapshotOwnerName: farmer2.fullName,
+    snapshotOwnerAddress: formatFarmerAddress(farmer2, farm2),
+    qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'REG-2026-88021', 1),
+  };
+  db.certificates.unshift(ownCert, transferredCert);
+
+  farmer1.fullName = 'Updated Breeder Holdings';
+  farmer1.postalAddress = { poBox: '9999', town: 'Eldoret', postalCode: '30100' };
+  const newFarmer1Addr = formatFarmerAddress(farmer1, farm1);
+
+  syncActiveCertificatesForFarmer(db, farmer1.id, staff, 'Owner updated', {
+    fullName: oldFarmer1Name,
+    farmAddresses: { [farm1.id]: oldFarmer1Addr },
+  });
+
+  // Own animal updates BOTH breeder and current owner
+  assert.equal(ownCert.snapshotBreederName, 'Updated Breeder Holdings');
+  assert.equal(ownCert.snapshotBreederAddress, newFarmer1Addr);
+  assert.equal(ownCert.snapshotOwnerName, 'Updated Breeder Holdings');
+  assert.equal(ownCert.snapshotOwnerAddress, newFarmer1Addr);
+
+  // Transferred animal updates original breeder, keeps farmer2 as current owner
+  assert.equal(transferredCert.snapshotBreederName, 'Updated Breeder Holdings');
+  assert.equal(transferredCert.snapshotBreederAddress, newFarmer1Addr);
+  assert.equal(transferredCert.snapshotOwnerName, farmer2.fullName);
+  assert.equal(transferredCert.snapshotOwnerAddress, formatFarmerAddress(farmer2, farm2));
+});
+
+test('Every society has a unique emblem on disk (only Friesian and DRSK share), and PDFs render all crest kinds', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { getBreedEmblemMeta } = await import('../src/domain/breedSocieties');
+  const themes = getAllCertificateThemes();
+  assert.ok(themes.length >= 20);
+
+  const artOwners = new Map<string, string[]>();
+  for (const theme of themes) {
+    if (theme.officialLogoUrl) continue; // Boran keeps official BCBS logo
+    const meta = getBreedEmblemMeta(theme);
+    assert.ok(meta.initials.length >= 2, `Missing initials for ${theme.id}`);
+    assert.ok(meta.motifLabel.length >= 3, `Missing motif label for ${theme.id}`);
+    if (meta.artUrl) {
+      const fullPath = path.resolve(process.cwd(), 'public', meta.artUrl.replace(/^\/+/, ''));
+      assert.ok(fs.existsSync(fullPath), `Missing emblem image on disk for ${theme.id}: ${fullPath}`);
+      assert.equal(meta.artUrl.includes('/assets/learn/'), false, `Unexpected photo cameo for ${theme.id}`);
+      const list = artOwners.get(meta.artUrl) ?? [];
+      list.push(theme.id);
+      artOwners.set(meta.artUrl, list);
+    } else {
+      assert.ok(
+        meta.crestKind === 'monogram' || meta.crestKind === 'ksb-shield',
+        `Unexpected missing artUrl for ${theme.id}`
+      );
+    }
+  }
+
+  // Strictly verify ONLY Friesian ('hf') and DRSK ('drsk-lactation') share an emblem image
+  for (const [artUrl, owners] of artOwners.entries()) {
+    if (owners.length > 1) {
+      assert.deepEqual(
+        owners.slice().sort(),
+        ['drsk-lactation', 'hf'],
+        `Unexpected shared emblem ${artUrl} across: ${owners.join(', ')}`
+      );
+    }
+  }
+
+  // Smoke-test PDF generation for newly engraved breeds and remaining monogram crest
+  for (const breed of ['Gyrolando', 'Santa Gertrudis', 'Piemontese', 'Brangus', 'Montbeliarde', 'Red Poll', 'MAGIC']) {
+    const buf = await generateRegistrationCertPdfBuffer({
+      certNumber: `REG-2026-${breed.slice(0, 2).toUpperCase()}99`,
+      version: 1,
+      status: 'active',
+      herdNumber: 'HRD-TEST-01',
+      kNumber: 'K26000999',
+      regName: `${breed} Test Entry`,
+      earTag: 'KE-TST-999',
+      sex: 'male',
+      breed,
+      regNumber: '999.LXXXV',
+      grade: 'Pedigree',
+      birthDate: '2024-05-01',
+      sireName: 'Test Sire',
+      sireKNumber: 'K22000111',
+      damName: 'Test Dam',
+      damKNumber: 'K22000222',
+      breederName: 'Test Breeder',
+      breederAddress: 'P.O. Box 1, Nakuru, KENYA',
+      currentOwnerName: 'Test Owner',
+      currentOwnerAddress: 'P.O. Box 1, Nakuru, KENYA',
+      issuedAt: new Date().toISOString(),
+      qrPayload: buildPublicVerifyUrl('https://klba.or.ke', 'REG-2026-TS99', 1),
+    });
+    assert.equal(buf.subarray(0, 5).toString('ascii'), '%PDF-', `Invalid PDF for ${breed}`);
+    assert.ok(buf.length > 2000, `PDF unexpectedly small for ${breed}`);
+  }
+});
+
+
 

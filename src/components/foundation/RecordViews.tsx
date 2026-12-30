@@ -10,6 +10,7 @@ import {
   Lock,
   MapPin,
   MessageSquareWarning,
+  Pencil,
   Plus,
   Printer,
   Search,
@@ -29,10 +30,12 @@ import {
   SkeletonCard,
   SkeletonTable,
   StatusChip,
+  TextAreaField,
   TextField,
   type StatusKind,
   type ToastItem,
 } from '../ds/Primitives';
+import { LastModifiedBadge, ModificationHistoryCard } from '../ds/ModificationInfo';
 import { FarmMapPicker } from '../onboarding/FarmMapPicker';
 import { ApiError, foundationApi } from '../../lib/foundationApi';
 import type {
@@ -41,10 +44,12 @@ import type {
   BreedPurpose,
   Farm,
   Farmer,
+  FarmerAccountType,
   FarmStatus,
   FeeScheduleItem,
   Invoice,
   Receipt,
+  RecordModificationEntry,
   User,
 } from '../../domain/types';
 
@@ -334,10 +339,27 @@ export function FarmDetailPage({
   const [productionType, setProductionType] = useState<BreedPurpose>('dairy');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
+  const [farmEditReason, setFarmEditReason] = useState('');
+  const [modificationHistory, setModificationHistory] = useState<RecordModificationEntry[]>([]);
   const [saving, setSaving] = useState(false);
   const [resubmitting, setResubmitting] = useState(false);
   const [printingSheet, setPrintingSheet] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
+
+  // Staff Edit Owner/Farmer modal state
+  const [editOwnerOpen, setEditOwnerOpen] = useState(false);
+  const [owFullName, setOwFullName] = useState('');
+  const [owAccountType, setOwAccountType] = useState<FarmerAccountType>('individual');
+  const [owNationalId, setOwNationalId] = useState('');
+  const [owPhone, setOwPhone] = useState('');
+  const [owEmail, setOwEmail] = useState('');
+  const [owCounty, setOwCounty] = useState('');
+  const [owPoBox, setOwPoBox] = useState('');
+  const [owTown, setOwTown] = useState('');
+  const [owPostalCode, setOwPostalCode] = useState('');
+  const [owReason, setOwReason] = useState('');
+  const [owBusy, setOwBusy] = useState(false);
+  const [owError, setOwError] = useState<string | null>(null);
 
   // Payment state
   const [payMethod, setPayMethod] = useState<'mpesa' | 'card' | 'bank'>('mpesa');
@@ -360,7 +382,10 @@ export function FarmDetailPage({
   const [savingAnimal, setSavingAnimal] = useState(false);
   const [animalError, setAnimalError] = useState<string | null>(null);
 
-  const canEdit = currentUser.role !== 'accountant' && farm?.status !== 'blocked';
+  const isStaffEditor =
+    currentUser.role === 'staff' || currentUser.role === 'ceo' || currentUser.role === 'it_admin';
+  const canEdit =
+    currentUser.role !== 'accountant' && (farm?.status !== 'blocked' || isStaffEditor);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -384,6 +409,7 @@ export function FarmDetailPage({
       setProductionType(res.farm.productionType ?? 'dairy');
       setLat(res.farm.locationCoords ? String(res.farm.locationCoords.lat) : '');
       setLng(res.farm.locationCoords ? String(res.farm.locationCoords.lng) : '');
+      setModificationHistory(res.modificationHistory ?? []);
       setMpesaPhone(res.farmer?.phone ?? currentUser.phone ?? '');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -408,7 +434,7 @@ export function FarmDetailPage({
         lat.trim() !== '' && lng.trim() !== '' && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
           ? { lat: Number(lat), lng: Number(lng) }
           : undefined;
-      const res = await foundationApi.updateFarm(farmId, {
+      await foundationApi.updateFarm(farmId, {
         name,
         county,
         subCounty,
@@ -418,13 +444,67 @@ export function FarmDetailPage({
         sizeAcres: sizeAcres ? Number(sizeAcres) : undefined,
         speciesKept,
         productionType,
+        editReason: farmEditReason.trim() || undefined,
       });
-      setFarm(res.farm);
-      onShowToast('success', 'Farm details updated.');
+      setFarmEditReason('');
+      onShowToast('success', 'Farm details updated and logged in Modification History.');
+      await load();
     } catch (err) {
       onShowToast('error', err instanceof Error ? err.message : 'Update failed.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openEditOwnerModal = () => {
+    if (!farmer) return;
+    setOwFullName(farmer.fullName);
+    setOwAccountType(
+      farmer.accountType ?? (farmer.type === 'business' ? farmer.businessType ?? 'company' : 'individual')
+    );
+    setOwNationalId(farmer.nationalIdOrReg);
+    setOwPhone(farmer.phone);
+    setOwEmail(farmer.email);
+    setOwCounty(farmer.county);
+    setOwPoBox(farmer.postalAddress?.poBox ?? '');
+    setOwTown(farmer.postalAddress?.town ?? '');
+    setOwPostalCode(farmer.postalAddress?.postalCode ?? '');
+    setOwReason('');
+    setOwError(null);
+    setEditOwnerOpen(true);
+  };
+
+  const handleSaveOwner = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!farmer) return;
+    setOwError(null);
+    if (!owFullName.trim() || !owNationalId.trim() || !owPhone.trim() || !owEmail.trim()) {
+      setOwError('Full name, ID/registration number, phone, and email are required.');
+      return;
+    }
+    setOwBusy(true);
+    try {
+      await foundationApi.updateFarmer(farmer.id, {
+        fullName: owFullName.trim(),
+        accountType: owAccountType,
+        nationalIdOrReg: owNationalId.trim(),
+        phone: owPhone.trim(),
+        email: owEmail.trim(),
+        county: owCounty.trim(),
+        postalAddress: {
+          poBox: owPoBox.trim(),
+          town: owTown.trim(),
+          postalCode: owPostalCode.trim(),
+        },
+        editReason: owReason.trim() || undefined,
+      });
+      setEditOwnerOpen(false);
+      onShowToast('success', 'Owner details updated and logged in Modification History.');
+      await load();
+    } catch (err) {
+      setOwError(err instanceof Error ? err.message : 'Failed to update owner details.');
+    } finally {
+      setOwBusy(false);
     }
   };
 
@@ -605,6 +685,24 @@ export function FarmDetailPage({
               </span>
             )}
           </div>
+          {(farm.lastModifiedAt || modificationHistory[0]?.modifiedAt) && (
+            <div className="pt-0.5">
+              <LastModifiedBadge
+                modifiedAt={farm.lastModifiedAt ?? modificationHistory[0]?.modifiedAt}
+                modifiedByName={farm.lastModifiedByName ?? modificationHistory[0]?.modifiedByName}
+                modifiedByRole={farm.lastModifiedByRole ?? modificationHistory[0]?.modifiedByRole}
+                reason={farm.lastModifiedReason ?? modificationHistory[0]?.reason}
+                onViewHistory={
+                  modificationHistory.length > 0
+                    ? () =>
+                        document
+                          .getElementById('farm-modification-history')
+                          ?.scrollIntoView({ behavior: 'smooth' })
+                    : undefined
+                }
+              />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -965,6 +1063,19 @@ export function FarmDetailPage({
             />
           </div>
 
+          {canEdit && (isStaffEditor || farm.status === 'verified') && (
+            <div className="pt-2 border-t border-[var(--line)]">
+              <TextAreaField
+                id="farm-edit-reason"
+                label="Reason for modification (optional — shown in Modification History)"
+                rows={2}
+                placeholder="e.g. Updated physical directions and farm acreage after site visit"
+                value={farmEditReason}
+                onChange={(e) => setFarmEditReason(e.target.value)}
+              />
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2">
             {canEdit && (
               <Button type="submit" variant="primary" disabled={saving}>
@@ -977,6 +1088,79 @@ export function FarmDetailPage({
           </div>
         </form>
       </Card>
+
+      {/* Owner / Farmer Information Card */}
+      {farmer && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="klba-section-heading">Owner / Farmer Details</h2>
+              {farmer.lastModifiedAt && (
+                <div className="mt-1.5">
+                  <LastModifiedBadge
+                    modifiedAt={farmer.lastModifiedAt}
+                    modifiedByName={farmer.lastModifiedByName}
+                    modifiedByRole={farmer.lastModifiedByRole}
+                    reason={farmer.lastModifiedReason}
+                  />
+                </div>
+              )}
+            </div>
+            {isStaffEditor && (
+              <Button variant="secondary" onClick={openEditOwnerModal}>
+                <Pencil className="w-4 h-4" aria-hidden="true" />
+                Edit owner details
+              </Button>
+            )}
+          </div>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 text-[14px]">
+            <div>
+              <dt className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Full / Business Name
+              </dt>
+              <dd className="font-semibold text-[var(--text-primary)]">{farmer.fullName}</dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Account Type
+              </dt>
+              <dd className="capitalize font-semibold text-[var(--text-primary)]">
+                {farmer.accountType ?? farmer.type}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                National ID / Reg No.
+              </dt>
+              <dd className="font-mono font-semibold text-[var(--text-primary)]">
+                {farmer.nationalIdOrReg}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Phone
+              </dt>
+              <dd className="font-semibold text-[var(--text-primary)]">{farmer.phone}</dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Email
+              </dt>
+              <dd className="font-semibold text-[var(--text-primary)] break-all">{farmer.email}</dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                Postal Address
+              </dt>
+              <dd className="text-[var(--text-primary)]">
+                {farmer.postalAddress
+                  ? `P.O. Box ${farmer.postalAddress.poBox}${farmer.postalAddress.postalCode ? `, ${farmer.postalAddress.postalCode}` : ''}, ${farmer.postalAddress.town}`
+                  : '—'}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+      )}
 
       {/* Payment Status (Staff see Paid only; Farmer/Accountant/CEO/IT see receipts) */}
       {currentUser.role === 'staff' && farm.registrationFeePaid && (
@@ -1070,6 +1254,136 @@ export function FarmDetailPage({
           </div>
         )}
       </Card>
+
+      {/* Modification History Card */}
+      <ModificationHistoryCard
+        id="farm-modification-history"
+        title="Modification History"
+        subtitle="Permanent audit trail of every change made to this farm or its owner record, with date modified and by whom."
+        entries={modificationHistory}
+        showEntityBadge
+      />
+
+      {/* Staff Edit Owner Details Modal */}
+      {editOwnerOpen && farmer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit owner details"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <Card className="w-full max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] pb-3">
+              <div>
+                <h2 className="klba-section-heading">Edit Owner / Farmer Details</h2>
+                <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                  Changes sync with the linked user profile and are permanently logged with date modified and your name.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close owner modal"
+                onClick={() => setEditOwnerOpen(false)}
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--bg-zebra)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveOwner} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <TextField
+                  id="ow-name"
+                  label="Full / business name"
+                  required
+                  value={owFullName}
+                  onChange={(e) => setOwFullName(e.target.value)}
+                />
+                <SelectField
+                  id="ow-type"
+                  label="Account type"
+                  value={owAccountType}
+                  onChange={(e) => setOwAccountType(e.target.value as FarmerAccountType)}
+                >
+                  <option value="individual">Individual</option>
+                  <option value="company">Company</option>
+                  <option value="cooperative">Cooperative</option>
+                  <option value="dealer">Dealer</option>
+                </SelectField>
+                <TextField
+                  id="ow-id"
+                  label="National ID / Registration no."
+                  required
+                  value={owNationalId}
+                  onChange={(e) => setOwNationalId(e.target.value)}
+                />
+                <TextField
+                  id="ow-county"
+                  label="County"
+                  required
+                  value={owCounty}
+                  onChange={(e) => setOwCounty(e.target.value)}
+                />
+                <TextField
+                  id="ow-phone"
+                  label="Phone number"
+                  required
+                  value={owPhone}
+                  onChange={(e) => setOwPhone(e.target.value)}
+                />
+                <TextField
+                  id="ow-email"
+                  label="Email address"
+                  type="email"
+                  required
+                  value={owEmail}
+                  onChange={(e) => setOwEmail(e.target.value)}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 border-t border-[var(--line)] pt-3">
+                <TextField
+                  id="ow-pobox"
+                  label="P.O. Box"
+                  value={owPoBox}
+                  onChange={(e) => setOwPoBox(e.target.value)}
+                />
+                <TextField
+                  id="ow-code"
+                  label="Postal code"
+                  value={owPostalCode}
+                  onChange={(e) => setOwPostalCode(e.target.value)}
+                />
+                <TextField
+                  id="ow-town"
+                  label="Town"
+                  value={owTown}
+                  onChange={(e) => setOwTown(e.target.value)}
+                />
+              </div>
+              <TextAreaField
+                id="ow-reason"
+                label="Reason for modification (optional)"
+                rows={2}
+                placeholder="e.g. Updated owner phone number and postal address per signed request"
+                value={owReason}
+                onChange={(e) => setOwReason(e.target.value)}
+              />
+              {owError && (
+                <p role="alert" className="text-[14px] font-bold text-[var(--status-error-fg)]">
+                  {owError}
+                </p>
+              )}
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[var(--line)]">
+                <Button variant="secondary" onClick={() => setEditOwnerOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={owBusy}>
+                  {owBusy ? 'Saving...' : 'Save owner details'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       {/* Add Animal Modal */}
       {addAnimalOpen && (

@@ -1504,3 +1504,261 @@ export function rejectOwnershipTransfer(
 
   return transfer;
 }
+
+/**
+ * Synchronizes every ACTIVE certificate (registration & lactation) for an animal
+ * with the live animal, farm, breed, breeder, owner, and parent records.
+ * Historical superseded and revoked certificates are never mutated.
+ * Optionally cascades parent name/K-number changes to direct offspring active certificates.
+ */
+export function syncActiveCertificatesFromAnimal(
+  draft: KlbaDatabase,
+  animal: Animal,
+  actor?: Pick<User, 'id' | 'name' | 'role'>,
+  note?: string,
+  opts?: { includeOffspring?: boolean }
+): Certificate[] {
+  const synced: Certificate[] = [];
+  const activeCerts = draft.certificates.filter(
+    (c) => c.animalId === animal.id && c.status === 'active'
+  );
+
+  if (activeCerts.length > 0) {
+    const farm = draft.farms.find((f) => f.id === animal.farmId);
+    const farmer = farm ? draft.farmers.find((fm) => fm.id === farm.farmerId) : undefined;
+    const breed = draft.breeds.find((b) => b.id === animal.breedId);
+    const dam = animal.damId ? draft.animals.find((a) => a.id === animal.damId) : null;
+    const sire = animal.sireId ? draft.animals.find((a) => a.id === animal.sireId) : null;
+    const fallbackAddress = farmer || farm ? formatFarmerAddress(farmer, farm) : '';
+
+    for (const cert of activeCerts) {
+      const next: Partial<Certificate> = {
+        snapshotClass: animal.animalClass,
+        snapshotKNumber: animal.kNumber || cert.snapshotKNumber,
+        snapshotRegNumber: animal.regNumber ?? cert.snapshotRegNumber,
+        snapshotBreedName: breed?.name || cert.snapshotBreedName,
+        snapshotAnimalName: animal.name,
+        snapshotEarTag: animal.earTag,
+        snapshotFarmName: farm?.name || cert.snapshotFarmName,
+        snapshotHerdNumber: farm?.herdNumber ?? null,
+        snapshotSex: animal.sex,
+        snapshotBirthDate: animal.birthDate,
+        snapshotDamKNumber: dam?.kNumber ?? null,
+        snapshotDamName: dam?.name ?? null,
+        snapshotSireKNumber: sire?.kNumber ?? null,
+        snapshotSireName: sire?.name ?? null,
+        snapshotBreederName:
+          animal.breederName || farmer?.fullName || cert.snapshotBreederName || cert.snapshotOwnerName,
+        snapshotBreederAddress:
+          animal.breederAddress || fallbackAddress || cert.snapshotBreederAddress,
+        snapshotOwnerName: animal.currentOwnerName || farmer?.fullName || cert.snapshotOwnerName,
+        snapshotOwnerAddress:
+          animal.currentOwnerAddress || fallbackAddress || cert.snapshotOwnerAddress,
+      };
+
+      const changedFields: string[] = [];
+      for (const [key, value] of Object.entries(next) as Array<[keyof Certificate, unknown]>) {
+        if (cert[key] !== value) {
+          (cert as unknown as Record<string, unknown>)[key] = value;
+          changedFields.push(String(key));
+        }
+      }
+
+      const clearedFlag = Boolean(cert.needsNewVersion);
+      cert.needsNewVersion = false;
+
+      if (changedFields.length > 0 || clearedFlag) {
+        if (actor && changedFields.length > 0) {
+          logCertificateAccess(
+            draft,
+            cert,
+            'edit',
+            actor,
+            note || `Auto-synced from updated animal record (${changedFields.length} field${changedFields.length === 1 ? '' : 's'})`
+          );
+        }
+        synced.push(cert);
+      }
+    }
+
+    animal.certificateNeedsNewVersion = false;
+  }
+
+  if (opts?.includeOffspring !== false) {
+    const offspring = draft.animals.filter(
+      (a) => a.id !== animal.id && (a.damId === animal.id || a.sireId === animal.id)
+    );
+    for (const child of offspring) {
+      const childSynced = syncActiveCertificatesFromAnimal(
+        draft,
+        child,
+        actor,
+        note || `Auto-synced parent details from ${animal.name}`,
+        { includeOffspring: false }
+      );
+      synced.push(...childSynced);
+    }
+  }
+
+  return synced;
+}
+
+/**
+ * Synchronizes active certificates for all animals stationed on a given farm.
+ * When prevFarmAddress is provided, also updates animal owner/breeder addresses
+ * that still matched the farm's previous formatted address.
+ */
+export function syncActiveCertificatesForFarm(
+  draft: KlbaDatabase,
+  farmId: string,
+  actor?: Pick<User, 'id' | 'name' | 'role'>,
+  note?: string,
+  opts?: { prevFarmAddress?: string }
+): Certificate[] {
+  const farm = draft.farms.find((f) => f.id === farmId);
+  if (!farm) return [];
+  const farmer = draft.farmers.find((fm) => fm.id === farm.farmerId);
+  const nextAddress = formatFarmerAddress(farmer, farm);
+  const prevAddress = opts?.prevFarmAddress;
+
+  const synced: Certificate[] = [];
+  const seenCertIds = new Set<string>();
+  const animalsOnFarm = draft.animals.filter((a) => a.farmId === farmId);
+
+  for (const animal of animalsOnFarm) {
+    if (prevAddress && prevAddress !== nextAddress) {
+      if (!animal.currentOwnerAddress || animal.currentOwnerAddress === prevAddress) {
+        animal.currentOwnerAddress = nextAddress;
+      }
+      if (
+        farmer &&
+        animal.breederFarmerId === farmer.id &&
+        (!animal.breederAddress || animal.breederAddress === prevAddress)
+      ) {
+        animal.breederAddress = nextAddress;
+      }
+    }
+    const updatedCerts = syncActiveCertificatesFromAnimal(
+      draft,
+      animal,
+      actor,
+      note || `Auto-synced from updated farm record (${farm.name})`,
+      { includeOffspring: false }
+    );
+    for (const c of updatedCerts) {
+      if (!seenCertIds.has(c.id)) {
+        seenCertIds.add(c.id);
+        synced.push(c);
+      }
+    }
+  }
+
+  return synced;
+}
+
+/**
+ * Synchronizes owner/breeder details and active certificates for a farmer/owner record.
+ * Carefully preserves transferred animal boundaries:
+ * - Current owner fields update only on animals currently stationed on the farmer's farms
+ *   (and only if they still matched the farmer's previous name/address).
+ * - Breeder fields update only on animals originally bred by this farmer
+ *   (and only if they still matched the farmer's previous name/address).
+ */
+export function syncActiveCertificatesForFarmer(
+  draft: KlbaDatabase,
+  farmerId: string,
+  actor?: Pick<User, 'id' | 'name' | 'role'>,
+  note?: string,
+  prevSnapshot?: { fullName: string; farmAddresses: Record<string, string> }
+): Certificate[] {
+  const farmer = draft.farmers.find((fm) => fm.id === farmerId);
+  if (!farmer) return [];
+
+  const ownedFarms = draft.farms.filter((f) => f.farmerId === farmerId);
+  const ownedFarmIds = new Set(ownedFarms.map((f) => f.id));
+  const primaryFarm = ownedFarms[0];
+  const prevName = prevSnapshot?.fullName;
+  const fallbackPrevAddresses = new Set(
+    Object.values(prevSnapshot?.farmAddresses ?? {}).filter(Boolean)
+  );
+  const synced: Certificate[] = [];
+  const seenCertIds = new Set<string>();
+
+  for (const animal of draft.animals) {
+    const isCurrentFarm = ownedFarmIds.has(animal.farmId);
+    const isOriginalBreeder = animal.breederFarmerId === farmer.id;
+    if (!isCurrentFarm && !isOriginalBreeder) continue;
+
+    let animalTouched = false;
+    const targetFarm = isCurrentFarm
+      ? ownedFarms.find((f) => f.id === animal.farmId)
+      : primaryFarm;
+    const nextAddress = formatFarmerAddress(farmer, targetFarm);
+    const prevFarmAddress = targetFarm
+      ? prevSnapshot?.farmAddresses[targetFarm.id]
+      : undefined;
+
+    if (isCurrentFarm) {
+      if (
+        !animal.currentOwnerName ||
+        (prevName && animal.currentOwnerName === prevName)
+      ) {
+        if (animal.currentOwnerName !== farmer.fullName) {
+          animal.currentOwnerName = farmer.fullName;
+          animalTouched = true;
+        }
+      }
+      if (
+        !animal.currentOwnerAddress ||
+        (prevFarmAddress && animal.currentOwnerAddress === prevFarmAddress) ||
+        fallbackPrevAddresses.has(animal.currentOwnerAddress)
+      ) {
+        if (animal.currentOwnerAddress !== nextAddress) {
+          animal.currentOwnerAddress = nextAddress;
+          animalTouched = true;
+        }
+      }
+    }
+
+    if (isOriginalBreeder) {
+      if (
+        !animal.breederName ||
+        (prevName && animal.breederName === prevName)
+      ) {
+        if (animal.breederName !== farmer.fullName) {
+          animal.breederName = farmer.fullName;
+          animalTouched = true;
+        }
+      }
+      if (
+        !animal.breederAddress ||
+        (prevFarmAddress && animal.breederAddress === prevFarmAddress) ||
+        fallbackPrevAddresses.has(animal.breederAddress)
+      ) {
+        if (animal.breederAddress !== nextAddress) {
+          animal.breederAddress = nextAddress;
+          animalTouched = true;
+        }
+      }
+    }
+
+    if (animalTouched || isCurrentFarm) {
+      const updatedCerts = syncActiveCertificatesFromAnimal(
+        draft,
+        animal,
+        actor,
+        note || `Auto-synced from updated owner record (${farmer.fullName})`,
+        { includeOffspring: false }
+      );
+      for (const c of updatedCerts) {
+        if (!seenCertIds.has(c.id)) {
+          seenCertIds.add(c.id);
+          synced.push(c);
+        }
+      }
+    }
+  }
+
+  return synced;
+}
+

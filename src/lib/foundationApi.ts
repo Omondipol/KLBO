@@ -9,6 +9,7 @@ import type {
   Invoice,
   Payment,
   Receipt,
+  RecordModificationEntry,
   StaffSpecialization,
   TwoFactorMethod,
   User,
@@ -233,6 +234,7 @@ export interface AnimalDetailResponse {
   pedigree?: PedigreeNode | null;
   offspring?: OffspringSummary[];
   performanceSeries?: PerformancePoint[];
+  modificationHistory?: RecordModificationEntry[];
 }
 
 export interface PaginatedResponse<T> {
@@ -910,6 +912,7 @@ export const foundationApi = {
       receipts: Receipt[];
       registrationFeeKes: number | null;
       canAddAnimal: boolean;
+      modificationHistory?: RecordModificationEntry[];
     }>(`/api/farms/${encodeURIComponent(id)}`);
   },
   updateFarm(
@@ -924,9 +927,28 @@ export const foundationApi = {
       sizeAcres?: number;
       speciesKept?: string[];
       productionType?: BreedPurpose;
+      editReason?: string;
     }
   ) {
     return request<{ farm: Farm }>(`/api/farms/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateFarmer(
+    id: string,
+    payload: {
+      fullName?: string;
+      accountType?: 'individual' | 'company' | 'cooperative' | 'dealer';
+      nationalIdOrReg?: string;
+      phone?: string;
+      email?: string;
+      county?: string;
+      postalAddress?: { poBox: string; town: string; postalCode: string };
+      editReason?: string;
+    }
+  ) {
+    return request<{ farmer: Farmer }>(`/api/farmers/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
@@ -1116,6 +1138,12 @@ export const foundationApi = {
       birthWeightKg?: number | string | null;
       colourMarkings?: string;
       notes?: string;
+      animalClass?: AnimalClass;
+      breederName?: string;
+      breederAddress?: string;
+      currentOwnerName?: string;
+      currentOwnerAddress?: string;
+      editReason?: string;
     }
   ) {
     return request<{ animal: Animal }>(`/api/animals/${encodeURIComponent(id)}`, {
