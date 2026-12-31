@@ -2039,9 +2039,14 @@ export function BirthNotificationsPage({
                       requirements.
                     </p>
 
-                    <div className="pt-2 text-[13px] space-y-6">
+                    <div className="pt-2 text-[13px]">
                       <p>Yours faithfully,</p>
-                      <div>
+                      <div className="mt-1.5">
+                        <img
+                          src="/assets/klba-editor-signature.png"
+                          alt="Official KLBA Signature"
+                          className="h-14 w-auto max-w-[176px] object-contain object-left -mb-1 select-none pointer-events-none"
+                        />
                         <div className="w-44 border-b border-[#111111] mb-1" />
                         <p className="font-bold text-[#111111]">Registrar &mdash; Kenya Stud Book</p>
                         <p className="text-[12px] text-[#333333]">
@@ -2176,9 +2181,14 @@ export function BirthNotificationsPage({
                       subject to the Association&rsquo;s verification and fee requirements.
                     </p>
 
-                    <div className="pt-2 text-[13px] space-y-6">
+                    <div className="pt-2 text-[13px]">
                       <p>Yours faithfully,</p>
-                      <div>
+                      <div className="mt-1.5">
+                        <img
+                          src="/assets/klba-editor-signature.png"
+                          alt="Official KLBA Signature"
+                          className="h-14 w-auto max-w-[176px] object-contain object-left -mb-1 select-none pointer-events-none"
+                        />
                         <div className="w-44 border-b border-[#111111] mb-1" />
                         <p className="font-bold text-[#111111]">Registrar &mdash; Kenya Stud Book</p>
                         <p className="text-[12px] text-[#333333]">

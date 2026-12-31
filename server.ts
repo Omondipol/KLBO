@@ -9802,16 +9802,28 @@ app.get('/api/birth-notifications/:id/letter/pdf', requireAuth, async (req: Auth
   }
 });
 
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, status: 'healthy', service: 'klba-registry' });
+});
+
 // -----------------------------------------------------------------------------
 // VITE MIDDLEWARE (DEV) OR STATIC ASSETS (PROD)
 // -----------------------------------------------------------------------------
 
 async function startServer() {
-  if (process.env.NODE_ENV === 'production') {
-    const distPath = path.resolve(process.cwd(), 'dist');
+  const distPath = path.resolve(process.cwd(), 'dist');
+  const distIndex = path.join(distPath, 'index.html');
+  const isBuiltBundle = path.basename(process.argv[1] || '') === 'server.mjs';
+  const useProdStatic =
+    process.env.NODE_ENV === 'production' || (isBuiltBundle && fs.existsSync(distIndex));
+
+  if (useProdStatic) {
+    app.use('/api/*', (_req, res) => {
+      res.status(404).json({ error: 'API endpoint not found.' });
+    });
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(distIndex);
     });
   } else {
     // HMR is disabled in this environment; stub /@vite/client so Vite 8 does not open a failing WebSocket

@@ -173,7 +173,7 @@
       "totpSecret": "FOIUC5VWQNSJNDFOB25ELVRDNZVMKZFD",
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastLoginAt": "2026-12-30T15:56:36.794Z",
+      "lastLoginAt": "2026-12-31T10:00:28.655Z",
       "emailVerified": true
     },
     {
@@ -2701,7 +2701,7 @@
       "snapshotDamName": null,
       "snapshotSireKNumber": null,
       "snapshotSireName": null,
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000543?v=1",
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000543?v=1",
       "pdfFile": "KLBA-REG-2026-000543-v1.pdf"
     },
     {
@@ -2732,7 +2732,7 @@
       "snapshotDamName": null,
       "snapshotSireKNumber": null,
       "snapshotSireName": null,
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000542?v=1",
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000542?v=1",
       "pdfFile": "KLBA-REG-2026-000542-v1.pdf"
     },
     {
@@ -2757,7 +2757,7 @@
       "snapshotBirthDate": "2026-04-12",
       "snapshotDamKNumber": "K25006392",
       "snapshotSireKNumber": "K25006391",
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000541?v=1"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000541?v=1"
     },
     {
       "id": "cert-1",
@@ -2781,7 +2781,7 @@
       "snapshotBirthDate": "2022-02-08",
       "snapshotDamKNumber": null,
       "snapshotSireKNumber": null,
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000537?v=1"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000537?v=1"
     },
     {
       "id": "cert-2",
@@ -2805,7 +2805,7 @@
       "snapshotBirthDate": "2023-08-19",
       "snapshotDamKNumber": "K25006392",
       "snapshotSireKNumber": "K25006391",
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000538?v=1"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000538?v=1"
     },
     {
       "id": "cert-3",
@@ -2829,7 +2829,7 @@
       "snapshotBirthDate": "2024-01-22",
       "snapshotDamKNumber": null,
       "snapshotSireKNumber": null,
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000539?v=1"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000539?v=1"
     },
     {
       "id": "cert-4",
@@ -2853,7 +2853,7 @@
       "snapshotBirthDate": "2024-11-04",
       "snapshotDamKNumber": "K25006393",
       "snapshotSireKNumber": "K25006391",
-      "qrPayload": "https://ais-dev-jzjobxy3tg5yfazxw7qupx-198463911423.europe-west1.run.app/#/verify-cert/KLBA-REG-2026-000540?v=1"
+      "qrPayload": "https://ais-dev-iy4phu7l3gezojhmryi2q2-375262675275.europe-west2.run.app/#/verify-cert/KLBA-REG-2026-000540?v=1"
     }
   ],
   "certificateLogs": [
@@ -3416,6 +3416,121 @@
   ],
   "creditNotes": [],
   "auditLog": [
+    {
+      "id": "aud-1798711228655-f03b5f",
+      "time": "2026-12-31T10:00:28.655Z",
+      "timestamp": "2026-12-31T10:00:28.655Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798711151718-6a6fdb",
+      "time": "2026-12-31T09:59:11.718Z",
+      "timestamp": "2026-12-31T09:59:11.718Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798711115089-c7e603",
+      "time": "2026-12-31T09:58:35.089Z",
+      "timestamp": "2026-12-31T09:58:35.089Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798710287537-b92d6e",
+      "time": "2026-12-31T09:44:47.537Z",
+      "timestamp": "2026-12-31T09:44:47.537Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
+    {
+      "id": "aud-1798710271038-07b411",
+      "time": "2026-12-31T09:44:31.038Z",
+      "timestamp": "2026-12-31T09:44:31.038Z",
+      "user": "Polycarp Ochieng",
+      "actorId": "u-it-admin",
+      "actorName": "Polycarp Ochieng",
+      "role": "it_admin",
+      "actorRole": "it_admin",
+      "action": "SESSION_2FA_VERIFIED",
+      "table": "sessions",
+      "entityType": "sessions",
+      "recordId": "u-it-admin",
+      "entityId": "u-it-admin",
+      "oldValue": null,
+      "newValue": {
+        "role": "it_admin",
+        "method": "totp",
+        "trustedDevice": false
+      },
+      "ipAddress": "127.0.0.1",
+      "device": "Chrome on Linux"
+    },
     {
       "id": "aud-1798646198852-2c2c65",
       "time": "2026-12-30T15:56:38.852Z",
@@ -8251,5 +8366,11 @@
   ],
   "labTestDays": [],
   "accountDeletionRequests": [],
-  "birthNotifications": []
+  "birthNotifications": [],
+  "officeSync": {
+    "lastSyncAt": null,
+    "lastSource": null,
+    "lastSummary": null,
+    "history": []
+  }
 }

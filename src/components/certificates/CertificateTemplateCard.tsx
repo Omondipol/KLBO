@@ -1385,7 +1385,13 @@ export function CertificateTemplateCard({
               </div>
 
               <div className="w-[195px]">
-                <div className="h-7" />
+                <div className="h-10 flex items-end justify-start overflow-visible">
+                  <img
+                    src="/assets/klba-editor-signature.png"
+                    alt="Official KLBA Signature"
+                    className="h-11 w-auto max-w-[185px] object-contain object-left -mb-0.5 ml-1 select-none pointer-events-none"
+                  />
+                </div>
                 <div className="border-t border-[#111111] pt-1 text-[8.5px] leading-tight">
                   <p className="font-bold text-[#111111]">
                     {isLactation ? 'Chief Milk Recorder / Editor' : 'Editor / Registrar'}

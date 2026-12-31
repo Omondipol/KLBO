@@ -292,6 +292,11 @@ export function CertificateModal({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
+                  <img
+                    src="/assets/klba-editor-signature.png"
+                    alt="Official KLBA Signature"
+                    className="h-14 w-auto max-w-[190px] ml-auto object-contain object-right -mb-1 select-none pointer-events-none"
+                  />
                   <div className="w-48 ml-auto border-b border-[#14231D]/40 mb-1" />
                   <p className="text-xs font-medium text-[#17211C]">Registrar, KLBA</p>
                   <p className="text-[11px] text-[#56635C] whitespace-nowrap">Kenya Livestock Breeders Association</p>

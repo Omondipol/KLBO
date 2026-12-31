@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { drawKlbaSignatureImage } from './certificatesPdf';
 import type {
   BirthNotificationBatchLetterPayload,
   BirthNotificationLetterPayload,
@@ -290,15 +291,11 @@ export async function generateBirthLetterPdfBuffer(
 
     // Signature and QR verification area
     doc.fillColor('#111111').font('Helvetica').fontSize(9.5).text('Yours faithfully,', left, y);
-    const sigTop = y + 32;
+    const sigTop = y + 50;
 
     // Signature block left
+    drawKlbaSignatureImage(doc, left + 2, sigTop - 41, [156, 43]);
     doc.moveTo(left, sigTop).lineTo(left + 160, sigTop).lineWidth(0.8).stroke('#111111');
-    doc
-      .fillColor('#555555')
-      .font('Helvetica-Oblique')
-      .fontSize(7.5)
-      .text('Authorized Institute Signatory', left, sigTop - 13);
     doc
       .fillColor('#111111')
       .font('Helvetica-Bold')
@@ -533,7 +530,7 @@ export async function generateBatchBirthLetterPdfBuffer(
       y += rowH;
     }
 
-    if (y + 165 > doc.page.height - 76) {
+    if (y + 185 > doc.page.height - 76) {
       drawKlbaFooter(doc, left, right, contentW);
       doc.addPage();
       drawKlbaLetterhead(doc);
@@ -566,14 +563,10 @@ export async function generateBatchBirthLetterPdfBuffer(
     y = doc.y + 16;
 
     doc.fillColor('#111111').font('Helvetica').fontSize(9.2).text('Yours faithfully,', left, y);
-    const sigTop = y + 30;
+    const sigTop = y + 48;
 
+    drawKlbaSignatureImage(doc, left + 2, sigTop - 39, [156, 41]);
     doc.moveTo(left, sigTop).lineTo(left + 160, sigTop).lineWidth(0.8).stroke('#111111');
-    doc
-      .fillColor('#555555')
-      .font('Helvetica-Oblique')
-      .fontSize(7.5)
-      .text('Authorized Institute Signatory', left, sigTop - 13);
     doc
       .fillColor('#111111')
       .font('Helvetica-Bold')

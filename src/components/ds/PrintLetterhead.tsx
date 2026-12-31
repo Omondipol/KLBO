@@ -70,7 +70,12 @@ export function PrintLetterhead({
           <p className="pt-4">
             Yours faithfully,
           </p>
-          <div className="pt-6">
+          <div className="pt-1.5">
+            <img
+              src="/assets/klba-editor-signature.png"
+              alt="Official KLBA Signature"
+              className="h-14 w-auto max-w-[192px] object-contain object-left -mb-1 select-none pointer-events-none"
+            />
             <div className="w-48 border-b border-[#111111] mb-1" />
             <p className="font-bold">Registrar — Kenya Stud Book</p>
           </div>

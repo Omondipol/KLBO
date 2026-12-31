@@ -25,6 +25,7 @@ import {
   verifyOwnershipTransfer,
 } from './certificates';
 import {
+  OFFICIAL_SIGNATURE_PATH,
   generateAnimalDetailsSheetPdfBuffer,
   generateLactationCertPdfBuffer,
   generateRegistrationCertPdfBuffer,
@@ -1001,6 +1002,48 @@ test('Every society has a unique emblem on disk (only Friesian and DRSK share), 
     assert.ok(buf.length > 2000, `PDF unexpectedly small for ${breed}`);
   }
 });
+
+test('Official extracted KLBA signature asset exists and embeds in certificate and letter PDFs', async () => {
+  const fs = await import('node:fs');
+  assert.ok(
+    fs.existsSync(OFFICIAL_SIGNATURE_PATH),
+    `Extracted signature PNG missing at ${OFFICIAL_SIGNATURE_PATH}`
+  );
+  const sigStat = fs.statSync(OFFICIAL_SIGNATURE_PATH);
+  assert.ok(sigStat.size > 5000, 'Signature PNG should be non-empty');
+
+  const transferBuf = await generateTransferLetterPdfBuffer({
+    letterNumber: 'TRF-2026-00999',
+    transferDateFormatted: '31-December-2026',
+    newOwnerName: 'Laikipia Highlands Ranch',
+    newOwnerAddressLines: ['P.O. Box 120, Nanyuki - 10400, KENYA'],
+    breederName: 'Rift Valley Dairy Estate',
+    breederAddress: 'P.O. Box 45, Nakuru - 20100, KENYA',
+    animals: [
+      {
+        animalId: 'a-sig-1',
+        herdNumber: 'HRD-NKU-00412',
+        kNumber: 'K26000001',
+        name: 'Neema',
+        earTag: 'RV-0107',
+        sex: 'female',
+        regNumber: 'PB/20023',
+        grade: 'Purebred',
+        breederName: 'Rift Valley Dairy Estate',
+        breederAddress: 'P.O. Box 45, Nakuru - 20100, KENYA',
+        previousOwnerName: 'Rift Valley Dairy Estate',
+        previousOwnerAddress: 'P.O. Box 45, Nakuru - 20100, KENYA',
+      },
+    ],
+  });
+  // Transfer letter has letterhead logo + extracted signature = at least 2 Image XObjects
+  const xObjectMatches = transferBuf.toString('latin1').match(/\/Subtype\s*\/Image/g) ?? [];
+  assert.ok(
+    xObjectMatches.length >= 2,
+    `Expected letterhead + signature image XObjects in Transfer Letter PDF, got ${xObjectMatches.length}`
+  );
+});
+
 
 
 

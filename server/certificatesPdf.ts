@@ -15,6 +15,27 @@ import {
 } from '../src/domain/breedSocieties';
 
 export const CERTIFICATES_DIR = path.resolve(process.cwd(), 'data', 'certificates');
+export const OFFICIAL_SIGNATURE_PATH = path.resolve(
+  process.cwd(),
+  'public',
+  'assets',
+  'klba-editor-signature.png'
+);
+
+export function drawKlbaSignatureImage(
+  doc: PDFKit.PDFDocument,
+  x: number,
+  y: number,
+  fit: [number, number]
+) {
+  if (!fs.existsSync(OFFICIAL_SIGNATURE_PATH)) return false;
+  try {
+    doc.image(OFFICIAL_SIGNATURE_PATH, x, y, { fit });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface RegistrationCertPdfInput {
   certNumber: string;
@@ -806,9 +827,10 @@ function drawStudBookFooter(
       characterSpacing: 0.4,
     });
 
-  // Right: plain signature line
+  // Right: official KLBA signature above line
   const sigW = 195;
   const sigX = right - sigW;
+  drawKlbaSignatureImage(doc, sigX + 6, fy - 10, [sigW - 12, 39]);
   doc.moveTo(sigX, fy + 27).lineTo(right, fy + 27).lineWidth(0.85).stroke('#111111');
   doc
     .fillColor('#111111')
@@ -1680,12 +1702,12 @@ export function generateTransferLetterPdfBuffer(
 
     y += 42;
     doc.text('Yours faithfully,', left, y);
-    y += 34;
+    y += 50;
 
-    // Signature image area
-    doc.moveTo(left, y).lineTo(left + 140, y).lineWidth(0.75).stroke('#111111');
-    doc.fillColor('#585858').font('Helvetica-Oblique').fontSize(8).text('Official Signature', left, y - 16);
-    y += 8;
+    // Signature image area filling space between salutation and Editor title
+    drawKlbaSignatureImage(doc, left + 2, y - 42, [156, 44]);
+    doc.moveTo(left, y).lineTo(left + 152, y).lineWidth(0.75).stroke('#111111');
+    y += 7;
     doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10.5).text('Editor', left, y);
     y += 13;
     doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10.5).text('KENYA STUD BOOK', left, y);
