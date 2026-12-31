@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { WifiOff } from 'lucide-react';
+import { appAssetUrl } from '../../lib/assets';
 import type { BreedVisualProfile } from '../../domain/types';
 
 function AnimalSilhouetteSvg({ profile }: { profile: BreedVisualProfile }) {
@@ -254,11 +255,11 @@ export function BreedVisualCard({
   const showPhoto = Boolean(resolvedPhoto && !dataSaver && !imgFailed);
   const heightClass = size === 'hero' ? 'h-[260px] sm:h-[300px]' : 'h-[168px]';
 
-  if (showPhoto) {
+  if (showPhoto && resolvedPhoto) {
     return (
       <div className={`relative w-full ${heightClass} overflow-hidden rounded-[10px] bg-[var(--bg-zebra)]`}>
         <img
-          src={resolvedPhoto}
+          src={appAssetUrl(resolvedPhoto)}
           alt={visualProfile?.photoAlt || `${breedName} reference photo`}
           loading="lazy"
           referrerPolicy="no-referrer"

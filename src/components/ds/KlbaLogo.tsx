@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { appAssetUrl } from '../../lib/assets';
 
 /**
  * Single source of truth for the official KLBA logo.
@@ -27,7 +28,7 @@ export function KlbaLogo({ size = 56, className = '' }: KlbaLogoProps) {
 
   return (
     <img
-      src={KLBA_LOGO_SRC}
+      src={appAssetUrl(KLBA_LOGO_SRC)}
       alt="Kenya Livestock Breeders Association logo"
       width={size}
       height={size}

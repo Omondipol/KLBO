@@ -1,4 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react';
+import { appAssetUrl } from '../../lib/assets';
 import type { Certificate } from '../../domain/types';
 import {
   getBreedEmblemMeta,
@@ -60,7 +61,7 @@ function BreedSocietySeal({
       >
         {emblem.crestKind === 'engraving' && emblem.artUrl ? (
           <img
-            src={emblem.artUrl}
+            src={appAssetUrl(emblem.artUrl)}
             alt={`${theme.breedName} engraved society emblem`}
             referrerPolicy="no-referrer"
             className={
@@ -575,7 +576,7 @@ export function CertificateTemplateCard({
           <div className="flex items-center justify-between gap-2 border-b border-[#D2D6DB] pb-2">
             <div className="flex min-w-0 items-center gap-2">
               <img
-                src="/assets/aistudio/image_a2245cda.png"
+                src={appAssetUrl('/assets/aistudio/image_a2245cda.png')}
                 alt="KLBA"
                 className="h-8 w-8 shrink-0 object-contain"
               />
@@ -590,7 +591,7 @@ export function CertificateTemplateCard({
             </div>
             {theme.officialLogoUrl ? (
               <img
-                src={theme.officialLogoUrl}
+                src={appAssetUrl(theme.officialLogoUrl)}
                 alt={theme.shortName}
                 referrerPolicy="no-referrer"
                 className="h-7 w-auto max-w-[78px] shrink-0 object-contain"
@@ -684,7 +685,7 @@ export function CertificateTemplateCard({
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <img
-                  src="/assets/aistudio/image_a2245cda.png"
+                  src={appAssetUrl('/assets/aistudio/image_a2245cda.png')}
                   alt="Kenya Livestock Breeders Association"
                   className="h-[68px] w-[68px] shrink-0 object-contain"
                 />
@@ -714,7 +715,7 @@ export function CertificateTemplateCard({
               {theme.officialLogoUrl ? (
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <img
-                    src={theme.officialLogoUrl}
+                    src={appAssetUrl(theme.officialLogoUrl)}
                     alt={`${theme.societyName} official logo`}
                     className="h-[38px] w-auto max-w-[130px] object-contain"
                   />
@@ -1387,7 +1388,7 @@ export function CertificateTemplateCard({
               <div className="w-[195px]">
                 <div className="h-10 flex items-end justify-start overflow-visible">
                   <img
-                    src="/assets/klba-editor-signature.png"
+                    src={appAssetUrl('/assets/klba-editor-signature.png')}
                     alt="Official KLBA Signature"
                     className="h-11 w-auto max-w-[185px] object-contain object-left -mb-0.5 ml-1 select-none pointer-events-none"
                   />

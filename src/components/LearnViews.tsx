@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BookOpen, Edit3, Save, X } from 'lucide-react';
 import { apiRequest, type BootstrapPayload } from '../lib/api';
+import { appAssetUrl } from '../lib/assets';
 
 interface LearnViewsProps {
   data: BootstrapPayload;
@@ -52,8 +53,8 @@ export function LearnViews({ data, onRefresh }: LearnViewsProps) {
 
   const coverImage =
     breed?.purpose === 'beef'
-      ? '/src/assets/images/klba_boran_beef_1798083196301.jpg'
-      : '/src/assets/images/klba_hero_dairy_1798083196247.jpg';
+      ? appAssetUrl('/src/assets/images/klba_boran_beef_1798083196301.jpg')
+      : appAssetUrl('/src/assets/images/klba_hero_dairy_1798083196247.jpg');
 
   return (
     <div className="space-y-6">

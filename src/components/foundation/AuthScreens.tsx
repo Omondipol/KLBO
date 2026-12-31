@@ -14,6 +14,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { KlbaLogo } from '../ds/KlbaLogo';
+import { appAssetUrl } from '../../lib/assets';
 import { Button, Card, StatusChip, TextField, type ToastItem } from '../ds/Primitives';
 import {
   ApiError,
@@ -127,6 +128,7 @@ export function LoginPage({
   const [smsHint, setSmsHint] = useState<string | undefined>(undefined);
   const [maskedPhone, setMaskedPhone] = useState('');
   const [sampleAccounts, setSampleAccounts] = useState<SampleAccountItem[]>(DEFAULT_SAMPLE_ACCOUNTS);
+  const [backendOfflineNotice, setBackendOfflineNotice] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -135,10 +137,14 @@ export function LoginPage({
       .then((res) => {
         if (active && Array.isArray(res.accounts) && res.accounts.length > 0) {
           setSampleAccounts(res.accounts);
+          setBackendOfflineNotice(false);
         }
       })
-      .catch(() => {
-        // Keep fallback labels if request is briefly unavailable
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.payload?.staticHost) {
+          setBackendOfflineNotice(true);
+        }
       });
     return () => {
       active = false;
@@ -258,7 +264,7 @@ export function LoginPage({
       <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between overflow-hidden bg-[#142611] text-white p-10 xl:p-12">
         {!heroFailed && (
           <img
-            src="/src/assets/images/klba_hero_dairy_1798083196247.jpg"
+            src={appAssetUrl('/src/assets/images/klba_hero_dairy_1798083196247.jpg')}
             alt="Dairy cattle grazing in the Kenyan highlands"
             referrerPolicy="no-referrer"
             onError={() => setHeroFailed(true)}
@@ -357,6 +363,15 @@ export function LoginPage({
                     Use your email address or registered Kenyan phone number.
                   </p>
                 </div>
+
+                {backendOfflineNotice && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-[#D4B16A] bg-[#FFF8E7] px-4 py-3 text-[13px] text-[#5C410A] dark:bg-[#2F2510] dark:border-[#785C1D] dark:text-[#F6DCA2]"
+                  >
+                    <strong>Static preview host detected:</strong> GitHub Pages hosts the frontend only. To sign in and save live KLBA records, connect a Node server via <code className="font-mono text-[12px]">VITE_API_BASE_URL</code> or run <code className="font-mono text-[12px]">npm start</code>.
+                  </div>
+                )}
 
                 {error && (
                   <div

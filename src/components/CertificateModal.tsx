@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Download, Lock, Printer, ShieldCheck, X } from 'lucide-react';
 import type { CertificateWithAccess } from '../lib/api';
 import { apiRequest } from '../lib/api';
+import { appAssetUrl } from '../lib/assets';
 import type { UserRole } from '../domain/types';
 
 interface CertificateModalProps {
@@ -293,7 +294,7 @@ export function CertificateModal({
                 </div>
                 <div className="text-right shrink-0">
                   <img
-                    src="/assets/klba-editor-signature.png"
+                    src={appAssetUrl('/assets/klba-editor-signature.png')}
                     alt="Official KLBA Signature"
                     className="h-14 w-auto max-w-[190px] ml-auto object-contain object-right -mb-1 select-none pointer-events-none"
                   />

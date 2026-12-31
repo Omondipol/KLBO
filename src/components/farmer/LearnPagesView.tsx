@@ -22,6 +22,7 @@ import {
 import { DataSaverToggle } from '../pwa/PWAInstallControls';
 import { BreedVisualCard } from './BreedVisualCard';
 import { foundationApi } from '../../lib/foundationApi';
+import { appAssetUrl } from '../../lib/assets';
 import { readCached, useDataSaver, writeCached } from '../../lib/offlineCache';
 import {
   BREED_GRADING_SYSTEMS,
@@ -601,7 +602,7 @@ export function LearnPagesView({
           <div className="col-span-1 row-span-2 relative rounded-[12px] overflow-hidden bg-[var(--bg-zebra)]">
             {!dataSaver ? (
               <img
-                src="/assets/learn/ayrshire.jpg"
+                src={appAssetUrl('/assets/learn/ayrshire.jpg')}
                 alt="Purebred Ayrshire dairy cow on Kenyan highland pasture near Mount Kenya"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -619,7 +620,7 @@ export function LearnPagesView({
           <div className="relative rounded-[12px] overflow-hidden bg-[var(--bg-zebra)]">
             {!dataSaver ? (
               <img
-                src="/assets/learn/sahiwal.jpg"
+                src={appAssetUrl('/assets/learn/sahiwal.jpg')}
                 alt="Purebred Kenyan Sahiwal dual-purpose cow on savanna pasture"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -637,7 +638,7 @@ export function LearnPagesView({
           <div className="relative rounded-[12px] overflow-hidden bg-[var(--bg-zebra)]">
             {!dataSaver ? (
               <img
-                src="/assets/learn/angus.jpg"
+                src={appAssetUrl('/assets/learn/angus.jpg')}
                 alt="Purebred Black Aberdeen Angus beef bull"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"

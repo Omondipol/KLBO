@@ -1,3 +1,4 @@
+import { apiUrl } from './assets';
 import type {
   AccountDeletionRequest,
   AuditLogEntry,
@@ -564,26 +565,49 @@ export function getAuthToken(): string | null {
   return inMemoryToken;
 }
 
+function isHtmlPayload(res: Response, text: string): boolean {
+  const contentType = res.headers.get('content-type') || '';
+  return contentType.includes('text/html') || text.trimStart().startsWith('<');
+}
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (inMemoryToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  }
+  return fetch(apiUrl(path), { ...init, headers });
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (inMemoryToken) {
-    headers.set('Authorization', `Bearer ${inMemoryToken}`);
-  }
-  const res = await fetch(path, { ...init, headers });
+  const res = await apiFetch(path, { ...init, headers });
   const text = await res.text();
   let data: Record<string, unknown> = {};
   if (text) {
     try {
       data = JSON.parse(text) as Record<string, unknown>;
     } catch {
-      data = { error: text };
+      data = isHtmlPayload(res, text)
+        ? {
+            error:
+              'KLBA backend API is not reachable from this static site. Run the full-stack server (npm start) or configure VITE_API_BASE_URL.',
+            staticHost: true,
+          }
+        : { error: text };
     }
   }
   if (!res.ok) {
     throw new ApiError(res.status, String(data.error || `Request failed (${res.status})`), data);
+  }
+  if (isHtmlPayload(res, text)) {
+    throw new ApiError(
+      502,
+      'KLBA backend API returned HTML instead of JSON. Ensure the Node server is running or VITE_API_BASE_URL points to it.',
+      { staticHost: true }
+    );
   }
   return data as T;
 }
@@ -816,9 +840,7 @@ export const foundationApi = {
     if (filters.dateTo) params.set('dateTo', filters.dateTo);
     if (filters.search) params.set('search', filters.search);
     const qs = params.toString();
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/audit-log/export.csv${qs ? `?${qs}` : ''}`, { headers });
+    const res = await apiFetch(`/api/audit-log/export.csv${qs ? `?${qs}` : ''}`);
     if (!res.ok) {
       throw new ApiError(res.status, 'Failed to export audit CSV.');
     }
@@ -974,9 +996,7 @@ export const foundationApi = {
     });
   },
   async fetchReceiptPdfUrl(receiptId: string): Promise<string> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/receipts/${encodeURIComponent(receiptId)}/pdf`, { headers });
+    const res = await apiFetch(`/api/receipts/${encodeURIComponent(receiptId)}/pdf`);
     if (!res.ok) {
       throw new ApiError(res.status, 'Could not load receipt PDF.');
     }
@@ -999,9 +1019,7 @@ export const foundationApi = {
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
   async openBankSlip(farmId: string, fileName: string) {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/farms/${encodeURIComponent(farmId)}/bank-slip`, { headers });
+    const res = await apiFetch(`/api/farms/${encodeURIComponent(farmId)}/bank-slip`);
     if (!res.ok) {
       throw new ApiError(res.status, 'Could not open bank slip.');
     }
@@ -1270,11 +1288,7 @@ export const foundationApi = {
     return request<{ entries: AuditLogEntry[] }>('/api/accounts/change-feed');
   },
   async downloadInvoicePdf(invoiceId: string, fileName: string): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/accounts/invoices/${encodeURIComponent(invoiceId)}/pdf`, {
-      headers,
-    });
+    const res = await apiFetch(`/api/accounts/invoices/${encodeURIComponent(invoiceId)}/pdf`);
     if (!res.ok) throw new ApiError(res.status, 'Could not download invoice PDF.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -1291,10 +1305,8 @@ export const foundationApi = {
     format: 'csv' | 'pdf',
     date?: string
   ): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
-    const res = await fetch(`/api/accounts/reports/${type}/export.${format}${qs}`, { headers });
+    const res = await apiFetch(`/api/accounts/reports/${type}/export.${format}${qs}`);
     if (!res.ok) throw new ApiError(res.status, 'Could not export report.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -1307,11 +1319,7 @@ export const foundationApi = {
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
   async downloadPaymentBankSlip(paymentId: string, fileName: string): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/accounts/payments/${encodeURIComponent(paymentId)}/bank-slip`, {
-      headers,
-    });
+    const res = await apiFetch(`/api/accounts/payments/${encodeURIComponent(paymentId)}/bank-slip`);
     if (!res.ok) throw new ApiError(res.status, 'Could not download bank slip.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -1362,11 +1370,8 @@ export const foundationApi = {
     >(`/api/verifications/${encodeURIComponent(id)}`);
   },
   async fetchVerificationPhotoUrl(vrId: string, fileName: string): Promise<string> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(
-      `/api/verifications/${encodeURIComponent(vrId)}/photos/${encodeURIComponent(fileName)}`,
-      { headers }
+    const res = await apiFetch(
+      `/api/verifications/${encodeURIComponent(vrId)}/photos/${encodeURIComponent(fileName)}`
     );
     if (!res.ok) throw new ApiError(res.status, 'Could not load photo.');
     const blob = await res.blob();
@@ -1478,11 +1483,8 @@ export const foundationApi = {
     fileName: string,
     mode: 'download' | 'print' = 'download'
   ): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(
-      `/api/certificates/${encodeURIComponent(certId)}/pdf?mode=${mode}`,
-      { headers }
+    const res = await apiFetch(
+      `/api/certificates/${encodeURIComponent(certId)}/pdf?mode=${mode}`
     );
     if (!res.ok) {
       const text = await res.text();
@@ -1567,11 +1569,8 @@ export const foundationApi = {
     });
   },
   async downloadAnimalDetailsSheetPdf(animalId: string, fileName: string): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(
-      `/api/animals/${encodeURIComponent(animalId)}/details-sheet/pdf`,
-      { headers }
+    const res = await apiFetch(
+      `/api/animals/${encodeURIComponent(animalId)}/details-sheet/pdf`
     );
     if (!res.ok) throw new ApiError(res.status, 'Could not generate Animal Details Sheet PDF.');
     const blob = await res.blob();
@@ -1650,11 +1649,7 @@ export const foundationApi = {
     );
   },
   async downloadTransferLetterPdf(transferId: string, fileName: string): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/transfers/${encodeURIComponent(transferId)}/pdf`, {
-      headers,
-    });
+    const res = await apiFetch(`/api/transfers/${encodeURIComponent(transferId)}/pdf`);
     if (!res.ok) throw new ApiError(res.status, 'Could not download Transfer Certificate Letter PDF.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -1848,9 +1843,7 @@ export const foundationApi = {
     return request<StaffAnalyticsResponse>(`/api/staff-tools/analytics${q ? `?${q}` : ''}`);
   },
   async downloadFarmAnimalsCsv(farmId: string, fallbackName: string): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/farms/${encodeURIComponent(farmId)}/animals/export`, { headers });
+    const res = await apiFetch(`/api/farms/${encodeURIComponent(farmId)}/animals/export`);
     if (!res.ok) throw new ApiError(res.status, 'Could not export farm animals.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -1863,9 +1856,7 @@ export const foundationApi = {
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
   async downloadFarmDetailsSheetPdf(farmId: string, fallbackName: string, print?: boolean): Promise<void> {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/farms/${encodeURIComponent(farmId)}/details-sheet/pdf`, { headers });
+    const res = await apiFetch(`/api/farms/${encodeURIComponent(farmId)}/details-sheet/pdf`);
     if (!res.ok) throw new ApiError(res.status, 'Could not generate farm details sheet PDF.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -2052,9 +2043,7 @@ export const foundationApi = {
     return request<{ pages: LearnPage[]; breeds?: Breed[]; gradingOverview?: LearnPage }>('/api/learn');
   },
   async downloadLearnPdf(id: string, breedName: string) {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/learn/${encodeURIComponent(id)}/pdf`, { headers });
+    const res = await apiFetch(`/api/learn/${encodeURIComponent(id)}/pdf`);
     if (!res.ok) throw new ApiError(res.status, 'Could not download Learn guide PDF.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -2118,13 +2107,11 @@ export const foundationApi = {
     );
   },
   async downloadWorkersExport(format: 'csv' | 'pdf', params: { dateFrom?: string; dateTo?: string } = {}) {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
     const qs = new URLSearchParams();
     if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
     if (params.dateTo) qs.set('dateTo', params.dateTo);
     const q = qs.toString();
-    const res = await fetch(`/api/admin/workers/export.${format}${q ? `?${q}` : ''}`, { headers });
+    const res = await apiFetch(`/api/admin/workers/export.${format}${q ? `?${q}` : ''}`);
     if (!res.ok) throw new ApiError(res.status, 'Could not export worker performance.');
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -2148,15 +2135,12 @@ export const foundationApi = {
     format: 'csv' | 'pdf',
     params: { dateFrom?: string; dateTo?: string } = {}
   ) {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
     const qs = new URLSearchParams();
     if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
     if (params.dateTo) qs.set('dateTo', params.dateTo);
     const q = qs.toString();
-    const res = await fetch(
-      `/api/reports/${encodeURIComponent(key)}/export.${format}${q ? `?${q}` : ''}`,
-      { headers }
+    const res = await apiFetch(
+      `/api/reports/${encodeURIComponent(key)}/export.${format}${q ? `?${q}` : ''}`
     );
     if (!res.ok) throw new ApiError(res.status, 'Could not export report.');
     const blob = await res.blob();
@@ -2262,12 +2246,8 @@ export const foundationApi = {
     });
   },
   async downloadCombinedBirthNotificationLetterPdf(ids: string[], label?: string) {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
     const qs = new URLSearchParams({ ids: ids.join(',') });
-    const res = await fetch(`/api/birth-notifications/combined-letter/pdf?${qs.toString()}`, {
-      headers,
-    });
+    const res = await apiFetch(`/api/birth-notifications/combined-letter/pdf?${qs.toString()}`);
     if (!res.ok) {
       let msg = 'Could not download combined confirmation letter PDF.';
       try {
@@ -2298,11 +2278,7 @@ export const foundationApi = {
     }>(`/api/birth-notifications/${encodeURIComponent(id)}/letter`);
   },
   async downloadBirthNotificationLetterPdf(id: string, letterNumber?: string) {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/birth-notifications/${encodeURIComponent(id)}/letter/pdf`, {
-      headers,
-    });
+    const res = await apiFetch(`/api/birth-notifications/${encodeURIComponent(id)}/letter/pdf`);
     if (!res.ok) {
       let msg = 'Could not download confirmation letter PDF.';
       try {
@@ -2373,11 +2349,7 @@ export const foundationApi = {
     }>('/api/admin/office-sync/status');
   },
   async downloadOfficeSyncFile(file: 'script' | 'env') {
-    const headers = new Headers();
-    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
-    const res = await fetch(`/api/admin/office-sync/script?file=${encodeURIComponent(file)}`, {
-      headers,
-    });
+    const res = await apiFetch(`/api/admin/office-sync/script?file=${encodeURIComponent(file)}`);
     if (!res.ok) {
       let msg = 'Could not download MySQL sync file.';
       try {

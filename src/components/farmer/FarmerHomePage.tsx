@@ -22,6 +22,7 @@ import {
   type StatusKind,
 } from '../ds/Primitives';
 import { foundationApi } from '../../lib/foundationApi';
+import { appAssetUrl } from '../../lib/assets';
 import { readCached, writeCached } from '../../lib/offlineCache';
 import type { AnimalStatus, User } from '../../domain/types';
 
@@ -107,8 +108,8 @@ export function FarmerHomePage({
   const unpaidCount = data?.unpaidInvoicesCount ?? 0;
   const heroImg =
     data?.hasDairyAnimals === false
-      ? '/src/assets/images/klba_boran_beef_1798083196301.jpg'
-      : '/src/assets/images/klba_hero_dairy_1798083196247.jpg';
+      ? appAssetUrl('/src/assets/images/klba_boran_beef_1798083196301.jpg')
+      : appAssetUrl('/src/assets/images/klba_hero_dairy_1798083196247.jpg');
 
   const kpis = [
     {

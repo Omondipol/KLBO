@@ -1,4 +1,5 @@
 import { Printer } from 'lucide-react';
+import { appAssetUrl } from '../../lib/assets';
 import { KlbaLogo } from './KlbaLogo';
 import { Button, KNumberTag } from './Primitives';
 
@@ -72,7 +73,7 @@ export function PrintLetterhead({
           </p>
           <div className="pt-1.5">
             <img
-              src="/assets/klba-editor-signature.png"
+              src={appAssetUrl('/assets/klba-editor-signature.png')}
               alt="Official KLBA Signature"
               className="h-14 w-auto max-w-[192px] object-contain object-left -mb-1 select-none pointer-events-none"
             />

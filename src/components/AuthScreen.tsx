@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, KeyRound, Shield } from 'lucide-react';
 import { apiRequest, setAuthToken } from '../lib/api';
+import { appAssetUrl } from '../lib/assets';
 import type { User } from '../domain/types';
 
 interface AuthScreenProps {
@@ -165,7 +166,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       {/* Left Hero Visual Column */}
       <div className="relative hidden lg:flex lg:col-span-6 flex-col justify-between overflow-hidden bg-[#14231D] text-[#F3F6F4] p-10">
         <img
-          src="/src/assets/images/klba_hero_dairy_1798083196247.jpg"
+          src={appAssetUrl('/src/assets/images/klba_hero_dairy_1798083196247.jpg')}
           alt="Holstein Friesian dairy cattle grazing on lush green highlands in Kenya"
           referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover opacity-55"
@@ -173,7 +174,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <div className="absolute inset-0 bg-gradient-to-t from-[#0E1915] via-[#14231D]/55 to-[#14231D]/45" />
 
         <div className="relative z-10 flex items-center gap-3">
-          <img src="/icon.svg" alt="KLBA Emblem" className="h-9 w-9 rounded-lg" />
+          <img src={appAssetUrl('/icon.svg')} alt="KLBA Emblem" className="h-9 w-9 rounded-lg" />
           <span className="text-lg font-semibold tracking-tight whitespace-nowrap">
             KLBA Registry
           </span>
@@ -210,7 +211,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-xl">
           <div className="lg:hidden flex items-center gap-2.5 mb-6">
-            <img src="/icon.svg" alt="KLBA Emblem" className="h-8 w-8 rounded-lg" />
+            <img src={appAssetUrl('/icon.svg')} alt="KLBA Emblem" className="h-8 w-8 rounded-lg" />
             <span className="text-lg font-semibold tracking-tight text-[#14231D]">
               KLBA Registry
             </span>

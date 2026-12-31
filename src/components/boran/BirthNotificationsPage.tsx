@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import boranHeroImg from '../../assets/images/klba_boran_beef_1798083196301.jpg';
+import { appAssetUrl } from '../../lib/assets';
 import { KlbaLogo } from '../ds/KlbaLogo';
 import { ParentPicker } from '../animals/ParentPicker';
 import {
@@ -2043,7 +2044,7 @@ export function BirthNotificationsPage({
                       <p>Yours faithfully,</p>
                       <div className="mt-1.5">
                         <img
-                          src="/assets/klba-editor-signature.png"
+                          src={appAssetUrl('/assets/klba-editor-signature.png')}
                           alt="Official KLBA Signature"
                           className="h-14 w-auto max-w-[176px] object-contain object-left -mb-1 select-none pointer-events-none"
                         />
@@ -2185,7 +2186,7 @@ export function BirthNotificationsPage({
                       <p>Yours faithfully,</p>
                       <div className="mt-1.5">
                         <img
-                          src="/assets/klba-editor-signature.png"
+                          src={appAssetUrl('/assets/klba-editor-signature.png')}
                           alt="Official KLBA Signature"
                           className="h-14 w-auto max-w-[176px] object-contain object-left -mb-1 select-none pointer-events-none"
                         />

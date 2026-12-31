@@ -41,3 +41,12 @@ npm start
 ```
 
 Health check endpoint: `GET /api/health`
+
+## GitHub Pages Deployment
+
+The repository includes `.github/workflows/pages.yml`, which builds `dist/` with the repository subpath (e.g., `/KLBO/`).
+
+1. In GitHub **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**.
+2. Push to `main` (or trigger **Deploy to GitHub Pages** manually).
+3. GitHub Pages serves only the static frontend; for live login, certificates, and persistence, host `npm start` on a Node server (e.g., Render, Railway, or VPS) and optionally set the repository variable `VITE_API_BASE_URL` to your server URL.
+

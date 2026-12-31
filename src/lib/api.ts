@@ -1,3 +1,4 @@
+import { apiUrl } from './assets';
 import type {
   Animal,
   AnimalClass,
@@ -100,10 +101,22 @@ export async function apiRequest<T>(
   if (inMemoryToken) {
     headers.Authorization = `Bearer ${inMemoryToken}`;
   }
-  const res = await fetch(path, { ...options, headers });
-  const data = await res.json().catch(() => ({}));
+  const res = await fetch(apiUrl(path), { ...options, headers });
+  const text = await res.text();
+  let data: { error?: string } = {};
+  if (text) {
+    try {
+      data = JSON.parse(text) as { error?: string };
+    } catch {
+      // Static hosts (e.g. GitHub Pages) return HTML 404 pages instead of JSON
+    }
+  }
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const fallback =
+      text.trimStart().startsWith('<') || res.headers.get('content-type')?.includes('text/html')
+        ? 'KLBA backend server is not reachable on this static host. Start the Node server (npm start) or set VITE_API_BASE_URL.'
+        : `Request failed (${res.status})`;
+    throw new Error(data.error || fallback);
   }
   return data as T;
 }

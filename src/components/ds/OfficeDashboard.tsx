@@ -18,6 +18,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Breadcrumbs, Button, Card, StatusChip } from './Primitives';
+import { appAssetUrl } from '../../lib/assets';
 import {
   foundationApi,
   formatRoleLabel,
@@ -251,7 +252,7 @@ export function OfficeDashboard({
       <section className="relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[#193014] text-white shadow-[var(--shadow-sm)] min-h-[168px] flex items-end">
         {!heroFailed && (
           <img
-            src="/src/assets/images/klba_hero_dairy_1798083196247.jpg"
+            src={appAssetUrl('/src/assets/images/klba_hero_dairy_1798083196247.jpg')}
             alt="Kenyan highland dairy livestock pasture"
             referrerPolicy="no-referrer"
             onError={() => setHeroFailed(true)}

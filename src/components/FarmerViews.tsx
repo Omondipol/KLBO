@@ -13,6 +13,7 @@ import {
   type BootstrapPayload,
   type CertificateWithAccess,
 } from '../lib/api';
+import { appAssetUrl } from '../lib/assets';
 import { calculateAnimalClass, calculateUpgradeFee } from '../domain/classRules';
 import type { Animal } from '../domain/types';
 
@@ -535,7 +536,7 @@ export function FarmerViews({
 
           <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-[#E2E5E0] bg-[#14231D] min-h-[240px]">
             <img
-              src="/src/assets/images/klba_milk_parlor_1798083196011.jpg"
+              src={appAssetUrl('/src/assets/images/klba_milk_parlor_1798083196011.jpg')}
               alt="Kenyan dairy farm milk collection bay"
               referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full object-cover"
