@@ -27,9 +27,9 @@ import {
   isWifiAvailable,
   listQueuedInspections,
   removeQueuedInspection,
-  setDataSaverEnabled,
   type QueuedInspectionSubmission,
 } from '../../lib/inspectorOffline';
+import { useDataSaverState } from '../../lib/offlineCache';
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsPinUrl,
@@ -56,7 +56,11 @@ export function InspectorVisitsPage({
   const [online, setOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [dataSaver, setDataSaver] = useState(() => getDataSaverEnabled());
+  const {
+    enabled: dataSaver,
+    isAuto: dataSaverAuto,
+    setEnabled: setDataSaverEnabled,
+  } = useDataSaverState();
   const [scope, setScope] = useState<'today' | 'all'>('all');
 
   const load = useCallback(async () => {
@@ -130,9 +134,15 @@ export function InspectorVisitsPage({
     };
   }, [flushQueue]);
 
+  // Auto-flush waiting photos whenever Data Saver is off (including auto-off on switching to Wi-Fi)
+  useEffect(() => {
+    if (online && !dataSaver) {
+      void flushQueue(false);
+    }
+  }, [online, dataSaver, flushQueue]);
+
   const toggleDataSaver = () => {
     const next = !dataSaver;
-    setDataSaver(next);
     setDataSaverEnabled(next);
     onShowToast(
       'info',
@@ -194,7 +204,8 @@ export function InspectorVisitsPage({
             className="h-5 w-5 rounded border-[var(--line)] accent-[#3E7D1F]"
           />
           <span className="text-[14px] leading-snug">
-            <strong>Data saver</strong> — send photos only on Wi-Fi
+            <strong>Data saver</strong>
+            {dataSaver && dataSaverAuto ? ' (Auto on metered data)' : ''} — send photos only on Wi-Fi
           </span>
         </label>
 

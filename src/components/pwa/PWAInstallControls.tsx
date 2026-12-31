@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, WifiOff, Zap } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../../lib/usePWAInstall';
-import { useDataSaver } from '../../lib/offlineCache';
+import { useDataSaverState } from '../../lib/offlineCache';
 
 export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -68,13 +68,21 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
 }
 
 export function DataSaverToggle({ compact = false }: { compact?: boolean }) {
-  const [dataSaver, setDataSaver] = useDataSaver();
+  const { enabled: dataSaver, isAuto, network, setEnabled: setDataSaver } = useDataSaverState();
+  const title = dataSaver
+    ? isAuto
+      ? 'Data saver turned ON automatically because you are on metered/mobile data. Tap to turn off.'
+      : 'Data saver is ON (skips images to save bundles). Tap to turn off.'
+    : network === 'wifi'
+      ? 'Connected to Wi-Fi — Data saver stays OFF unless you turn it on.'
+      : 'Turn on Data saver to save mobile bundles and speed up slow networks.';
+
   return (
     <button
       type="button"
       onClick={() => setDataSaver(!dataSaver)}
       aria-pressed={dataSaver}
-      title={dataSaver ? 'Data saver is ON (skips images to save bundles)' : 'Turn on Data saver for slow networks'}
+      title={title}
       className={`inline-flex items-center gap-1.5 rounded-lg border font-bold transition-colors ${
         compact ? 'px-2.5 min-h-[36px] text-[12px]' : 'px-3 min-h-[40px] text-[13px]'
       } ${
@@ -84,7 +92,9 @@ export function DataSaverToggle({ compact = false }: { compact?: boolean }) {
       }`}
     >
       <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-      <span>Data Saver: {dataSaver ? 'ON' : 'OFF'}</span>
+      <span>
+        Data Saver: {dataSaver ? (isAuto ? 'ON (Auto)' : 'ON') : 'OFF'}
+      </span>
     </button>
   );
 }

@@ -1039,4 +1039,35 @@ export interface IpLocationInfo {
   resolvedAt: string;
 }
 
+export interface OfficeSyncEntityCounts {
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+}
 
+export interface OfficeSyncSummary {
+  farmers: OfficeSyncEntityCounts;
+  farms: OfficeSyncEntityCounts;
+  animals: OfficeSyncEntityCounts;
+  milkEntries: OfficeSyncEntityCounts;
+  certificatesIssued: number;
+  certificatesSynced: number;
+}
+
+export interface OfficeSyncRunEntry {
+  id: string;
+  receivedAt: string;
+  source: string;
+  durationMs: number;
+  summary: OfficeSyncSummary;
+  errorCount: number;
+  sampleErrors: string[];
+}
+
+export interface OfficeSyncState {
+  lastSyncAt: string | null;
+  lastSource: string | null;
+  lastSummary: OfficeSyncSummary | null;
+  history: OfficeSyncRunEntry[];
+}

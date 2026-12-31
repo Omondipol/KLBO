@@ -12,6 +12,7 @@ import {
 import { foundationApi, type AdminOverviewResponse } from '../../lib/foundationApi';
 import { formatAnnualKNumber, formatHerdBookNumber } from '../../domain/classRules';
 import type { AnimalClass, BreedPurpose, LearnPage, NotificationRule } from '../../domain/types';
+import { OfficeSyncPanel } from './OfficeSyncPanel';
 
 interface AdminToolsSectionProps {
   loading: boolean;
@@ -227,7 +228,7 @@ export function AdminToolsSection({
             </div>
             <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg-surface-muted)]/60 px-3.5 py-2.5 cursor-pointer min-h-[44px]">
               <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Default photo data saver (Wi-Fi only)
+                Default photo data saver (auto on metered data, off on Wi-Fi)
               </span>
               <input
                 type="checkbox"
@@ -315,6 +316,9 @@ export function AdminToolsSection({
           </form>
         </Card>
       </div>
+
+      {/* Office MySQL Automatic Push Sync */}
+      <OfficeSyncPanel onShowToast={onShowToast} />
 
       {/* Breed Purpose Tags */}
       <Card className="space-y-4">

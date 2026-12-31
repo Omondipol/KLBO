@@ -1,4 +1,9 @@
 import type { AnimalClass, Sex } from '../domain/types';
+import {
+  detectNetworkKind,
+  getDataSaverPref,
+  setDataSaverPref,
+} from './offlineCache';
 
 export interface CapturedInspectorPhoto {
   id: string;
@@ -31,44 +36,22 @@ export interface QueuedInspectionSubmission {
   };
 }
 
-const DATA_SAVER_KEY = 'klba-inspector-data-saver-wifi-only';
 const FALLBACK_QUEUE_KEY = 'klba-inspector-offline-queue';
 const DB_NAME = 'klba-inspector-db';
 const STORE_NAME = 'pending-visits';
 
 export function getDataSaverEnabled(): boolean {
-  try {
-    const val = localStorage.getItem(DATA_SAVER_KEY);
-    return val === null ? true : val === 'true';
-  } catch {
-    return true;
-  }
+  return getDataSaverPref();
 }
 
 export function setDataSaverEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(DATA_SAVER_KEY, String(enabled));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-interface NetworkInformationLike {
-  type?: string;
-  effectiveType?: string;
-  saveData?: boolean;
+  setDataSaverPref(enabled);
 }
 
 export function isWifiAvailable(): boolean {
   if (typeof navigator === 'undefined') return true;
   if (!navigator.onLine) return false;
-  const conn = (navigator as unknown as { connection?: NetworkInformationLike }).connection;
-  if (!conn) return true; // Browser doesn't expose connection type; allow upload when online
-  if (conn.saveData) return false;
-  if (conn.type === 'cellular' || conn.type === 'none' || conn.type === 'bluetooth') {
-    return false;
-  }
-  return true;
+  return detectNetworkKind() !== 'metered';
 }
 
 export function shouldHoldForDataSaver(): boolean {

@@ -26,6 +26,7 @@ import {
   type CertificateWithAccess,
 } from '../lib/api';
 import type { Animal } from '../domain/types';
+import { useDataSaver } from '../lib/offlineCache';
 
 interface StaffViewsProps {
   section: 'queue' | 'registry' | 'milk_lab' | 'analytics';
@@ -45,8 +46,8 @@ export function StaffViews({
   const [selectedAnimal, setSelectedAnimal] = useState<Animal | null>(null);
   const [routeFilter, setRouteFilter] = useState<'all' | 'office' | 'inspector'>('all');
 
-  // Inspector field capture state
-  const [dataSaver, setDataSaver] = useState(data.settings.dataSaverDefault);
+  // Inspector field capture state (auto ON on metered data/bundles, OFF on Wi-Fi unless toggled)
+  const [dataSaver, setDataSaver] = useDataSaver();
   const [gpsMap, setGpsMap] = useState<Record<string, { lat: number; lng: number }>>({});
   const [photoMap, setPhotoMap] = useState<Record<string, string[]>>({});
   const [notesMap, setNotesMap] = useState<Record<string, string>>({});

@@ -2355,6 +2355,49 @@ export const foundationApi = {
       };
     }>(`/api/certificates${qStr ? `?${qStr}` : ''}`);
   },
+  getOfficeSyncStatus() {
+    return request<{
+      configured: boolean;
+      endpointUrl: string;
+      healthUrl: string;
+      lastSyncAt: string | null;
+      lastSource: string | null;
+      lastSummary: import('../domain/types').OfficeSyncSummary | null;
+      syncedCounts: {
+        farmers: number;
+        farms: number;
+        animals: number;
+        milkEntries: number;
+      };
+      history: import('../domain/types').OfficeSyncRunEntry[];
+    }>('/api/admin/office-sync/status');
+  },
+  async downloadOfficeSyncFile(file: 'script' | 'env') {
+    const headers = new Headers();
+    if (inMemoryToken) headers.set('Authorization', `Bearer ${inMemoryToken}`);
+    const res = await fetch(`/api/admin/office-sync/script?file=${encodeURIComponent(file)}`, {
+      headers,
+    });
+    if (!res.ok) {
+      let msg = 'Could not download MySQL sync file.';
+      try {
+        const errData = (await res.json()) as { error?: string };
+        if (errData.error) msg = errData.error;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file === 'env' ? '.env.mysql.example' : 'klba-mysql-sync.mjs';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
 };
 
 export function formatRoleLabel(role: UserRole): string {

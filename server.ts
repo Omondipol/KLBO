@@ -133,6 +133,14 @@ import {
   userHasSpecialization,
 } from './server/milkRecording';
 import {
+  applyOfficeSyncBatch,
+  buildMysqlEnvTemplate,
+  buildMysqlSyncScript,
+  getOfficeSyncStatus,
+  verifyOfficeSyncAuth,
+  type OfficeSyncBatchInput,
+} from './server/officeSync';
+import {
   emitPaymentNotifications,
   sanitizeAnimalForUser,
   sanitizeFarmVerificationItemForUser,
@@ -7645,6 +7653,102 @@ app.get('/api/admin/overview', requireAuth, requireRoles('it_admin', 'ceo'), (re
     users: filterUsersForViewer(db.users, req.currentUser!.role),
   });
 });
+
+// -----------------------------------------------------------------------------
+// OFFICE MYSQL PUSH SYNC (SERVER-TO-SERVER API KEY + ADMIN SETUP/STATUS)
+// -----------------------------------------------------------------------------
+
+app.get('/api/sync/mysql/health', (req, res) => {
+  const auth = verifyOfficeSyncAuth(
+    req.headers.authorization,
+    typeof req.headers['x-sync-key'] === 'string' ? req.headers['x-sync-key'] : undefined
+  );
+  if (!auth.ok) {
+    res.status(auth.status).json({ ok: false, error: auth.error });
+    return;
+  }
+  const db = readDb();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    status: 'ready',
+    lastSyncAt: db.officeSync?.lastSyncAt ?? null,
+    serverTime: new Date().toISOString(),
+  });
+});
+
+app.post('/api/sync/mysql', async (req, res) => {
+  const auth = verifyOfficeSyncAuth(
+    req.headers.authorization,
+    typeof req.headers['x-sync-key'] === 'string' ? req.headers['x-sync-key'] : undefined
+  );
+  if (!auth.ok) {
+    res.status(auth.status).json({ ok: false, error: auth.error });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as OfficeSyncBatchInput;
+  const hasAnyArray =
+    Array.isArray(body.farmers) ||
+    Array.isArray(body.farms) ||
+    Array.isArray(body.animals) ||
+    Array.isArray(body.milkEntries);
+  if (!hasAnyArray) {
+    res.status(400).json({
+      ok: false,
+      error: 'Provide at least one array: farmers, farms, animals, or milkEntries.',
+    });
+    return;
+  }
+  try {
+    const baseUrl = resolveAppBaseUrl(req);
+    const result = await withDbLock((draft) => applyOfficeSyncBatch(draft, body, baseUrl));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      runId: result.run.id,
+      receivedAt: result.run.receivedAt,
+      durationMs: result.run.durationMs,
+      summary: result.run.summary,
+      errorCount: result.run.errorCount,
+      errors: result.errors.slice(0, 50),
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Failed to process office MySQL sync batch.',
+    });
+  }
+});
+
+app.get(
+  '/api/admin/office-sync/status',
+  requireAuth,
+  requireRoles('it_admin', 'ceo'),
+  (req: AuthedRequest, res) => {
+    const db = readDb();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getOfficeSyncStatus(db, resolveAppBaseUrl(req)));
+  }
+);
+
+app.get(
+  '/api/admin/office-sync/script',
+  requireAuth,
+  requireRoles('it_admin', 'ceo'),
+  (req: AuthedRequest, res) => {
+    const fileType = req.query.file === 'env' ? 'env' : 'script';
+    res.setHeader('Cache-Control', 'no-store');
+    if (fileType === 'env') {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename=".env.mysql.example"');
+      res.send(buildMysqlEnvTemplate(resolveAppBaseUrl(req)));
+      return;
+    }
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="klba-mysql-sync.mjs"');
+    res.send(buildMysqlSyncScript());
+  }
+);
 
 app.put('/api/admin/notification-rules', requireAuth, requireRoles('it_admin', 'ceo'), async (req: AuthedRequest, res) => {
   const user = req.currentUser!;

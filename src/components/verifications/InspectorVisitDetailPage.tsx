@@ -32,13 +32,12 @@ import {
 import {
   captureDeviceGps,
   compressPhotoKeepMeta,
-  getDataSaverEnabled,
   listQueuedInspections,
   saveQueuedInspection,
-  setDataSaverEnabled,
   shouldHoldForDataSaver,
   type CapturedInspectorPhoto,
 } from '../../lib/inspectorOffline';
+import { useDataSaverState } from '../../lib/offlineCache';
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsPinUrl,
@@ -67,7 +66,11 @@ export function InspectorVisitDetailPage({
   const [capturing, setCapturing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [waitingToSend, setWaitingToSend] = useState(false);
-  const [dataSaver, setDataSaver] = useState(() => getDataSaverEnabled());
+  const {
+    enabled: dataSaver,
+    isAuto: dataSaverAuto,
+    setEnabled: setDataSaverEnabled,
+  } = useDataSaverState();
 
   // Confirmation fields
   const [breedId, setBreedId] = useState('');
@@ -458,13 +461,13 @@ export function InspectorVisitDetailPage({
               type="checkbox"
               checked={dataSaver}
               onChange={(e) => {
-                setDataSaver(e.target.checked);
                 setDataSaverEnabled(e.target.checked);
               }}
               className="h-5 w-5 rounded border-[var(--line)] accent-[#3E7D1F]"
             />
             <span className="text-[14px]">
-              <strong>Data saver:</strong> send photos only on Wi-Fi
+              <strong>Data saver{dataSaver && dataSaverAuto ? ' (Auto on metered data)' : ''}:</strong>{' '}
+              send photos only on Wi-Fi
             </span>
           </label>
         </Card>

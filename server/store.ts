@@ -75,6 +75,16 @@ function hydrateDatabase(loaded: KlbaDatabase): KlbaDatabase {
   if (!Array.isArray(loaded.auditLog)) {
     loaded.auditLog = [];
   }
+  if (!loaded.officeSync || typeof loaded.officeSync !== 'object') {
+    loaded.officeSync = {
+      lastSyncAt: null,
+      lastSource: null,
+      lastSummary: null,
+      history: [],
+    };
+  } else if (!Array.isArray(loaded.officeSync.history)) {
+    loaded.officeSync.history = [];
+  }
   if (typeof loaded.numberCounters?.herdNumberSeq !== 'number') {
     loaded.numberCounters.herdNumberSeq = 413;
   }
